@@ -78,7 +78,7 @@ Implement a separate internal compilation command so build and check do not recu
 
 ## Autonomous work
 
-AGENTS.md establishes required reading. CONTRIBUTING.md defines engineering and release standards. NEWEXPERIMENT.MD is the complete creation-run prompt. MAINTENANCE.MD is the separate dependency-maintenance prompt. BACKLOG.md holds candidate ideas for user review.
+AGENTS.md establishes required reading. CONTRIBUTING.md defines engineering and release standards. NEWEXPERIMENT.MD is the complete creation-run prompt. MAINTENANCE.MD is the separate dependency-maintenance prompt. BACKLOG.md holds the user-reviewed, approved candidate list.
 
 Creation runs may eventually occur about five times daily. Each run delivers exactly one complete, distinctive experiment, allowing substantial effort, including an hour when useful. Quality takes priority over speed. Prefer the backlog, then invent. Do not create duplicates or minor variants.
 
@@ -88,6 +88,6 @@ Successful runs commit and push to main, triggering deployment. Creation and mai
 
 1. Scaffold the tooling, generated multi-page shell, metadata schema, gallery, and validation commands.
 2. Implement CI and static deployment after selecting a remote and hosting destination.
-3. Review and trim the draft in BACKLOG.md, then mark it approved before autonomous selection starts.
+3. Use the reviewed and approved BACKLOG.md for experiment selection once the scaffold is ready.
 4. Build a small initial collection to exercise utility, graphics, and game requirements.
 5. Enable serialized creation and dependency-maintenance schedules when requested.

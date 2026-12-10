@@ -1,11 +1,11 @@
 # Experiment backlog
 
-Status: DRAFT - awaiting user trimming and approval. None of these candidates is approved for autonomous implementation yet. Do not interpret an unapproved backlog as an empty backlog and start inventing alternatives.
+Status: APPROVED - user reviewed and trimmed the initial backlog. Remaining unchecked entries are available for future creation runs once the application scaffold is ready.
 
 ## How to use this list
 
 - Delete, combine, or rewrite candidates freely. Order is not priority; IDs are stable references for discussion.
-- After user review, mark this backlog APPROVED. Unchecked remaining entries then become available for creation runs. Mark completed entries checked and append their experiment slug.
+- Unchecked entries are approved candidates. Mark completed entries checked and append their experiment slug.
 - Pick exactly one experiment per run. Prefer approved unfinished entries, then invent when none remain. Inspect existing experiments to avoid duplicates or minor variants.
 - Maintain variety across recent additions rather than exhausting one category first. No fixed quota is required.
 - These are creative briefs, not prescribed designs. Preserve the core appeal while choosing mechanics, art direction, and a scope that can be polished. Familiar games do not need a gimmick.
@@ -13,19 +13,16 @@ Status: DRAFT - awaiting user trimming and approval. None of these candidates is
 - Game simulation notes suggest the most useful verification and balance work, not extra UI features or a universal test framework. Use production rules, controlled time, multiple strategies, and reproducible seeds where relevant. Metrics cannot prove fun.
 - Larger ideas should ship as a complete compact experience, not as unfinished platforms. All CONTRIBUTING.md requirements still apply.
 
-## Tools - 12 candidates
+## Tools - 9 candidates
 
-- [ ] T01 - **IP range workbench** (Both). Enter an IPv4 address/CIDR or address range; inspect boundaries, membership, subnet splits, and minimal CIDR coverage. Favor clear explanations and copyable output over a wall of fields. Share nonsensitive inputs/settings through the URL. Verify boundary cases and round trips; IPv6 can be deferred rather than implemented superficially.
 - [ ] T02 - **Text diff desk** (Both). Paste or import two texts and compare lines/words with helpful whitespace controls and next/previous change navigation. Offer desktop side-by-side and compact inline layouts. Keep pasted content out of URLs; handle empty inputs and large texts gracefully.
-- [ ] T03 - **Color and palette workshop** (Both). Pick colors, build and reorder a palette, inspect contrast pairs, and export CSS variables or a simple palette file. Make precise numeric editing as comfortable as visual exploration; optional extraction from a local image is secondary to a polished core.
-- [ ] T04 - **Small SVG studio** (Desktop). Draw and edit basic shapes and paths with selection, alignment, snapping, undo/redo, and SVG export. Scope to a capable small editor. Safely import a documented subset of SVG and explain unsupported features rather than silently losing them.
+- [ ] T03 - **Color and palette workshop** (Both). Pick colors, build and reorder a light/dark theme combo that hits AAA contrast.
+- [ ] T04 - **PlantUML or Mermaid Bench** (Desktop). Draw and edit sequence diagrams, state diagrams, communication diagrams and object relationship (e.g. db) diagrams.
 - [ ] T05 - **Walk and break bell** (Both). Set a pleasant repeatable routine with clear next-break timing, pause/snooze, sound preview, and saved presets. Keep the main interface almost effortless. Accurately communicate background/closed-page limitations; verify clock changes and resume behavior with simulated time.
 - [ ] T06 - **Private message envelope** (Both). Encrypt and decrypt text locally with a passphrase, then copy or export a versioned encrypted envelope. Use vetted cryptography and authenticated encryption with reviewed parameters; useful wrong-password/corruption handling is part of the experience. Never put plaintext or secrets into links or telemetry.
 - [ ] T07 - **JSON explorer and comparison** (Desktop). Inspect large nested documents through a searchable tree, paths, formatting, and structural comparison. Distinguish changed values from mere key order. Local file input and export; no remote fetching or sprawling data-conversion suite.
-- [ ] T08 - **CSV cleanup bench** (Desktop). Preview a local table, rename/reorder columns, filter rows, remove duplicates, and export the result. Show exactly what will change, support undo, and handle quoted separators/newlines correctly. Use a mature parser if the format complexity warrants it.
 - [ ] T09 - **Image crop and resize bench** (Both). Crop, rotate, resize, and export a local image with clear dimensions and an honest preview of the output. Offer precise desktop controls and comfortable touch handles. Handle transparency, orientation, and oversized files deliberately.
 - [ ] T10 - **Regex rehearsal** (Desktop). Edit a pattern and sample text with highlighted matches, capture groups, flags, and useful errors. Protect responsiveness with bounded work in a worker. Share the pattern/settings only when requested; sample text stays local by default.
-- [ ] T11 - **Time-zone overlap planner** (Both). Compare a few cities across a chosen date and find overlapping waking/work hours with a draggable time strip. Share city/date settings in the URL; test daylight-saving transitions. No calendar connection or external geocoding is needed.
 - [ ] T12 - **Local file fingerprint desk** (Both). Hash local files and compare expected fingerprints with clear match/mismatch results, progress, and cancellation where supported. Explain that a matching hash does not establish who created a file. Test known vectors and avoid freezing the UI on large inputs.
 
 ## Interactive art - 12 candidates
@@ -64,4 +61,4 @@ Status: DRAFT - awaiting user trimming and approval. None of these candidates is
 
 ## Possible first collection
 
-After review, T01 (IP range workbench), A02 (Liquid light shader), and G02 (Minesweeper) would exercise utility UX, GPU art, and headless game verification with three distinct experiences. This is a suggestion, not an approved implementation order.
+T02 (Text diff desk), A02 (Liquid light shader), and G02 (Minesweeper) would exercise utility UX, GPU art, and headless game verification with three distinct experiences. This is a suggestion, not an approved implementation order.
