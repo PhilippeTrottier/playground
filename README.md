@@ -80,9 +80,9 @@ Both build and check run the complete validation gate. The internal build:compil
 
 AGENTS.md establishes required reading. CONTRIBUTING.md defines engineering and release standards. NEWEXPERIMENT.MD is the complete creation-run prompt. MAINTENANCE.MD is the separate dependency-maintenance prompt. BACKLOG.md holds the user-reviewed, approved candidate list.
 
-Creation runs may eventually occur about five times daily. Each run delivers exactly one complete, distinctive experiment, allowing substantial effort, including an hour when useful. Quality takes priority over speed. Prefer the backlog, then invent. Do not create duplicates or minor variants.
+Creation runs may eventually occur about five times daily. Each successful run delivers exactly one complete, distinctive experiment, allowing substantial effort, including an hour when useful. Triggers are opportunities, not a production quota. Quality takes priority over speed; an hour is neither a deadline nor a target to fill. Prefer the backlog, then invent. Do not create duplicates or minor variants. The owner will edit or remove unsatisfying experiments asynchronously; no additional qualitative review or approval stage is required.
 
-Successful runs commit and push to main, triggering deployment. Creation and maintenance runs must be serialized. Failed checks or unfinished work mean no push. CI independently validates before deployment. No remote, deployment provider, or automation schedule is configured by this documentation.
+Successful runs commit and push to main, triggering deployment. Creation and maintenance runs must be serialized; skip or coalesce overlapping triggers instead of accumulating an unbounded queue. Source isolation does not imply independent builds: dependencies and the validation gate are shared. Failed checks or unfinished work mean no push, including dependency updates; CI is an additional safeguard. CI independently validates before deployment. No remote, deployment provider, or automation schedule is configured by this documentation.
 
 ## Next implementation steps
 
