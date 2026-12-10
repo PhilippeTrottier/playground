@@ -1,6 +1,6 @@
 # Experiment backlog
 
-Status: APPROVED - user reviewed and trimmed the initial backlog. Remaining unchecked entries are available for future creation runs once the application scaffold is ready.
+Status: APPROVED - user reviewed and trimmed the initial backlog. Remaining unchecked entries are available for future creation runs.
 
 ## How to use this list
 
@@ -15,7 +15,7 @@ Status: APPROVED - user reviewed and trimmed the initial backlog. Remaining unch
 
 ## Tools - 9 candidates
 
-- [ ] T02 - **Text diff desk** (Both). Paste or import two texts and compare lines/words with helpful whitespace controls and next/previous change navigation. Offer desktop side-by-side and compact inline layouts. Keep pasted content out of URLs; handle empty inputs and large texts gracefully.
+- [x] T02 - **Text diff desk** (Both). Paste or import two texts and compare lines/words with helpful whitespace controls and next/previous change navigation. Offer desktop side-by-side and compact inline layouts. Keep pasted content out of URLs; handle empty inputs and large texts gracefully. Completed: `text-diff`.
 - [ ] T03 - **Color and palette workshop** (Both). Pick colors, build and reorder a light/dark theme combo that hits AAA contrast.
 - [ ] T04 - **PlantUML or Mermaid Bench** (Desktop). Draw and edit sequence diagrams, state diagrams, communication diagrams and object relationship (e.g. db) diagrams.
 - [ ] T05 - **Walk and break bell** (Both). Set a pleasant repeatable routine with clear next-break timing, pause/snooze, sound preview, and saved presets. Keep the main interface almost effortless. Accurately communicate background/closed-page limitations; verify clock changes and resume behavior with simulated time.
@@ -28,7 +28,7 @@ Status: APPROVED - user reviewed and trimmed the initial backlog. Remaining unch
 ## Interactive art - 12 candidates
 
 - [ ] A01 - **Dither print lab** (Both). Turn a local image into striking limited-palette art using ordered and error-diffusion dithering. Provide a few excellent presets, responsive before/after comparison, pixel-scale controls, and image export. Verify deterministic output and tiny-image edge cases.
-- [ ] A02 - **Liquid light shader** (Both, GPU required). A rich, pointer-responsive field of iridescent light or molten glass with carefully composed presets and a small number of expressive controls. Share the seed/preset, pause motion, and offer a still export if practical. Prioritize one exceptional visual over a shader catalog.
+- [x] A02 - **Liquid light shader** (Both, GPU required). A rich, pointer-responsive field of iridescent light or molten glass with carefully composed presets and a small number of expressive controls. Share the seed/preset, pause motion, and offer a still export if practical. Prioritize one exceptional visual over a shader catalog. Completed: `liquid-light`.
 - [ ] A03 - **Voxel pocket world** (Both, GPU required). Orbit a richly composed miniature island, terrarium, or village generated from a seed. Change season, lighting, and a few terrain parameters; export a postcard. Keep this a beautiful diorama, not a survival-game engine.
 - [ ] A04 - **Ink current garden** (Both). Plant and bend flowing strands with attractors, palettes, and seeded variation. Make each gesture feel like drawing with living ink. Include pause, clear, undo where meaningful, and high-quality still export; bound particle counts for predictable performance.
 - [ ] A05 - **Living sand tray** (Both). Paint a small cellular world with a focused set of materials such as sand, water, stone, and plants. Discover pleasing interactions without a long toolbar. Keep simulation deterministic and test conservation/interactions where applicable; save and reload a scene.
@@ -43,7 +43,7 @@ Status: APPROVED - user reviewed and trimmed the initial backlog. Remaining unch
 ## Games - 16 candidates
 
 - [ ] G01 - **Solitaire, beautifully done** (Both). One well-executed solitaire ruleset with easy selection, undo, clear legal moves, and a satisfying finish. Choose a suitable ruleset and document it; do not promise every random deal is solvable. Simulate legal moves, full known deals, undo, and stuck states; compare simple play policies where meaningful.
-- [ ] G02 - **Minesweeper** (Both). Crisp reveals, excellent flagging/chording, safe first action, and comfortable touch controls. Seeded boards and an optional shareable challenge make replay easy. Simulate reveal/flag sequences and representative solving policies; label any no-guess claim only if generation and validation actually support it.
+- [x] G02 - **Minesweeper** (Both). Crisp reveals, excellent flagging/chording, safe first action, and comfortable touch controls. Seeded boards and an optional shareable challenge make replay easy. Simulate reveal/flag sequences and representative solving policies; label any no-guess claim only if generation and validation actually support it. Completed: `minesweeper`.
 - [ ] G03 - **Sudoku notebook** (Both). Calm grid entry, pencil marks, undo, and useful hints grounded in logical steps. Start with validated puzzles or a modest generator. Verify unique solutions and grade difficulty with actual solving techniques rather than clue count alone.
 - [ ] G04 - **Kakuro pocket book** (Both). Small, readable cross-sum puzzles with candidate notes and clear rule feedback. Curated validated puzzles are acceptable if generation grows too costly. Test clue sums, uniqueness, hint correctness, and complete solution paths.
 - [ ] G05 - **Word trail grid** (Both). Find words by tracing adjacent letters through a compact board, with satisfying discoveries and a relaxed untimed mode. Use a properly licensed local word list. Enumerate valid paths to verify scoring, repeated-letter rules, and board richness; avoid boards with almost nothing interesting to find.
@@ -59,6 +59,6 @@ Status: APPROVED - user reviewed and trimmed the initial backlog. Remaining unch
 - [ ] G15 - **One-button glider** (Touch, desktop key supported). Short soaring runs with one beautifully tuned input, readable obstacles, near-miss feedback, and immediate retry. Generate obstacle sequences under reachability constraints. Simulate bounded reaction-delay policies and fixed-step flight to detect impossible transitions and sudden difficulty spikes.
 - [ ] G16 - **Dice orchard** (Both). A short push-your-luck harvest game with visible odds, limited actions, and a real choice between banking a modest harvest and risking more. Give it a warm, tactile identity and a definite round ending. Enumerate or simulate outcomes, compare conservative/aggressive policies, and inspect reward distributions and losing streaks; no stakes, purchases, or pressure mechanics.
 
-## Possible first collection
+## Initial collection
 
-T02 (Text diff desk), A02 (Liquid light shader), and G02 (Minesweeper) would exercise utility UX, GPU art, and headless game verification with three distinct experiences. This is a suggestion, not an approved implementation order.
+T02 (text-diff), A02 (liquid-light), and G02 (minesweeper) are implemented and exercise utility UX, GPU art, and headless game verification with three distinct experiences.

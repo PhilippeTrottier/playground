@@ -17,9 +17,11 @@
     "lint": "eslint . --max-warnings 0",
     "validate": "tsx scripts/validate.ts",
     "test": "vitest run",
-    "generate": "tsx scripts/generate.ts"
+    "generate": "tsx scripts/generate.ts",
+    "simulate:minesweeper": "tsx experiments/minesweeper/simulate-cli.ts"
   },
   "dependencies": {
+    "diff": "^9.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

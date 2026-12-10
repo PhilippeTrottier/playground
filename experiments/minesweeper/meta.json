@@ -1,0 +1,9 @@
+{
+  "slug": "minesweeper",
+  "title": "Minesweeper",
+  "description": "A crisp, comfortable Minesweeper with safe openings, three board sizes, touch flagging, keyboard controls, and shareable seeded boards.",
+  "added": "2026-12-10",
+  "tags": ["games", "puzzle", "classic"],
+  "thumbnail": "assets/thumbnail.svg",
+  "devices": ["desktop", "mobile"]
+}

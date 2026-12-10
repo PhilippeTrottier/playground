@@ -41,6 +41,7 @@ export async function playgroundConfig(root: string, siteUrl?: string): Promise<
       outDir: path.join(root, 'dist'),
       emptyOutDir: true,
       manifest: true,
+      license: { fileName: 'licenses.md' },
     },
   };
 }
