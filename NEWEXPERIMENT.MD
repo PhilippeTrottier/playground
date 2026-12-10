@@ -6,6 +6,8 @@ Inspect existing experiments and BACKLOG.md. Prefer an unfinished, approved back
 
 Aim for an impressive, polished result. Allocate substantial effort to design, implementation, verification, and refinement; an hour is acceptable when useful. Choose a scope you can finish to a high standard. A working first draft is not completion.
 
+For games, favor approachable, satisfying, replayable browser-game experiences and ideas that can be played deeply and quickly through code/simulation. Follow CONTRIBUTING.md's game direction while retaining creative freedom. Verify complete simulated sessions using the production rules.
+
 Keep implementation self-contained. Prefer local TypeScript for straightforward logic. Make behavior quickly testable through logical state and actions, keeping rendering separate where useful. Use Playwright only for a few basic screenshots when helpful.
 
 Follow CONTRIBUTING.md, verify the main behavior, and pass all required checks against the final integrated changes. Update the backlog when applicable. Commit and push to main only when complete and checks pass. Do not force-push. If blocked, unfinished, or unable to validate, report the issue and do not push.

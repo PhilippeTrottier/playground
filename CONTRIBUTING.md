@@ -13,6 +13,18 @@ An experiment is a finished experience, not a prototype excused by its name. Aim
 
 Do not pad scope with features at the expense of finish. Avoid close duplicates and superficial variations of existing experiments.
 
+## Game direction
+
+Favor fun, casual, replayable mini-games with the immediate appeal of classic browser games from the Newgrounds and Miniclip era: understandable rules, satisfying interactions, and enough depth or variation to invite another round. Solitaire, Minesweeper, Sudoku, Kakuro, bridge/tower builders, and original ideas are all welcome.
+
+Treat these references as inspiration, not a required aesthetic or genre checklist. Give each game a deliberate identity through mechanics, presentation, level design, or atmosphere. A beautifully executed familiar game is as valuable as an inventive concept; a novel twist is not mandatory. Avoid duplicating games already in this collection.
+
+Prefer a focused, polished game loop over a large feature set. Encourage replay through challenge, discovery, mastery, and satisfying feedback. Avoid artificial waiting, compulsory daily streaks, and pressure mechanics. Respect the player's ability to pause, restart, and leave.
+
+Favor game ideas that agents can quickly play in depth through code or simulation. This is an idea-selection preference as well as an implementation requirement: agents should be able to explore strategies, complete runs, and inspect progression without real-time UI interaction. Preserve creative freedom and visual ambition; do not limit the collection to turn-based or text games.
+
+For generated puzzles, validate solvability and uniqueness when the rules require a unique solution. A smaller collection of carefully constructed, validated puzzles is preferable to an unreliable generator.
+
 ## Isolation and dependencies
 
 Keep implementation, assets, relevant tests, and metadata inside the experiment folder. Never import another experiment's internals. Enforce this boundary with repository checks. Shared helpers must not import experiment code.
@@ -49,6 +61,8 @@ Keep processing on-device. Validate imported files, provide useful errors, and h
 Make behavior easy for agents to verify directly. Keep substantial rules and state independent of React, canvas, WebGL, animation, and audio. Actions and time advance logical state; rendering presents it. Allow controlled time and seeded randomness where needed to reproduce scenarios.
 
 For example, a digging game should expose its terrain, position, fuel, inventory, upgrades, and progression as inspectable data. Test movement, digging, collisions, costs, and progression without playing through the visual game. A textual snapshot or small simulation runner is useful when it accelerates verification. Do not build an elaborate simulation framework for a simple calculator.
+
+For games, expose a small headless interface to start/reset a seeded session, submit the same actions used by the UI, advance simulated time when applicable, and inspect state and outcomes. Use the production rules, not a separate mock game. Provide concise textual snapshots or action traces where useful. Exercise complete sessions and meaningful strategies, including winning/losing, restart, progression, and relevant edge cases. Simulate long sequences quickly without waiting for animation or wall-clock time. Keep this proportional to the game; no universal agent framework is required.
 
 Write meaningful tests for calculations, state transitions, file handling, URL restoration, persistence compatibility, and other consequential behavior. Avoid tests that merely mirror implementation. Use workers when expensive processing would otherwise block interaction, not by default.
 
