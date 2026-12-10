@@ -4,7 +4,7 @@ A playful public collection of independent, polished tools, games, and interacti
 
 ## Repository status
 
-This repository currently contains the agreed product and engineering specification. The application, build scripts, tests, CI, hosting, and schedules have not been implemented yet. Commands and source layout below describe the implementation contract, not existing functionality.
+The application scaffold is implemented: a static gallery, generated experiment pages, shared navigation, metadata and isolation checks, strict TypeScript/React linting, behavioral and integration tests, and a GitHub Actions validation workflow. No backlog experiments have been implemented yet. Remote hosting, deployment, and automation schedules are not configured.
 
 ## Product requirements
 
@@ -33,7 +33,7 @@ React handles ordinary UI and controls. Canvas, shaders, and engines may own ren
 
 Shared infrastructure stays small: page generation, top bar, metadata validation, and useful URL/storage helpers. There is no global application store, mandatory design system, or shared game framework. Do not prepare abstractions for hypothetical multiplayer; revisit a backend only when needed.
 
-## Intended layout
+## Source layout
 
 ```text
 AGENTS.md
@@ -61,9 +61,9 @@ scripts/
 
 Only metadata, explanatory content, and entry-point conventions are mandatory. Internal files should fit the experiment rather than follow an unnecessary template. Mobile and desktop variants belong to the same folder, URL family, and gallery entry.
 
-Metadata will include title, slug, date added, description, tags, thumbnail, and supported devices. Define and validate the precise schema during scaffolding. File references resolve within the experiment. Slugs are unique and stable. Adding a folder must not require editing a central registry.
+Metadata includes title, slug, date added, description, tags, thumbnail, and supported devices; the exact contract is below. File references resolve within the experiment. Slugs are unique and stable. Adding a folder does not require editing a central registry.
 
-## Commands to implement
+## Commands
 
 | Command | Contract |
 | --- | --- |
@@ -74,7 +74,7 @@ Metadata will include title, slug, date added, description, tags, thumbnail, and
 | npm run check | Run strict type checking, zero-warning linting, tests, metadata/import-boundary checks, and production compilation |
 | npm run test -- <path> | Run focused behavioral tests without a browser |
 
-Implement a separate internal compilation command so build and check do not recurse. Development must discover newly added folders without manual registry edits. Document the chosen supported Node version when tooling is installed.
+Both build and check run the complete validation gate. The internal build:compile command performs Vite compilation without recursion; do not use it as the release gate. Development watches experiment metadata, entry points, explanatory text, and assets, so adding or removing folders updates pages without a restart. Use Node 24.11 or newer within Node 24, and npm 11 (.nvmrc pins the reference version). TypeScript stays on 6.0 until the lint tooling supports newer majors.
 
 ## Autonomous work
 
@@ -86,8 +86,77 @@ Successful runs commit and push to main, triggering deployment. Creation and mai
 
 ## Next implementation steps
 
-1. Scaffold the tooling, generated multi-page shell, metadata schema, gallery, and validation commands.
-2. Implement CI and static deployment after selecting a remote and hosting destination.
-3. Use the reviewed and approved BACKLOG.md for experiment selection once the scaffold is ready.
+1. Choose a Git remote and static hosting destination.
+2. Connect the existing validation workflow to deployment; publish only after checks pass.
+3. Use the reviewed and approved BACKLOG.md for experiment selection.
 4. Build a small initial collection to exercise utility, graphics, and game requirements.
 5. Enable serialized creation and dependency-maintenance schedules when requested.
+
+## Local setup
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the localhost address printed by Vite. The gallery is intentionally empty until an approved experiment is implemented; test fixtures never enter the public collection.
+
+```sh
+npm run check
+npm run preview
+```
+
+The preview serves the last production build. npm run generate regenerates HTML without compiling it. npm run typecheck, npm run lint, npm run validate, and npm run test are also available independently. Focused example: npm run test -- tests/metadata.test.ts.
+
+## Add an experiment
+
+Create experiments/<slug>/ with these files:
+
+```json
+{
+  "slug": "example-tool",
+  "title": "Example tool",
+  "description": "A concise description of what someone can do here.",
+  "added": "2026-12-10",
+  "tags": ["tools", "text"],
+  "thumbnail": "assets/thumbnail.webp",
+  "devices": ["desktop", "mobile"]
+}
+```
+
+Save that as meta.json. The date is the actual date added, not the last update. Slug must match the folder name, use lowercase kebab-case, and remain stable. Title is limited to 100 characters and description to 240. Provide 1-8 unique kebab-case tags and at least one of desktop/mobile. Thumbnails must live inside assets/, be at most 500 KB, and use WebP, PNG, JPEG, AVIF, or SVG. Aim for a 640 by 400 composition. Use trusted local assets; do not embed executable or externally fetched content in SVG thumbnails. Unknown metadata fields fail validation.
+
+Write useful Markdown in about.md. It is rendered and sanitized at build time inside a compact, initially collapsed details element. Raw scripts, styling, embeds, and images are not supported there. Put the interactive UI in App.tsx with an accessible heading and clear supported-device behavior. Use CSS Modules, imported only by your own experiment.
+
+Minimal entry.tsx:
+
+```tsx
+import { mountExperiment } from '../../src/shared/mount.tsx';
+import { App } from './App.tsx';
+
+mountExperiment(<App />);
+```
+
+The generated boot module lazily imports this entry and provides a load-failure message. mountExperiment adds React strict mode and a render-error boundary. The shared top bar and explanatory section sit outside the React root, so experiment failures do not remove navigation. Mount fullscreen game content using the browser Fullscreen API when appropriate.
+
+Keep behavior in ordinary TypeScript, with tests alongside the experiment. Do not create nested package manifests. Import only local experiment files, npm packages, or src/shared helpers. Literal imports and literal new URL(..., import.meta.url) assets are checked; computed module paths and import globs are rejected. Shared code cannot import gallery or experiment code. Anchor experiment CSS selectors with a local class or ID (for example .root button); bare element/universal selectors, global document selectors, and :global escapes are rejected. Keyframe steps and nested rules inherit their enclosing scope. This is a maintainability boundary, not a security sandbox for untrusted JavaScript.
+
+## URL and storage helpers
+
+src/shared/query-state.ts provides useQueryString(), patchQuery(), and updateQuery(). Parse and validate experiment-specific values before using them. updateQuery defaults to replace for intermediate edits; use push for meaningful navigation. It preserves unrelated parameters and fragments, skips identical URLs, and notifies React subscribers. Browser back/forward is observed through popstate. SSR uses the unfiltered gallery, then reconciles query state after hydration.
+
+src/shared/storage.ts provides storageKey(slug, key) and removeExperimentStorage(storage, slug). Storage errors, schemas, IndexedDB databases, and migrations remain experiment responsibilities. No storage or state library is required.
+
+## Generated pages and production hosting
+
+scripts/generator.ts creates .generated/index.html, one .generated/experiments/<slug>/index.html and lazy boot module per experiment, and hashed local thumbnails under .generated/public/previews/. Vite bundles these as independent HTML entries into dist/. The gallery is rendered to initial HTML with real links before client hydration. Metadata discovery never imports experiment implementations. Removing an experiment removes its generated entry; the next production build clears stale output.
+
+Set SITE_URL to the real HTTPS origin before deployment, either in the environment or a local .env file (see .env.example). Only root-origin hosting is supported initially; do not deploy under a repository subpath. With SITE_URL configured, pages include canonical and social URLs and the build emits sitemap.xml and robots.txt. Without it, builds intentionally use noindex/nofollow, disallow crawling, and omit canonical URLs and the sitemap. No placeholder domain is published.
+
+Serve dist/ with directory-index support, including /experiments/<slug>/index.html. Do not configure an SPA fallback: unknown paths should return 404. Serve HTML with revalidation and hashed assets with long-lived immutable caching. Preserve recently deployed assets where hosting supports it, to reduce failures in already-open pages. A load failure offers a manual reload rather than discarding local state automatically.
+
+.github/workflows/check.yml runs npm ci and npm run check on pull requests and pushes to main. It validates only; no deployment destination or credentials are configured. Its cancellation setting is for validation jobs and does not serialize future creation/maintenance agents. Their scheduler must provide the whole-run mutual exclusion described in CONTRIBUTING.md.
+
+## What the scaffold tests cover
+
+Tests exercise malformed metadata, date and path validation, sanitization, static SEO content, query updates, storage isolation, forbidden imports/CSS, independent production chunk graphs, real HTTP direct routes and 404s, stale page removal, and live discovery without a server restart. Temporary experiments are created under ignored .test-tmp/ and cleaned after tests. No Playwright behavioral suite is used.

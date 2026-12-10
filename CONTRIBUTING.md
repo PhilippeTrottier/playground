@@ -90,4 +90,4 @@ Before publishing:
 
 Creation and dependency-maintenance jobs must be serialized by the scheduler or a shared lock covering the entire run. If main has advanced, integrate safely and rerun affected checks and the final gate before pushing. Never force-push or overwrite someone else's work. CI must independently validate before deployment. If blocked or unfinished, report the issue and do not push.
 
-Until the scaffold and npm scripts exist, documentation-only work can be checked with git diff --check and manual review; do not claim application checks ran. Experiment creation requires the scaffold to be implemented first.
+The scaffold and npm commands are implemented. Use the metadata and entry-point examples in README.md. Run npm run check for application or tooling changes; documentation-only changes may use git diff --check and manual review. Report exactly which checks ran. Do not mark a backlog item complete for scaffolding work or test fixtures.

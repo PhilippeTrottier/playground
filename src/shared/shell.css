@@ -1,0 +1,14 @@
+.pg-shell { color: #172720; background: #fff; font: 1rem/1.5 system-ui, sans-serif; }
+.pg-topbar { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4.5rem; padding: .8rem clamp(1rem, 4vw, 3rem); border-bottom: 1px solid #dbe3de; }
+.pg-brand { display: inline-flex; gap: .65rem; align-items: center; color: inherit; text-decoration: none; font-weight: 800; letter-spacing: -.04em; font-size: 1.3rem; }
+.pg-brand svg { width: 1.6rem; height: 1.6rem; }
+.pg-topbar nav a { color: #294f3c; text-underline-offset: .25em; padding: .5rem; }
+.pg-shell a:focus-visible, .pg-shell summary:focus-visible { outline: 3px solid #634ac5; outline-offset: 4px; }
+.pg-skip { position: fixed; top: .5rem; left: .5rem; padding: .7rem 1rem; transform: translateY(-200%); z-index: 100; color: #fff; background: #172720; }
+.pg-skip:focus { transform: none; }
+.pg-about { max-width: 62rem; margin: 1rem auto; padding: .75rem 1rem; border: 1px solid #dbe3de; border-radius: .5rem; }
+.pg-about summary { cursor: pointer; font-size: .875rem; }
+.pg-about-content { padding-top: .75rem; overflow-wrap: anywhere; }
+.pg-about-content img { max-width: 100%; }
+.pg-about-content pre { overflow: auto; }
+.pg-loading { padding: 2rem; font: 1rem/1.6 system-ui, sans-serif; }
