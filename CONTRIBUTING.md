@@ -1,0 +1,73 @@
+# Contributing
+
+Read README.md in full first. These requirements apply to human and agent contributions.
+
+## Quality standard
+
+An experiment is a finished experience, not a prototype excused by its name. Aim for distinctive, impressive, polished work. Spend substantial effort on design, implementation, verification, and refinement; an hour is acceptable when useful. A working first draft is not completion. Choose a scope that can be finished to a high standard.
+
+- Tools: correct results, clear labels, semantic controls, keyboard usability, useful errors, thoughtful empty states, and convenient copy/export/reset actions where relevant.
+- Games: satisfying controls, coherent challenge or progression, clear feedback, and polished start, pause, restart, and end states where relevant.
+- Art: deliberate composition, color, motion, interaction, and performance. Provide an intentional initial scene rather than an empty canvas requiring discovery.
+- All experiments: an intentional thumbnail, supported-device UX, loading/failure states where needed, legible focus and contrast, and a compact useful explanation. Sound should be user-initiated and controllable. Respect reduced-motion preferences where applicable.
+
+Do not pad scope with features at the expense of finish. Avoid close duplicates and superficial variations of existing experiments.
+
+## Isolation and dependencies
+
+Keep implementation, assets, relevant tests, and metadata inside the experiment folder. Never import another experiment's internals. Enforce this boundary with repository checks. Shared helpers must not import experiment code.
+
+Use CSS Modules by default. Do not leak selectors or resets into the shared top bar. Shared infrastructure changes should be minimal, justified, and validated across the repository. Do not perform unrelated refactors during a creation run.
+
+Prefer straightforward local TypeScript over libraries for simple logic. Use mature, maintained libraries when they provide substantial value, such as a rendering engine or complex file-format implementation. Use vetted cryptographic implementations or appropriate platform cryptography; never invent cryptographic primitives or protocols. Check maintenance, security advisories, licensing, and browser suitability before adding a dependency. A dependency's reputation alone is not proof of security.
+
+Use the shared package.json and lockfile. Bundle runtime libraries locally rather than fetching executable code from CDNs. Keep large dependencies out of other experiments' bundles. Avoid introducing a component library or state library without a concrete need. Zustand is optional live-state management, not a storage requirement.
+
+## Page and navigation contract
+
+Each folder provides validated metadata, about.md, and entry.tsx. Register pages through automatic discovery, not manual registry edits. Metadata must not import application code. Preserve initial-HTML SEO content and real gallery links.
+
+Use the shared top bar. Games can enter fullscreen and hide navigation while there. Each experiment owns its remaining layout and visual identity. Use semantic HTML and native controls where suitable.
+
+Keep helpful instructions in a compact, initially collapsed details element. Do not stuff keywords or write content solely for crawlers. Provide sensible titles, descriptions, and social metadata. Use the configured site URL for canonical URLs and the sitemap. State-bearing query URLs normally canonicalize to the experiment's base page.
+
+Use ordinary navigation between experiments. Shareable settings must initialize from validated query parameters and stay synchronized with edits and browser history. Replace intermediate edits; push meaningful navigation steps when appropriate. Handle popstate and invalid values. Do not create a history entry for every keystroke. Never place private input, encryption keys, or bulky documents in URLs.
+
+## State and files
+
+- Temporary interaction: local React state or ordinary TypeScript.
+- Small preferences: namespaced localStorage.
+- Documents, images, or substantial game saves: IndexedDB.
+- Portable data: import/export when useful.
+
+Namespace storage by stable experiment ID. Persist only what improves UX. Provide appropriate reset/delete controls. Version persistent or exported formats when compatibility matters; handle corrupt or unsupported data gracefully. Do not clear another experiment's storage.
+
+Keep processing on-device. Validate imported files, provide useful errors, and handle untrusted content without executing it. Establish compatible formats only when there is a concrete interoperability need. Do not over-engineer a universal interchange format.
+
+## Quickly testable behavior
+
+Make behavior easy for agents to verify directly. Keep substantial rules and state independent of React, canvas, WebGL, animation, and audio. Actions and time advance logical state; rendering presents it. Allow controlled time and seeded randomness where needed to reproduce scenarios.
+
+For example, a digging game should expose its terrain, position, fuel, inventory, upgrades, and progression as inspectable data. Test movement, digging, collisions, costs, and progression without playing through the visual game. A textual snapshot or small simulation runner is useful when it accelerates verification. Do not build an elaborate simulation framework for a simple calculator.
+
+Write meaningful tests for calculations, state transitions, file handling, URL restoration, persistence compatibility, and other consequential behavior. Avoid tests that merely mirror implementation. Use workers when expensive processing would otherwise block interaction, not by default.
+
+Use Playwright only for a few basic screenshots when helpful. Do not build browser-driven behavioral test suites. Screenshots can reveal layout problems, but logical tests cannot establish animation, sound, or visual quality. Inspect available visual output and report any material verification limits honestly.
+
+Clean up timers, listeners, workers, audio, and rendering resources. Pause unnecessary background work where appropriate. For reminder tools, state actual browser lifecycle limitations; do not promise alerts after closing the page or suspending the device unless implemented and verified.
+
+## Validation and release
+
+Strict TypeScript and React linting are mandatory, with lint warnings treated as failures. Do not weaken checks, add broad suppressions, or skip failing tests to ship an experiment.
+
+Before publishing:
+
+1. Verify the main behavior and relevant edge cases through focused tests or reproducible simulations.
+2. Review the first-use experience, supported devices, thumbnail, metadata, and useful explanatory content.
+3. Run npm run check against the final integrated working tree. It must include the production build and repository boundary validation.
+4. Review the diff for unrelated changes, generated artifacts, secrets, and unexpected dependency changes.
+5. Commit to main and push only when complete and all required checks pass.
+
+Creation and dependency-maintenance jobs must be serialized by the scheduler or a shared lock covering the entire run. If main has advanced, integrate safely and rerun affected checks and the final gate before pushing. Never force-push or overwrite someone else's work. CI must independently validate before deployment. If blocked or unfinished, report the issue and do not push.
+
+Until the scaffold and npm scripts exist, documentation-only work can be checked with git diff --check and manual review; do not claim application checks ran. Experiment creation requires the scaffold to be implemented first.
