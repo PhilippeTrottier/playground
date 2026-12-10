@@ -23,6 +23,12 @@ Prefer a focused, polished game loop over a large feature set. Encourage replay 
 
 Favor game ideas that agents can quickly play in depth through code or simulation. This is an idea-selection preference as well as an implementation requirement: agents should be able to explore strategies, complete runs, and inspect progression without real-time UI interaction. Preserve creative freedom and visual ambition; do not limit the collection to turn-based or text games.
 
+Creativity can come from making a traditionally hard-to-balance genre measurable. Adapt its mechanics, pacing, information, or action space so agents can reliably quantify and tune challenge, uncertain rewards, and the complete game loop while preserving its appeal. For example, a digging game could use discrete expeditions with measurable fuel risk and loot distributions; a bridge builder could use repeatable load scenarios and a clear material budget. These are inspiration, not required designs.
+
+For such games, choose a few meaningful balance measures before tuning: completion rates across different strategies, decisions or simulated time per run, progression pace, resource pressure, reward distributions (including variance and unlucky streaks), and whether one strategy dominates. Compare plausible novice, competent, and stronger play policies across reproducible seed sets; reserve fresh seeds to check the result. Policies must use the information and actions available to players. Distinguish player-facing uncertainty from implementation randomness, and assess risk/reward choices rather than only average payouts.
+
+Keep a small reproducible simulation command and summarize assumptions, sample sizes, observed ranges, and limitations. Use results to find unfair spikes, dead ends, exploits, repetitive optimal play, and weak choices, then refine the design. Keep measurement proportional to the game. Simulated balance is evidence about the model and tested policies, not proof of human difficulty or fun; presentation, control feel, surprise, and judgment still matter. Do not optimize for compulsive engagement.
+
 For generated puzzles, validate solvability and uniqueness when the rules require a unique solution. A smaller collection of carefully constructed, validated puzzles is preferable to an unreliable generator.
 
 ## Isolation and dependencies
