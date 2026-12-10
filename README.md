@@ -88,6 +88,6 @@ Successful runs commit and push to main, triggering deployment. Creation and mai
 
 1. Scaffold the tooling, generated multi-page shell, metadata schema, gallery, and validation commands.
 2. Implement CI and static deployment after selecting a remote and hosting destination.
-3. Generate an initial backlog for the user to trim before autonomous selection starts.
+3. Review and trim the draft in BACKLOG.md, then mark it approved before autonomous selection starts.
 4. Build a small initial collection to exercise utility, graphics, and game requirements.
 5. Enable serialized creation and dependency-maintenance schedules when requested.
