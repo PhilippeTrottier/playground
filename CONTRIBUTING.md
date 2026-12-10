@@ -41,6 +41,14 @@ Prefer straightforward local TypeScript over libraries for simple logic. Use mat
 
 Use the shared package.json and lockfile. Experiments are independent in source, assets, and styles, but share a dependency graph and build. A failure anywhere blocks publishing: creation and maintenance runs must pass the full repository checks before pushing. CI is a second safeguard, not permission to push a known broken build or update. Bundle runtime libraries locally rather than fetching executable code from CDNs. Keep large dependencies out of other experiments' bundles. Avoid introducing a component library or state library without a concrete need. Zustand is optional live-state management, not a storage requirement.
 
+## Improving the infrastructure
+
+Agents may make small, focused infrastructure improvements when a legitimate implementation needs them. Preserve the intended guarantees, add an appropriate regression test, and pass the full repository checks. For example, teach a CSS checker to recognize another safely scoped selector rather than contorting the experiment around a false positive. This does not permit disabling checks, weakening isolation, unrelated refactors, or expanding the current task into a framework project.
+
+For larger improvements that warrant the owner's input, append a concrete proposal to feedback.md before implementing the larger change. Read prior entries to avoid duplicates; include the observed problem, proposed change, tradeoffs, and the decision needed. Continue work that does not depend on the proposal. If blocked, report it and do not push incomplete or failing work.
+
+feedback.md is append-only: never edit, delete, reorder, or rewrite existing content. Append corrections, decisions, and follow-ups as new entries referencing the original. A proposal is not approval.
+
 ## Page and navigation contract
 
 Each folder provides validated metadata, about.md, and entry.tsx. Register pages through automatic discovery, not manual registry edits. Metadata must not import application code. Preserve initial-HTML SEO content and real gallery links.

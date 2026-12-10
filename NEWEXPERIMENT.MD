@@ -10,6 +10,8 @@ For games, favor approachable, satisfying, replayable browser-game experiences a
 
 Keep implementation self-contained. Prefer local TypeScript for straightforward logic. Make behavior quickly testable through logical state and actions, keeping rendering separate where useful. Prefer code tests and simulations; use a few targeted browser interactions and screenshots to verify UI integration and appearance. Avoid extensive browser testing or spending most of the effort budget manipulating the UI.
 
+Small, tested infrastructure improvements are allowed under CONTRIBUTING.md. For larger changes needing owner input, append a concrete proposal to feedback.md; never edit existing entries or treat a proposal as approval.
+
 Follow CONTRIBUTING.md, verify the main behavior, and pass all required checks against the final integrated changes. Update the backlog when applicable. Commit and push to main only when complete and checks pass. Do not force-push. If blocked, unfinished, or unable to validate, report the issue and do not push.
 
 Report the experiment, validation results, and material limitations. Do not create or change schedules during this run.

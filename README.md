@@ -42,6 +42,7 @@ CONTRIBUTING.md
 NEWEXPERIMENT.MD
 MAINTENANCE.MD
 BACKLOG.md
+feedback.md
 experiments/
   <slug>/
     meta.json
@@ -78,7 +79,7 @@ Both build and check run the complete validation gate. The internal build:compil
 
 ## Autonomous work
 
-AGENTS.md establishes required reading. CONTRIBUTING.md defines engineering and release standards. NEWEXPERIMENT.MD is the complete creation-run prompt. MAINTENANCE.MD is the separate dependency-maintenance prompt. BACKLOG.md holds the user-reviewed, approved candidate list.
+AGENTS.md establishes required reading. CONTRIBUTING.md defines engineering and release standards. NEWEXPERIMENT.MD is the complete creation-run prompt. MAINTENANCE.MD is the separate dependency-maintenance prompt. BACKLOG.md holds the user-reviewed, approved candidate list. feedback.md is an append-only log for larger improvement proposals requiring owner input; corrections and follow-ups are appended, never edited into earlier entries. Small, tested infrastructure improvements are allowed under CONTRIBUTING.md.
 
 Creation runs may eventually occur about five times daily. Each successful run delivers exactly one complete, distinctive experiment, allowing substantial effort, including an hour when useful. Triggers are opportunities, not a production quota. Quality takes priority over speed; an hour is neither a deadline nor a target to fill. Prefer the backlog, then invent. Do not create duplicates or minor variants. The owner will edit or remove unsatisfying experiments asynchronously; no additional qualitative review or approval stage is required.
 
