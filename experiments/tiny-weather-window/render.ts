@@ -4,6 +4,40 @@ import type { Motion, Weather } from './core.ts';
 export const WIDTH = 1000;
 export const HEIGHT = 650;
 
+const LAND = 'M0 432Q133 404 238 418Q382 390 513 458Q606 482 661 524Q753 562 777 650H0Z';
+const BEACH = 'M0 445Q133 412 238 428Q382 400 513 469Q606 493 661 536Q753 573 777 650H0Z';
+const ISLAND = 'M1000 364Q910 352 865 379L843 394 1000 402Z';
+
+function treeContains(context: CanvasRenderingContext2D, x: number, y: number, treeX: number, treeY: number, scale: number, sway: number): boolean {
+  context.save();
+  context.translate(treeX, treeY);
+  context.scale(scale, scale);
+  context.rotate(sway * 0.025);
+  const trunk = new Path2D('M-5 0L-3-127 4-127 7 0Z');
+  const canopy = new Path2D();
+  for (const [cx, cy, rx, ry] of [[-24 + sway, -122, 37, 42], [26 + sway, -136, 43, 49], [sway * 1.5, -165, 35, 45], [-24 + sway, -135, 31, 33], [23 + sway, -116, 28, 28]]) {
+    if (cx === undefined || cy === undefined || rx === undefined || ry === undefined) continue;
+    canopy.moveTo(cx + rx, cy);
+    canopy.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  }
+  const hit = context.isPointInPath(trunk, x, y) || context.isPointInPath(canopy, x, y);
+  context.restore();
+  return hit;
+}
+
+/** Hit detection follows the drawn shore, cottage and moving tree silhouettes. */
+export function isWater(context: CanvasRenderingContext2D, x: number, y: number, weather: Weather, motion: Motion): boolean {
+  if (x < 0 || x > WIDTH || y < 366 || y > HEIGHT) return false;
+  context.save();
+  context.resetTransform();
+  const cottage = 'M204 367L250 287H375V268H402V287H445L489 340L476 346V449L418 478H371V485H222V369Z';
+  let blocked = [LAND, BEACH, ISLAND, cottage].some((path) => context.isPointInPath(new Path2D(path), x, y));
+  const wind = Math.min(130, weather.wind + motion.gust * 65);
+  const sway = Math.sin(motion.time * 1.5) * wind / 18 + motion.gust * 5;
+  if (!blocked) blocked = treeContains(context, x, y, 151, 469, 0.93, sway) || treeContains(context, x, y, 534, 514, 0.76, sway) || treeContains(context, x, y, 60, 514, 1.28, sway);
+  context.restore();
+  return !blocked;
+}
 function shape(context: CanvasRenderingContext2D, path: string, fill: string, stroke?: string, lineWidth = 1) {
   const outline = new Path2D(path);
   context.fillStyle = fill;
@@ -48,6 +82,18 @@ function tree(context: CanvasRenderingContext2D, x: number, y: number, scale: nu
   context.restore();
 }
 
+let grain: { light: Path2D; dark: Path2D } | undefined;
+function drawGrain(context: CanvasRenderingContext2D) {
+  if (!grain) {
+    grain = { light: new Path2D(), dark: new Path2D() };
+    for (let index = 0; index < 1000; index++) {
+      (index % 2 ? grain.light : grain.dark).rect(randomAt(index, 61) * WIDTH, randomAt(index, 62) * HEIGHT, 1.5, 1.5);
+    }
+  }
+  context.fillStyle = '#fff8df0b'; context.fill(grain.light);
+  context.fillStyle = '#233a5108'; context.fill(grain.dark);
+}
+
 export function drawWeather(context: CanvasRenderingContext2D, weather: Weather, motion: Motion): void {
   const palette = paletteAt(weather);
   const { time, gust } = motion;
@@ -66,7 +112,7 @@ export function drawWeather(context: CanvasRenderingContext2D, weather: Weather,
 
   // A softly printed sun or moon, with stars that emerge as the light falls.
   if (palette.night < 0.5) {
-    context.globalAlpha = 1 - palette.night;
+    context.globalAlpha = (1 - palette.night) * (1 - weather.rain / 140);
     ellipse(context, 750 - (weather.hour - 12) * 14, 156 + palette.twilight * 34, 68, 68, '#ffe9aa');
     ellipse(context, 750 - (weather.hour - 12) * 14, 156 + palette.twilight * 34, 83, 83, '#ffe9aa20');
   } else {
@@ -113,9 +159,31 @@ export function drawWeather(context: CanvasRenderingContext2D, weather: Weather,
     line(context, x + drift, y, x + drift + 9 + randomAt(index, 34) * 49, y, '#e0f0d4', 1.2);
   }
   context.globalAlpha = 1;
-  shape(context, 'M1000 364Q910 352 865 379L843 394 1000 402Z', palette.land);
-  shape(context, 'M0 445Q133 412 238 428Q382 400 513 469Q606 493 661 536Q753 573 777 650H0Z', '#ded1a2');
-  shape(context, 'M0 432Q133 404 238 418Q382 390 513 458Q606 482 661 524Q753 562 777 650H0Z', palette.landLight);
+  // Broken light reflects across the open water and is scattered by wind/rain.
+  for (let index = 0; index < 24; index++) {
+    const y = 380 + index * 10;
+    const spread = (7 + index * 2.3) * (0.55 + randomAt(index, 71) * 0.7);
+    const lightX = palette.night > 0.5 ? 795 : 750 - (weather.hour - 12) * 14;
+    const x = lightX + Math.sin(time * 0.7 + index * 1.7) * (3 + wind / 14) + (randomAt(index, 72) - 0.5) * (8 + index * 0.8);
+    context.globalAlpha = (0.08 + palette.night * 0.12) * (1 - weather.cloud / 150) * (1 - index / 32);
+    line(context, x - spread, y, x + spread, y, palette.night > 0.5 ? '#e3d9ff' : '#ffe5a4', 1 + index / 24);
+  }
+  context.globalAlpha = 1;
+  // Direct touches send concentric rings across the bay, including a paused still.
+  for (const ripple of motion.ripples ?? []) {
+    for (let ring = 0; ring < 3; ring++) {
+      const age = ripple.age + ring * 0.15;
+      const radius = 4 + age * 42;
+      context.beginPath();
+      context.ellipse(ripple.x, ripple.y, radius, radius * 0.3, 0, 0, Math.PI * 2);
+      context.strokeStyle = `rgba(243,247,212,${Math.max(0, 0.8 - age / 3.5)})`;
+      context.lineWidth = 1.6;
+      context.stroke();
+    }
+  }
+  shape(context, ISLAND, palette.land);
+  shape(context, BEACH, '#ded1a2');
+  shape(context, LAND, palette.landLight);
   shape(context, 'M0 491Q185 449 341 505T578 544Q685 567 726 650H0Z', palette.land);
   shape(context, 'M340 466Q349 487 320 510Q287 541 344 569Q383 597 350 650H442Q467 592 396 563Q347 542 374 514Q397 491 377 468Z', palette.night > 0.7 ? '#9e9c9b' : '#d6bf9a');
 
@@ -184,6 +252,15 @@ export function drawWeather(context: CanvasRenderingContext2D, weather: Weather,
   line(context, -32, 25, 35, 25, '#d3e2c080', 2);
   context.restore();
 
+  // A widening wake lets the boat and the sea react together to stronger wind.
+  for (let index = 0; index < 4; index++) {
+    const phase = wrap(time * 0.25 + index / 4, 1);
+    context.beginPath();
+    context.ellipse(797, 487 + bob + phase * 12, 31 + phase * (15 + wind / 3), 2 + phase * 5, 0, 0, Math.PI * 2);
+    context.strokeStyle = `rgba(223,239,213,${(1 - phase) * (0.13 + wind / 500)})`;
+    context.stroke();
+  }
+
   // Small foreground rocks and a weather-worn fence finish the composition.
   for (let index = 0; index < 5; index++) {
     const x = 470 + index * 27;
@@ -211,6 +288,17 @@ export function drawWeather(context: CanvasRenderingContext2D, weather: Weather,
     context.stroke();
   }
   if (gust > 0) {
+    // Wind carries leaves from the foreground trees toward the water.
+    for (let index = 0; index < 11; index++) {
+      const phase = wrap(time * 0.4 + index / 11, 1);
+      const x = 100 + phase * 800;
+      const y = 380 + Math.sin(phase * 8 + index) * 48 + index * 8;
+      context.save();
+      context.translate(x, y); context.rotate(time * 3 + index);
+      context.globalAlpha = gust * Math.sin(phase * Math.PI);
+      ellipse(context, 0, 0, 5, 2, index % 3 ? '#d2c566' : '#d98966');
+      context.restore();
+    }
     context.globalAlpha = gust * 0.6;
     for (let index = 0; index < 3; index++) {
       const x = wrap(time * 220 + index * 340, 1200) - 100;
@@ -223,10 +311,7 @@ export function drawWeather(context: CanvasRenderingContext2D, weather: Weather,
     }
     context.globalAlpha = 1;
   }
-  // Fine grain adds a warm, hand-printed surface without external assets.
-  for (let index = 0; index < 1000; index++) {
-    context.fillStyle = index % 2 ? '#fff8df0b' : '#233a5108';
-    context.fillRect(randomAt(index, 61) * WIDTH, randomAt(index, 62) * HEIGHT, 1.5, 1.5);
-  }
+  // Grain paths are cached; the printed texture does not need 1000 fills per frame.
+  drawGrain(context);
   context.restore();
 }

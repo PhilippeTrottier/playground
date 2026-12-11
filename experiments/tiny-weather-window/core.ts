@@ -9,6 +9,8 @@ export const defaults: Weather = { hour: 16.5, cloud: 60, rain: 48, wind: 35 };
 export const moods = [
   { id: 'sunbreak', name: 'Sunbreak', icon: '☀', note: 'Warm light, unhurried air', weather: { hour: 7.5, cloud: 18, rain: 0, wind: 15 } },
   { id: 'shower', name: 'Passing rain', icon: '☂', note: 'A shower across the bay', weather: defaults },
+  { id: 'storm', name: 'Squall', icon: '≋', note: 'Heavy rain and bending trees', weather: { hour: 18.5, cloud: 100, rain: 95, wind: 90 } },
+  { id: 'clear-night', name: 'Clear night', icon: '✧', note: 'Stars, lamplight and calm water', weather: { hour: 23, cloud: 5, rain: 0, wind: 8 } },
   { id: 'blue-hour', name: 'Blue hour', icon: '☾', note: 'The last light in the windows', weather: { hour: 20.5, cloud: 32, rain: 8, wind: 28 } },
 ] as const;
 
@@ -67,16 +69,26 @@ export function rainDrop(index: number, time: number, wind: number): { x: number
   };
 }
 
+export interface Ripple { x: number; y: number; age: number }
+
 export interface Motion {
   time: number;
   gust: number;
+  ripples?: Ripple[];
 }
 
 /** Bounded frame time avoids a jump after returning from a hidden tab. */
 export function advanceMotion(motion: Motion, seconds: number, playing: boolean): Motion {
   if (!playing || !Number.isFinite(seconds) || seconds <= 0) return motion;
   const delta = Math.min(0.05, seconds);
-  return { time: motion.time + delta, gust: Math.max(0, motion.gust - delta / 2.2) };
+  return {
+    ...motion,
+    time: motion.time + delta,
+    gust: Math.max(0, motion.gust - delta / 2.2),
+    ...(motion.ripples ? {
+      ripples: motion.ripples.map((ripple) => ({ ...ripple, age: ripple.age + delta })).filter((ripple) => ripple.age < 2.8),
+    } : {}),
+  };
 }
 
 export interface Palette {
@@ -95,6 +107,17 @@ export interface Palette {
   twilight: number;
 }
 
+/** Exponential approach is independent of refresh rate and safe during rapid edits. */
+export function approachWeather(current: Weather, target: Weather, seconds: number): Weather {
+  const amount = Number.isFinite(seconds) ? 1 - Math.exp(-Math.min(0.05, Math.max(0, seconds)) * 5) : 0;
+  return {
+    hour: current.hour + (target.hour - current.hour) * amount,
+    cloud: current.cloud + (target.cloud - current.cloud) * amount,
+    rain: current.rain + (target.rain - current.rain) * amount,
+    wind: current.wind + (target.wind - current.wind) * amount,
+  };
+}
+
 type Color = readonly [number, number, number];
 function mix(a: Color, b: Color, amount: number): string {
   return `rgb(${a.map((value, index) => Math.round(value + ((b[index] ?? value) - value) * amount)).join(',')})`;
@@ -103,7 +126,7 @@ function mix(a: Color, b: Color, amount: number): string {
 export function paletteAt(weather: Weather): Palette {
   const night = weather.hour < 5 ? 1 : weather.hour < 8 ? (8 - weather.hour) / 3 : weather.hour < 18 ? 0 : Math.min(1, (weather.hour - 18) / 3.5);
   const twilight = Math.max(0, 1 - Math.min(Math.abs(weather.hour - 7), Math.abs(weather.hour - 18.5)) / 2.5);
-  const overcast = weather.cloud / 100 * 0.4;
+  const overcast = weather.cloud / 100 * (0.4 + weather.rain / 100 * 0.6);
   return {
     skyTop: mix([106 - 20 * overcast, 192 - 38 * overcast, 199 - 12 * overcast], [30, 40, 82], night),
     skyBottom: mix([255, 222 - 25 * overcast, 166 - 5 * overcast], [101, 104, 146], night),
