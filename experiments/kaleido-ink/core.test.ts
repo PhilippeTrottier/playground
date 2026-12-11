@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   appendPoints, clearDrawing, commitStroke, constrainPoint, copyTransforms,
   defaultBrush, inks, MAX_DRAWING_POINTS, MAX_STROKE_POINTS, MAX_STROKES,
-  newHistory, pathData, pointCount, pointFromClient, RADIUS, redo,
+  newHistory, pathData, patterns, pointCount, pointFromClient, RADIUS, redo, replaceDrawing,
   starterDrawing, strokeCapacity, svgDocument, symmetries, undo,
 } from './core.ts';
 import type { History, Stroke } from './core.ts';
@@ -143,6 +143,21 @@ describe('starter and portable print', () => {
       expect(inks.some((ink) => ink.color === stroke.color)).toBe(true);
       expect(stroke.points.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y) && Math.hypot(point.x, point.y) <= RADIUS)).toBe(true);
     }
+  });
+
+  it('offers structurally different bounded starting patterns and restores replaced art through undo', () => {
+    const drawings = patterns.map((pattern) => starterDrawing(pattern));
+    expect(new Set(drawings.map((drawing) => svgDocument(drawing))).size).toBe(patterns.length);
+    expect(drawings.map((drawing) => drawing[0]?.symmetry)).toEqual([6, 4, 8]);
+    for (const drawing of drawings) {
+      expect(pointCount(drawing)).toBeLessThan(1000);
+      expect(drawing.every((stroke) => stroke.points.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y) && Math.hypot(point.x, point.y) <= RADIUS))).toBe(true);
+    }
+    const original = commitStroke(newHistory(), line);
+    const changed = replaceDrawing(original, starterDrawing('Orbits'));
+    expect(undo(changed).strokes).toEqual([line]);
+    expect(redo(undo(changed)).strokes).toEqual(changed.strokes);
+    expect(replaceDrawing(undo(changed), starterDrawing('Lattice')).future).toEqual([]);
   });
 
   it('exports the exact marks with internal reusable paths, a background, and no UI or remote resources', () => {

@@ -115,7 +115,7 @@ export function newHistory(strokes: readonly Stroke[] = []): History {
   return { strokes, past: [], future: [] };
 }
 
-function replace(history: History, strokes: readonly Stroke[]): History {
+export function replaceDrawing(history: History, strokes: readonly Stroke[]): History {
   return {
     strokes,
     past: [...history.past, history.strokes].slice(-MAX_HISTORY),
@@ -127,11 +127,11 @@ export function commitStroke(history: History, stroke: Stroke): History {
   const capacity = strokeCapacity(history.strokes);
   if (!capacity || !stroke.points.length) return history;
   const safeStroke = { ...stroke, points: stroke.points.slice(0, capacity).map(constrainPoint) };
-  return replace(history, [...history.strokes, safeStroke]);
+  return replaceDrawing(history, [...history.strokes, safeStroke]);
 }
 
 export function clearDrawing(history: History): History {
-  return history.strokes.length ? replace(history, []) : history;
+  return history.strokes.length ? replaceDrawing(history, []) : history;
 }
 
 export function undo(history: History): History {
@@ -161,10 +161,37 @@ function curve(color: Ink, width: Width, makePoint: (t: number) => Point, closed
 }
 
 /** A hand-composed invitation: every petal is made by the same marks as the user. */
-export function starterDrawing(): readonly Stroke[] {
+export const patterns = ['Petals', 'Orbits', 'Lattice'] as const;
+export type Pattern = (typeof patterns)[number];
+
+export function starterDrawing(pattern: Pattern = 'Petals'): readonly Stroke[] {
   const polar = (radius: number, angle: number): Point => ({
     x: radius * Math.cos(angle), y: radius * Math.sin(angle),
   });
+  if (pattern === 'Orbits') {
+    return [
+      ...[0, 1, 2, 3].map((index): Stroke => ({
+        ...curve(inks[index]?.color ?? '#ff86ae', 2.5, (t) => {
+          const a = t * Math.PI * 2;
+          return { x: 208 + (134 + index * 23) * Math.cos(a), y: (44 + index * 22) * Math.sin(a) };
+        }, true), symmetry: 4, mirror: false,
+      })),
+      { ...defaultBrush, symmetry: 8, color: '#e2ee8a', width: 6, points: [polar(420, Math.PI / 8)] },
+      curve('#fff0d9', 2.5, (t) => polar(79 + 13 * Math.sin(t * Math.PI), t * Math.PI / 3)),
+    ];
+  }
+  if (pattern === 'Lattice') {
+    return [
+      ...[0, 1, 2, 3].map((index): Stroke => ({
+        ...curve(inks[index]?.color ?? '#ff86ae', 2.5, (t) => {
+          const r = 65 + t * 350;
+          return polar(r, .03 + index * .04 + .24 * Math.sin(t * Math.PI * 2));
+        }), symmetry: 8, mirror: true,
+      })),
+      { ...defaultBrush, symmetry: 8, color: '#fff0d9', width: 6, points: [polar(430, Math.PI / 8)] },
+      { ...defaultBrush, symmetry: 8, color: '#e2ee8a', width: 6, points: [polar(145, 0)] },
+    ];
+  }
   return [
     curve('#bca7ff', 2.5, (t) => polar(414 + 12 * Math.sin(t * Math.PI), (t - 0.5) * Math.PI / 3)),
     curve('#ff86ae', 2.5, (t) => {
