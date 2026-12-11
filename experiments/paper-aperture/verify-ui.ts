@@ -2,6 +2,7 @@
 import { chromium } from 'playwright';
 import type { Browser, Page } from 'playwright';
 import { preview } from 'vite';
+import type { PreviewServer } from 'vite';
 
 function check(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
@@ -15,13 +16,14 @@ async function bounds(page: Page, height: number, label: string) {
 }
 
 const output = '.visual-checks/paper-aperture';
-const server = await preview({
-  configFile: false, root: process.cwd(), base: '/', logLevel: 'silent',
-  build: { outDir: 'dist' }, preview: { host: '127.0.0.1', port: 0, open: false },
-});
+let server: PreviewServer | undefined;
 let browser: Browser | undefined;
 const errors: string[] = [];
 try {
+  server = await preview({
+    configFile: false, root: process.cwd(), base: '/', logLevel: 'silent',
+    build: { outDir: 'dist' }, preview: { host: '127.0.0.1', port: 0, open: false },
+  });
   browser = await chromium.launch({ headless: true });
   const address = server.httpServer.address();
   check(address && typeof address !== 'string', 'No preview port.');
@@ -44,6 +46,18 @@ try {
           if (this.getParameter(this.FRAMEBUFFER_BINDING) === null) globalThis.__paperClears.push(performance.now());
           return clear.call(this, mask);
         };
+        globalThis.__paperAudio = [];
+        const connect = AudioNode.prototype.connect;
+        AudioNode.prototype.connect = function(target, ...args) {
+          const result = connect.call(this, target, ...args);
+          if (target instanceof AudioDestinationNode) {
+            const analyser = this.context.createAnalyser();
+            analyser.fftSize = 2048;
+            connect.call(this, analyser);
+            globalThis.__paperAudio.push({ context: this.context, analyser });
+          }
+          return result;
+        };
       `);
       const page = await context.newPage();
       page.on('pageerror', (error) => errors.push(error.message));
@@ -57,6 +71,8 @@ try {
       const still = await canvas.screenshot();
       await page.waitForTimeout(120);
       check(still.equals(await canvas.screenshot()), 'Reduced motion did not start still.');
+      check(await page.evaluate(() => (window as Window & { __paperAudio?: unknown[] }).__paperAudio?.length) === 0, 'Audio initialized before activation.');
+      await page.getByRole('button', { name: 'Edit paper', exact: true }).click();
       await page.getByRole('button', { name: 'Bloom', exact: true }).click();
       await page.getByRole('button', { name: 'Windows', exact: true }).click();
       await page.goBack();
@@ -101,6 +117,84 @@ try {
           return result;
         });
         check(dimensions[0] === 1600 && dimensions[1] === 1200, 'Incorrect print dimensions.');
+        await page.getByRole('button', { name: 'Hide controls', exact: true }).click();
+        await page.getByRole('button', { name: 'Shape', exact: true }).click();
+        const sculpture = page.locator('[aria-describedby="paper-camera-help"]');
+        const shapeBox = await sculpture.boundingBox();
+        check(shapeBox, 'Missing sculpture bounds.');
+        const x = shapeBox.x + shapeBox.width * .5;
+        const y = shapeBox.y + shapeBox.height * .6;
+        const beforeShape = await canvas.screenshot();
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 100, y - 60, { steps: 10 });
+        const middleShape = await canvas.screenshot();
+        await page.mouse.move(x + 180, y - 95, { steps: 10 });
+        await page.mouse.up();
+        check(!beforeShape.equals(middleShape) && !middleShape.equals(await canvas.screenshot()), 'Direct shaping did not render intermediate geometry.');
+        check(Number(new URL(page.url()).searchParams.get('fold')) > 72, 'Direct shaping did not change fold.');
+        await sculpture.focus();
+        const foldBeforeKey = Number(new URL(page.url()).searchParams.get('fold'));
+        await page.keyboard.press('ArrowDown');
+        check(Number(new URL(page.url()).searchParams.get('fold')) === foldBeforeKey - 2, 'Shape keyboard alternative failed.');
+        await page.screenshot({ path: `${output}/direct-shaping.png` });
+        await page.getByRole('button', { name: 'Full view', exact: true }).click();
+        await page.waitForFunction(() => document.fullscreenElement !== null);
+        check(await page.evaluate(() => document.fullscreenElement !== null), 'Native fullscreen did not activate.');
+        await bounds(page, size.height, 'fullscreen');
+        await page.screenshot({ path: `${output}/fullscreen.png` });
+        await page.getByRole('button', { name: 'Exit full view', exact: true }).click();
+        await page.waitForFunction(() => document.fullscreenElement === null);
+        check(await page.evaluate(() => document.fullscreenElement === null), 'Fullscreen did not exit.');
+        await page.evaluate(() => { Element.prototype.requestFullscreen = () => Promise.reject(new Error('Unsupported')); });
+        await page.getByRole('button', { name: 'Full view', exact: true }).click();
+        check(await page.locator('[data-immersed="true"]').count() === 1, 'Expanded fallback did not activate.');
+        await page.keyboard.press('Escape');
+        check(await page.locator('[data-immersed="true"]').count() === 0, 'Escape did not exit expanded view.');
+        await page.getByRole('button', { name: 'Sound off', exact: true }).click();
+        await page.waitForTimeout(350);
+        async function audioSample() {
+          return page.evaluate(async () => {
+            const audio = (window as Window & { __paperAudio?: {context: AudioContext; analyser: AnalyserNode}[] }).__paperAudio?.[0];
+            if (!audio) throw new Error('No activated audio output.');
+            const samples = new Float32Array(audio.analyser.fftSize);
+            let square = 0;
+            let peak = 0;
+            for (let frame = 0; frame < 12; frame++) {
+              await new Promise(requestAnimationFrame);
+              audio.analyser.getFloatTimeDomainData(samples);
+              for (const value of samples) { square += value * value; peak = Math.max(peak, Math.abs(value)); }
+            }
+            return { state: audio.context.state, rms: Math.sqrt(square / (samples.length * 12)), peak };
+          });
+        }
+        const silent = await audioSample();
+        check(silent.rms < .0001, 'Stationary sculpture should be silent.');
+        const foldingSample = audioSample();
+        await sculpture.focus();
+        for (let step = 0; step < 6; step++) {
+          await page.keyboard.press('ArrowDown');
+          await page.waitForTimeout(30);
+        }
+        const foldingAudio = await foldingSample;
+        console.log('Actual audio output:', JSON.stringify({ silent, foldingAudio }));
+        check(foldingAudio.rms > .0005 && foldingAudio.peak < .15, 'Moving creases did not produce bounded audio output.');
+        await page.waitForTimeout(1000);
+        check((await audioSample()).rms < .0001, 'Paused sculpture did not release its audio.');
+        await page.getByRole('button', { name: 'Sound on', exact: true }).click();
+        check((await audioSample()).state === 'suspended', 'Mute did not suspend the audio context.');
+        await page.getByRole('button', { name: 'Sound off', exact: true }).click();
+        await page.evaluate(() => {
+          Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        check((await audioSample()).state === 'suspended', 'Hidden scene did not suspend audio.');
+        await page.evaluate(() => {
+          Reflect.deleteProperty(document, 'hidden');
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await page.getByRole('button', { name: 'Sound on', exact: true }).click();
+        await page.getByRole('button', { name: 'Orbit', exact: true }).click();
         await page.getByRole('button', { name: 'Turntable', exact: true }).click();
         await page.getByRole('button', { name: 'Breathe', exact: true }).click();
         await page.waitForTimeout(4500);
@@ -133,13 +227,37 @@ try {
         const paused = await canvas.screenshot();
         await page.waitForTimeout(150);
         check(paused.equals(await canvas.screenshot()), 'Paused scene is still moving.');
+        await page.getByRole('button', { name: 'Edit paper', exact: true }).click();
         await page.getByRole('button', { name: 'Pinwheel', exact: true }).click();
         await page.screenshot({ path: `${output}/pinwheel.png` });
         await page.reload({ waitUntil: 'networkidle' });
+        await page.getByRole('button', { name: 'Edit paper', exact: true }).click();
         check(await page.getByRole('button', { name: 'Pinwheel', exact: true }).getAttribute('aria-pressed') === 'true', 'Reload lost construction.');
+        await page.getByRole('button', { name: 'Sound off', exact: true }).click();
         await canvas.evaluate((element: HTMLCanvasElement) => element.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext());
         await page.getByRole('alert').filter({ hasText: 'graphics context' }).waitFor();
+        check((await audioSample()).state === 'suspended', 'Graphics loss did not suspend audio.');
         await bounds(page, size.height, 'interrupted-GPU');
+      } else {
+        await page.getByRole('button', { name: 'Hide controls', exact: true }).click();
+        await page.getByRole('button', { name: 'Shape', exact: true }).click();
+        const box = await canvas.boundingBox();
+        check(box, 'Missing touch canvas.');
+        const touch = await context.newCDPSession(page);
+        const x = box.x + box.width * .45;
+        const y = box.y + box.height * .56;
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        for (let step = 1; step <= 8; step++) {
+          await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + step * 5, y: y - step * 7 }] });
+        }
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        check(Number(new URL(page.url()).searchParams.get('fold')) > 72, 'Touch shaping did not change fold.');
+        await page.screenshot({ path: `${output}/${size.name}-touch-shape.png` });
+        await page.getByRole('button', { name: 'Full view', exact: true }).click();
+        await page.waitForFunction(() => document.fullscreenElement !== null);
+        await bounds(page, size.height, `${size.name} fullscreen`);
+        await page.screenshot({ path: `${output}/${size.name}-fullscreen.png` });
+        await page.getByRole('button', { name: 'Exit full view', exact: true }).click();
       }
     } finally { await context.close(); }
   }
@@ -167,14 +285,17 @@ try {
     const page = await unsupported.newPage();
     await page.goto(url, { waitUntil: 'networkidle' });
     await page.getByRole('alert').filter({ hasText: 'needs WebGL 2' }).waitFor();
+    await page.getByRole('button', { name: 'Edit paper', exact: true }).click();
     await page.getByRole('button', { name: 'Save print', exact: true }).click();
     await page.getByRole('status').filter({ hasText: 'could not be saved' }).waitFor();
     await page.screenshot({ path: `${output}/unsupported-gpu.png` });
   } finally { await unsupported.close(); }
   check(errors.length === 0, errors.join('\n'));
-  console.log('Bounds, settings/history, keyboard, clipboard, PNG export, motion/pause, and GPU fallback checks passed.');
+  console.log('Bounds, settings/history, direct shaping, keyboard, immersion/fallback, actual audio, PNG export, motion/pause, and GPU fallback checks passed.');
 } finally {
   await browser?.close();
-  if ('closeAllConnections' in server.httpServer) server.httpServer.closeAllConnections();
-  await new Promise<void>((resolve, reject) => server.httpServer.close((error) => error ? reject(error) : resolve()));
+  if (server) {
+    if ('closeAllConnections' in server.httpServer) server.httpServer.closeAllConnections();
+    await new Promise<void>((resolve, reject) => server?.httpServer.close((error) => error ? reject(error) : resolve()));
+  }
 }
