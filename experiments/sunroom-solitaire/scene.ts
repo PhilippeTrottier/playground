@@ -1,14 +1,19 @@
 import * as THREE from 'three';
 import { rankName, suits } from './core.ts';
 import type { Card, Game } from './core.ts';
+import { cardPose } from './motion.ts';
+import type { Pose } from './motion.ts';
 
 export interface HitBox { x: number; y: number; width: number; height: number }
 export interface TableScene {
-  update(game: Game, highlighted: number | undefined, paused: boolean): void;
+  update(game: Game, paused: boolean, dealVersion: number): void;
+  beginDrag(id: number, clientX: number, clientY: number): void;
+  dragTo(clientX: number, clientY: number): void;
+  releaseDrag(): void;
   hover(column: number | undefined): void;
   dispose(): void;
 }
-interface Position { x: number; y: number; z: number; rotation: number }
+type Position = Pose;
 interface VisualCard {
   mesh: THREE.Group;
   from: Position;
@@ -16,20 +21,20 @@ interface VisualCard {
   progress: number;
   delay: number;
   flying: boolean;
+  faceShown: boolean;
 }
 const cardWidth = .96;
 const cardHeight = 1.40;
 const columnX = (column: number) => (column - 3) * 1.12;
-const rowZ = (row: number) => -2.45 + row * .47;
 
 export function createTable(
   host: HTMLDivElement,
-  callbacks: { layout(boxes: HitBox[], stock: HitBox): void; fail(message: string): void },
-): TableScene {
+  callbacks: { layout(boxes: HitBox[], stock: HitBox, discard: HitBox): void; settled(game: Game): void; fail(message: string): void },
+): TableScene | null {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#eedfc4');
   const camera = new THREE.OrthographicCamera(-6, 6, 5, -5, .1, 80);
-  camera.position.set(0, 16, 9.2);
+  camera.position.set(0, 19, 4.0);
   camera.lookAt(0, 0, -.15);
   const resources = new Set<THREE.BufferGeometry | THREE.Material | THREE.Texture>();
   let renderer: THREE.WebGLRenderer | undefined;
@@ -44,16 +49,24 @@ export function createTable(
   let disposed = false;
   let lost = false;
   let dirty = true;
+  let settling = false;
   let paused = false;
   let hovered: number | undefined;
   let current: Game | undefined;
-  let highlighted: number | undefined;
+  let dealVersion = -1;
+  let dragged: number | undefined;
+  const dragOffset = new THREE.Vector3();
+  const raycaster = new THREE.Raycaster();
+  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -.7);
   let motionListener: (() => void) | undefined;
   let lossListener: ((event: Event) => void) | undefined;
+  let portrait = false;
+  const rowZ = (row: number) => portrait ? -4.2 + row : -2.45 + row * .47;
+  const stockZ = () => portrait ? 3.5 : 2.05;
+  const cloth: THREE.Mesh[] = [];
   let columns: HitBox[] = [];
   let stockBox: HitBox = { x: 0, y: 0, width: 0, height: 0 };
   const visuals: VisualCard[] = [];
-  const leaves: THREE.Object3D[] = [];
   const confetti: THREE.Mesh[] = [];
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   function own<T extends THREE.BufferGeometry | THREE.Material | THREE.Texture>(value: T): T {
@@ -105,7 +118,6 @@ export function createTable(
     const coral = material('#dc654d', .5);
     const gold = material('#f4bc55', .38, .45);
     const lightGreen = material('#9bc478');
-    const darkGreen = material('#328164');
     const wood = material('#b95d40', .55);
     scene.add(new THREE.HemisphereLight('#fff4db', '#6d9c93', 2.5));
     const sun = new THREE.DirectionalLight('#fff0cb', 3.2);
@@ -121,35 +133,19 @@ export function createTable(
     rim.position.set(5, 7, -5);
     scene.add(rim);
     mesh(own(new THREE.PlaneGeometry(200, 200)), material('#eedfc4'), 0, -.62, 0).rotation.x = -Math.PI / 2;
-    mesh(rounded(10.8, 8.1, 1.65, .25), wood, 0, -.45, 0);
-    mesh(rounded(10.35, 7.65, 1.5, .08), gold, 0, -.18, 0);
-    mesh(rounded(10.20, 7.5, 1.43, .06), material('#408d78', .95), 0, -.08, 0);
+    cloth.push(mesh(rounded(10.8, 8.1, 1.65, .25), wood, 0, -.45, 0));
+    cloth.push(mesh(rounded(10.35, 7.65, 1.5, .08), gold, 0, -.18, 0));
+    cloth.push(mesh(rounded(10.20, 7.5, 1.43, .06), material('#30745e', .95), 0, -.08, 0));
 
-    // A geometric felt print and ceramic plant make this a small, sunlit room.
-    const stripe = own(new THREE.MeshBasicMaterial({ color: '#9ed0a6', transparent: true, opacity: .07, depthWrite: false }));
+    // A quiet geometric cloth keeps attention on the cards; no filler props.
+    const stripe = own(new THREE.MeshBasicMaterial({ color: '#a4d0b3', transparent: true, opacity: .075, depthWrite: false }));
+    const stripeGeometry = own(new THREE.PlaneGeometry(.018, 6.5));
     for (let index = -7; index <= 7; index++) {
-      const line = mesh(own(new THREE.PlaneGeometry(.025, 6.5)), stripe, index * .6, .003, -.05);
+      const line = mesh(stripeGeometry, stripe, index * .6, .003, -.05);
       line.rotation.x = -Math.PI / 2;
       line.castShadow = false;
+      cloth.push(line);
     }
-    const pot = mesh(own(new THREE.CylinderGeometry(.47, .34, .64, 32)), coral, 4.37, .23, -2.5);
-    pot.rotation.z = -.03;
-    mesh(own(new THREE.CylinderGeometry(.4, .4, .03, 24)), material('#68452e'), 4.37, .57, -2.5);
-    const leafGeometry = own(new THREE.SphereGeometry(1, 14, 10));
-    for (let index = 0; index < 8; index++) {
-      const angle = index * Math.PI * .75;
-      const leaf = mesh(leafGeometry, index % 2 ? lightGreen : darkGreen,
-        4.37 + Math.cos(angle) * .37, .84 + index * .055, -2.5 + Math.sin(angle) * .35);
-      leaf.scale.set(.17, .54, .26);
-      leaf.rotation.set(Math.sin(angle) * .7, angle, Math.cos(angle) * .65);
-      leaves.push(leaf);
-    }
-    const saucer = mesh(own(new THREE.CylinderGeometry(.60, .63, .10, 40)), cream, -4.36, .08, 2.22);
-    saucer.scale.z = .86;
-    mesh(own(new THREE.CylinderGeometry(.35, .30, .50, 32, 1, true)), cream, -4.36, .34, 2.22);
-    mesh(own(new THREE.CylinderGeometry(.29, .29, .02, 32)), material('#7b422b'), -4.36, .59, 2.22);
-    const handle = mesh(own(new THREE.TorusGeometry(.23, .065, 8, 24)), cream, -3.97, .35, 2.22);
-    handle.rotation.y = Math.PI / 2;
 
     function texture(card?: Card): THREE.CanvasTexture {
       const canvas = document.createElement('canvas');
@@ -217,8 +213,8 @@ export function createTable(
       item.add(body, front, back);
       item.visible = false;
       scene.add(item);
-      const start: Position = { x: -1.05, y: .6, z: 2.05, rotation: Math.PI };
-      visuals.push({ mesh: item, from: start, target: start, progress: 1, delay: 0, flying: false });
+      const start: Position = { x: -1.05, y: .6, z: stockZ(), rotation: Math.PI };
+      visuals.push({ mesh: item, from: start, target: start, progress: 1, delay: 0, flying: false, faceShown: true });
     }
     const markerGeometry = own(new THREE.PlaneGeometry(cardWidth + .1, cardHeight + .1));
     const markers = Array.from({ length: 7 }, (_, column) => {
@@ -249,8 +245,8 @@ export function createTable(
         const row = Math.max(0, (current?.columns[column]?.length ?? 5) - 1);
         return projectBox(columnX(column), .06 + row * .045, rowZ(row));
       });
-      stockBox = projectBox(-1.05, .38, 2.05);
-      callbacks.layout(columns, stockBox);
+      stockBox = projectBox(-1.05, .38, stockZ());
+      callbacks.layout(columns, stockBox, projectBox(.835, .18, stockZ()));
     }
     function resize() {
       if (!renderer || disposed) return;
@@ -258,12 +254,18 @@ export function createTable(
       const height = host.clientHeight;
       if (!width || !height) return;
       const aspect = width / height;
-      const viewWidth = Math.max(8.35, 7.0 * aspect);
+      const viewWidth = Math.max(8.25, 6.3 * aspect);
       const viewHeight = viewWidth / aspect;
       camera.left = -viewWidth / 2; camera.right = viewWidth / 2;
       camera.top = viewHeight / 2; camera.bottom = -viewHeight / 2;
       camera.updateProjectionMatrix();
       renderer.setSize(width, height);
+      const nextPortrait = aspect < 1;
+      if (portrait !== nextPortrait) {
+        portrait = nextPortrait;
+        for (const item of cloth) item.scale.z = portrait ? 1.4 : 1;
+        if (current) update(current, paused, dealVersion);
+      }
       layout();
       dirty = true;
     }
@@ -280,7 +282,8 @@ export function createTable(
       const dt = Math.min(.1, elapsed);
       last = now;
       if (document.hidden) return;
-      if (!paused && !reduced.matches && renderer && !lowerQuality && elapsed < .25) {
+      const activeMotion = dragged !== undefined || visuals.some((visual) => visual.mesh.visible && visual.progress < 1) || current?.status === 'won';
+      if (!paused && activeMotion && !reduced.matches && renderer && !lowerQuality && elapsed < .25) {
         qualityFrames++;
         qualitySeconds += elapsed;
         if (qualityFrames >= 45 && qualitySeconds / qualityFrames > .028) {
@@ -293,28 +296,30 @@ export function createTable(
       }
       if (!paused) time += dt;
       let moving = false;
-      for (const visual of visuals) {
+      const uncoveredDiscard = current?.waste.findLast((card) => visuals[card.id]?.progress === 1)?.id;
+      for (const [id, visual] of visuals.entries()) {
         if (!visual.mesh.visible) continue;
+        const turning = visual.progress < 1 || id === dragged;
+        visual.mesh.children[1]!.visible = turning || ((visual.faceShown || id === uncoveredDiscard) && visual.target.rotation === 0);
+        visual.mesh.children[2]!.visible = turning || (visual.faceShown && visual.target.rotation !== 0);
+        if (id === dragged) {
+          const angle = visual.target.rotation;
+          visual.mesh.rotation.x = reduced.matches ? angle : angle + (visual.mesh.rotation.x - angle) * Math.max(0, 1 - dt * 14);
+          moving = true;
+          continue;
+        }
         if (visual.progress < 1 && !paused) {
           visual.delay -= dt;
-          if (visual.delay <= 0) visual.progress = Math.min(1, visual.progress + dt / .36);
+          if (visual.delay <= 0) visual.progress = Math.min(1, visual.progress + dt / .52);
           moving = true;
         }
         const t = reduced.matches ? 1 : visual.progress;
-        const ease = 1 - (1 - t) ** 3;
-        const { from, target, mesh: item } = visual;
-        item.position.set(
-          THREE.MathUtils.lerp(from.x, target.x, ease),
-          THREE.MathUtils.lerp(from.y, target.y, ease) + (visual.flying ? Math.sin(t * Math.PI) * 1.5 : 0),
-          THREE.MathUtils.lerp(from.z, target.z, ease),
-        );
-        item.rotation.set(THREE.MathUtils.lerp(from.rotation, target.rotation, ease), 0,
-          visual.flying ? Math.sin(t * Math.PI) * -.16 : 0);
+        const { mesh: item } = visual;
+        const pose = cardPose(visual.from, visual.target, t, visual.flying ? .65 : 0);
+        item.position.set(pose.x, pose.y, pose.z);
+        item.rotation.set(pose.rotation, 0, visual.flying ? Math.sin(t * Math.PI) * -.08 : 0);
       }
       if (!reduced.matches && !paused) {
-        for (let index = 0; index < leaves.length; index++) {
-          leaves[index]!.rotation.z = Math.cos(index * Math.PI * .75) * .65 + Math.sin(time * 1.2 + index) * .025;
-        }
         if (current?.status === 'won') {
           for (let index = 0; index < confetti.length; index++) {
             const bit = confetti[index]!;
@@ -325,14 +330,21 @@ export function createTable(
           }
         }
       }
-      if (dirty || moving || (!reduced.matches && !paused)) {
+      if (dirty || moving || (!reduced.matches && !paused && current?.status === 'won')) {
         if (renderer) renderer.shadowMap.needsUpdate = dirty || moving;
         renderer?.render(scene, camera);
         dirty = false;
       }
+      if (settling && !paused && dragged === undefined && current && visuals.every((visual) => !visual.mesh.visible || reduced.matches || visual.progress === 1)) {
+        settling = false;
+        callbacks.settled(current);
+      }
     }
-    function update(game: Game, selected: number | undefined, isPaused: boolean) {
-      const newDeal = !current || current.seed !== game.seed || (current.history.length > 0 && game.history.length === 0);
+    function update(game: Game, isPaused: boolean, version: number) {
+      const initial = !current;
+      const newDeal = initial || version !== dealVersion;
+      dealVersion = version;
+      if (newDeal || isPaused) releaseDrag();
       const targets = new Map<number, Position>();
       const visible = new Set<number>();
       game.columns.forEach((column, col) => column.forEach((card, row) => {
@@ -341,22 +353,22 @@ export function createTable(
       }));
       game.stock.forEach((card, index) => {
         visible.add(card.id);
-        targets.set(card.id, { x: -1.05, y: .06 + index * .02, z: 2.05, rotation: Math.PI });
+        targets.set(card.id, { x: -1.05, y: .06 + index * .02, z: stockZ(), rotation: Math.PI });
       });
-      // Retain a few cards below the discard for a physical sense of accumulation.
+      // Keep transfers alive even when several moves arrive before they land.
       game.waste.forEach((card, index) => {
-        const top = index >= game.waste.length - 3;
-        if (top) visible.add(card.id);
-        targets.set(card.id, { x: .8 + (index % 3) * .035, y: .06 + index * .012, z: 2.05, rotation: 0 });
+        visible.add(card.id);
+        targets.set(card.id, { x: .8 + (index % 3) * .035, y: .06 + index * .012, z: stockZ(), rotation: 0 });
       });
       for (let id = 0; id < visuals.length; id++) {
         const visual = visuals[id]!;
         const target = targets.get(id);
         if (!target) continue;
+        visual.faceShown = game.columns.some((column) => column.some((card) => card.id === id)) || game.stock.at(-1)?.id === id || game.waste.at(-1)?.id === id;
         const changed = newDeal || JSON.stringify(visual.target) !== JSON.stringify(target);
         visual.mesh.visible = visible.has(id);
         if (changed) {
-          visual.from = newDeal ? { x: -1.05, y: .7, z: 2.05, rotation: Math.PI } : {
+          visual.from = initial ? { x: -1.05, y: .7, z: stockZ(), rotation: Math.PI } : {
             x: visual.mesh.position.x, y: visual.mesh.position.y, z: visual.mesh.position.z, rotation: visual.mesh.rotation.x,
           };
           visual.target = target;
@@ -366,7 +378,7 @@ export function createTable(
         }
       }
       current = game;
-      highlighted = selected;
+      settling = true;
       paused = isPaused;
       for (const bit of confetti) bit.visible = false;
       refreshMarkers();
@@ -378,8 +390,40 @@ export function createTable(
         const row = Math.max(0, (current?.columns[col]?.length ?? 5) - 1);
         const marker = markers[col]!;
         marker.position.set(columnX(col), .04 + row * .045, rowZ(row));
-        marker.visible = !!current?.columns[col]?.length && (col === hovered || col === highlighted);
+        marker.visible = !!current?.columns[col]?.length && col === hovered;
       }
+      dirty = true;
+    }
+    function pointOnTable(clientX: number, clientY: number) {
+      const rect = host.getBoundingClientRect();
+      raycaster.setFromCamera(new THREE.Vector2((clientX - rect.left) / rect.width * 2 - 1, 1 - (clientY - rect.top) / rect.height * 2), camera);
+      return raycaster.ray.intersectPlane(dragPlane, new THREE.Vector3());
+    }
+    function beginDrag(id: number, clientX: number, clientY: number) {
+      if (paused || !visuals[id]?.mesh.visible) return;
+      const point = pointOnTable(clientX, clientY);
+      if (!point) return;
+      dragged = id;
+      const item = visuals[id].mesh;
+      dragOffset.copy(item.position).sub(point);
+      dragOffset.y = 0;
+      item.rotation.z = -.025;
+      dirty = true;
+    }
+    function dragTo(clientX: number, clientY: number) {
+      if (dragged === undefined) return;
+      const point = pointOnTable(clientX, clientY);
+      if (point) visuals[dragged]!.mesh.position.copy(point.add(dragOffset));
+      dirty = true;
+    }
+    function releaseDrag() {
+      if (dragged === undefined) return;
+      const visual = visuals[dragged]!;
+      visual.from = { x: visual.mesh.position.x, y: visual.mesh.position.y, z: visual.mesh.position.z, rotation: visual.mesh.rotation.x };
+      visual.progress = reduced.matches ? 1 : 0;
+      visual.delay = 0;
+      visual.flying = false;
+      dragged = undefined;
       dirty = true;
     }
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
@@ -400,9 +444,10 @@ export function createTable(
     observer.observe(host);
     resize();
     frame = requestAnimationFrame(animate);
-    return { update, hover(column) { hovered = column; refreshMarkers(); }, dispose };
-  } catch (error) {
+    return { update, beginDrag, dragTo, releaseDrag, hover(column) { hovered = column; refreshMarkers(); }, dispose };
+  } catch {
     dispose();
-    throw error;
+    callbacks.fail('This card table needs WebGL 2. Enable graphics acceleration in a current browser, then reload.');
+    return null;
   }
 }
