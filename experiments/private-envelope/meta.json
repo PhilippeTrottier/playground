@@ -1,0 +1,9 @@
+{
+  "slug": "private-envelope",
+  "title": "Private message envelope",
+  "description": "Seal a private text note with a passphrase, send its encrypted envelope, and open it locally. No accounts or saved drafts.",
+  "added": "2026-12-10",
+  "tags": ["tools", "privacy", "text"],
+  "thumbnail": "assets/thumbnail.svg",
+  "devices": ["desktop", "mobile"]
+}
