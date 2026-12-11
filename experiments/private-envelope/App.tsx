@@ -8,6 +8,7 @@ import styles from './styles.module.css';
 
 type Mode = 'seal' | 'open';
 type Result = { mode: Mode; text: string };
+type FocusTarget = 'input' | 'passphrase' | 'result';
 
 function EnvelopeDrawing({ opened }: { opened: boolean }) {
   return (
@@ -45,8 +46,11 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [focusRequest, setFocusRequest] = useState<{ target: FocusTarget } | null>(null);
   const generation = useRef(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const passphraseRef = useRef<HTMLInputElement>(null);
+  const resultRef = useRef<HTMLHeadingElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const available = typeof crypto !== 'undefined' && !!crypto.subtle;
   const sealing = mode === 'seal';
@@ -60,6 +64,17 @@ export function App() {
   const visibleError = error || sizeError;
 
   useEffect(() => () => { generation.current += 1; }, []);
+
+  // Wait for the new view to mount before moving focus out of a replaced form or result.
+  useEffect(() => {
+    if (!focusRequest) return;
+    const targets = { input: inputRef, passphrase: passphraseRef, result: resultRef };
+    targets[focusRequest.target].current?.focus();
+  }, [focusRequest]);
+
+  function requestFocus(target: FocusTarget) {
+    setFocusRequest({ target });
+  }
 
   function invalidate() {
     generation.current += 1;
@@ -76,12 +91,12 @@ export function App() {
     setPassphrase('');
     setRepeat('');
     setShowPassphrase(false);
+    requestFocus('input');
   }
 
   function clearDesk() {
     reset();
     setNotice('Desk cleared. Copied text and downloaded files are kept separately.');
-    inputRef.current?.focus();
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -98,6 +113,7 @@ export function App() {
       const text = sealing ? await sealMessage(input, passphrase) : await openEnvelope(input, passphrase);
       if (request !== generation.current) return;
       setResult({ mode, text });
+      requestFocus('result');
       setPassphrase('');
       setRepeat('');
       setShowPassphrase(false);
@@ -107,7 +123,7 @@ export function App() {
       if (request === generation.current) {
         setError(caught instanceof EnvelopeError
           ? caught.message
-          : 'Your browser could not complete encryption. Try again in an up-to-date browser.');
+          : `Your browser could not ${sealing ? 'seal' : 'open'} this message. Try again in an up-to-date browser.`);
       }
     } finally {
       if (request === generation.current) setBusy(false);
@@ -127,6 +143,7 @@ export function App() {
       setInput(text);
       setPassphrase('');
       setNotice('Envelope imported. Enter its passphrase to open it.');
+      requestFocus('passphrase');
     } catch (caught) {
       if (request === generation.current) setError(caught instanceof Error ? caught.message : 'The file could not be read.');
     } finally {
@@ -208,7 +225,7 @@ export function App() {
                   setInput(event.target.value);
                 }}
                 placeholder={sealing
-                  ? 'A note just for them.\n\nWrite something private…'
+                  ? 'Write your message…'
                   : 'Paste the complete envelope JSON here,\nor import a .pme.json file.'}
                 spellCheck={false}
                 autoComplete="off"
@@ -244,6 +261,7 @@ export function App() {
                 <label htmlFor="envelope-passphrase">
                   <span>Passphrase</span>
                   <input
+                    ref={passphraseRef}
                     id="envelope-passphrase"
                     type={showPassphrase ? 'text' : 'password'}
                     value={passphrase}
@@ -300,8 +318,8 @@ export function App() {
           <section className={styles['delivery']} aria-label="Result" aria-busy={busy}>
             <div className={styles['deliveryHeading']}>
               <span className={styles['number']}>03</span>
-              <h2>{result
-                ? (result.mode === 'seal' ? 'Ready to send' : 'Just for you')
+              <h2 ref={resultRef} id="envelope-result-heading" tabIndex={-1}>{result
+                ? (result.mode === 'seal' ? 'Ready to send' : 'Opened message')
                 : (sealing ? 'Your sealed envelope' : 'The message inside')}</h2>
               <span className={styles['stamp']} aria-hidden="true">LOCAL<br />POST</span>
             </div>
@@ -340,10 +358,10 @@ export function App() {
               <div className={styles['empty']}>
                 <EnvelopeDrawing opened={!sealing} />
                 <div>
-                  <h3>{sealing ? 'A little privacy,\nbeautifully wrapped.' : 'Some words are\nmeant just for you.'}</h3>
+                  <h3>{sealing ? 'Send an encrypted note' : 'Open your message'}</h3>
                   <p>{sealing
-                    ? 'Seal a note with a passphrase.\nSend the envelope, keep the key separate.'
-                    : 'Add your envelope and its passphrase.\nThe message will appear right here.'}</p>
+                    ? 'Seal, then copy or download.\nShare the passphrase separately.'
+                    : 'Paste or import an envelope.\nEnter its passphrase to read it.'}</p>
                 </div>
               </div>
             )}
