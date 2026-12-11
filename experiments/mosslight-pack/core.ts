@@ -121,7 +121,7 @@ export function createGame(seed = 731): Game {
       { id: 3, kind: 'tonic', x: 3, y: 0, rotated: false },
     ],
     offers: [], enemy: null, nextId: 4, serial: 0, event: 'start', dealt: 0, hurt: 0,
-    message: 'Seven chambers. One small pack. Defeat the Rootkeeper and bring your treasures home.',
+    message: 'Defeat the Rootkeeper in chamber seven. Carried relics become treasure if you survive.',
   };
 }
 function enter(game: Game): Game {
@@ -158,9 +158,9 @@ function resolve(game: Game, action: 'strike' | 'guard' | 'tonic' | 'bomb'): Gam
     message: action === 'guard' ? `Guard: blocked ${Math.min(incoming.damage, gear.block)}. Focus ${focus}/4.${hurt ? ` Took ${hurt} damage.` : ''}`
       : `${action === 'tonic' ? `Restored ${healing} health.` : `Dealt ${dealt} damage.`}${hurt ? ` Took ${hurt} damage.` : ' No damage taken.'}`,
   };
-  if (!health) return { ...next, phase: 'lost', event: 'loss', message: 'Your lantern went out. The route is waiting for another attempt.' };
+  if (!health) return { ...next, phase: 'lost', event: 'loss', message: `Expedition ended in chamber ${game.room + 1}.` };
   if (!foeHealth) {
-    if (game.room === ROOM_COUNT - 1) return { ...next, phase: 'won', event: 'victory', message: 'The grove is free. Every relic in your pack is coming home with you.' };
+    if (game.room === ROOM_COUNT - 1) return { ...next, phase: 'won', event: 'victory', message: `Rootkeeper defeated. ${equipment(next).treasure} treasure brought home.` };
     next = { ...next, phase: 'loot', focus: 0, event: 'victory', message: 'The chamber is clear. Choose one find, or leave them and travel light.' };
     return { ...next, offers: roomOffers(next) };
   }
@@ -177,12 +177,12 @@ export function act(game: Game, action: Action): Game {
   if (game.phase === 'won' || game.phase === 'lost') return game;
   if (action.type === 'discard') {
     if (!game.pack.some((item) => item.id === action.id)) return game;
-    return { ...game, pack: game.pack.filter((item) => item.id !== action.id), serial: game.serial + 1, event: 'pack', message: 'Item left behind. An open square can be more useful than spare equipment.' };
+    return { ...game, pack: game.pack.filter((item) => item.id !== action.id), serial: game.serial + 1, event: 'pack', message: 'Item left behind.' };
   }
   if (action.type === 'move') {
     const item = game.pack.find((item) => item.id === action.id);
     if (!item || !canPlace(game.pack, item.kind, action.x, action.y, action.rotated, item.id)) return game;
-    return { ...game, pack: game.pack.map((item) => item.id === action.id ? { ...item, x: action.x, y: action.y, rotated: action.rotated } : item), serial: game.serial + 1, event: 'pack', message: 'A little room to breathe. Rearranging never uses a combat turn.' };
+    return { ...game, pack: game.pack.map((item) => item.id === action.id ? { ...item, x: action.x, y: action.y, rotated: action.rotated } : item), serial: game.serial + 1, event: 'pack', message: 'Item moved. Packing uses no combat turn.' };
   }
   if (action.type === 'take') {
     if ((game.phase !== 'loot' && game.phase !== 'camp') || !game.offers.includes(action.kind) || !canPlace(game.pack, action.kind, action.x, action.y, action.rotated)) return game;
