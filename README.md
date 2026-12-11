@@ -6,24 +6,32 @@ A playful public collection of independent, polished tools, games, and interacti
 
 The application scaffold is implemented: a static gallery, generated experiment pages, shared navigation, metadata and isolation checks, strict TypeScript/React linting, behavioral and integration tests, and a GitHub Actions validation workflow. The initial collection is implemented. The public repository is https://github.com/PhilippeTrottier/playground. Main deploys to https://philippetrottier.github.io/playground/ through GitHub Pages after validation. Creation and maintenance schedules are not configured.
 
-## Product requirements
+## Vision and quality
 
-- A gallery sorted by date added, newest first, with optional tag filtering and lightweight thumbnails.
-- Each experiment has a direct URL, useful initial HTML for search discovery, and working browser back, forward, and refresh behavior.
-- One experiment runs at a time. Opening multiple browser windows is the way to use several at once.
-- A small shared top bar contains the site name, the experiment title, basic navigation, and a return to the gallery. Games may hide it during fullscreen play.
-- Fit the complete primary interface within the available viewport on supported devices, excluding the footer and collapsed explanation. Prioritize usable controls and readable text over large titles, decorative space, or secondary panels; preserve accessible scrolling when zoom or unusually small windows require it.
-- Expand the collection with substantial Three.js games and interactive 3D art: composed scenes, depth, lighting, camera movement, and fluid interaction. Prefer these for upcoming creative additions while preserving useful tools and varied styles. Continuous motion should track display refresh, targeting smooth 60 fps or better on capable supported hardware; simulation testability must not force visibly stepped rendering.
-- Games and toys should be colorful and lively, with palettes suited to their individual identities and clear, accessible contrast.
-- Games and toys provide purposeful hover/focus, activation, and outcome feedback through simple animation and/or sound. Sound is user-initiated and controllable; motion respects reduced-motion preferences.
-- Experiments own their appearance. Utilities prioritize semantic HTML, usability, and accessibility; no shared component library is required.
-- Explanations and instructions live in a compact, initially collapsed details element. They should help people as well as search discovery.
-- User content is processed and stored on-device. No backend, accounts, analytics, or external processing services initially.
-- Shareable settings synchronize with query parameters. Private or bulky content stays out of URLs.
-- Persistence depends on the experiment. Games can start fresh, offer save slots, or restore progress when appropriate.
-- Supported devices are explicit. Separate mobile and desktop interfaces are allowed within one experiment. Unsupported devices receive a useful explanation.
-- File import/export is supported where useful. Compatible formats are shared when there is a real use case.
-- Removing an experiment must not break other experiments. No retirement-page system is required.
+Build experiences worth returning to: useful tools, satisfying mini-games, and immersive interactive art. Technical correctness is necessary; completion also requires good feel, depth, a complete user workflow, and deliberate presentation. Existing experiments are references to inspect critically, not examples that automatically meet this standard.
+
+Tools should fulfill their central promise from input through a useful result. Games should sustain interest across repeated plays through meaningful choices, skill, progression, or well-evaluated variation. A few valid levels or a list of implemented features is not evidence of depth. Art should reward interaction and immersion through composition, movement, sound where appropriate, and genuinely varied scenes.
+
+Favor colorful, lively games and toys, with distinct identities and readable contrast. Continue exploring substantial Three.js experiences where spatial interaction adds value, while preserving variety and useful HTML tools. A rendering library does not establish visual quality. Inspect geometry, materials, occlusion, movement, and the coherence of the whole scene.
+
+Keep production rules independently testable, but give presentation its own care and substance. A simulation can resolve an action instantly; players should see its movement, impact, transfer, or failure unfold. Games need contextual controls and a dominant playfield, not a dashboard of their test state. Sound effects are expected for core game actions and outcomes, with user activation and mute; animation is not a substitute for sound. Music is optional.
+
+Use concise, concrete copy that helps the user act. Express personality through the experience; omit ornamental slogans, poetic footers, and self-congratulatory claims. CONTRIBUTING.md defines how to design, verify, and release work against these principles.
+
+## Product contract
+
+- A browsable gallery with tag filtering and lightweight thumbnails. Describe its actual ordering accurately; metadata dates do not guarantee a useful recency order when many entries share a date.
+- Direct experiment URLs with useful initial HTML for search discovery, working back/forward navigation, and deliberate refresh behavior.
+- One experiment at a time; multiple browser windows provide side-by-side use.
+- A compact shared header supplies the site navigation and experiment title. Do not repeat the title in a hero. Visual art and suitable games offer an immersion/fullscreen mode with discoverable exit and essential controls.
+- Fit the primary task or playfield and currently relevant controls within supported viewports, excluding footer/About. Reveal secondary controls when needed instead of squeezing every panel on screen. Preserve readable text, touch targets, zoom/reflow, and scrolling for unusually small windows.
+- Experiments own their visual language. Use semantic HTML and accessible keyboard controls where appropriate; no shared component library is required. Keep extended instructions in a compact, initially collapsed details element.
+- Data stays on-device: no backend, accounts, analytics, or external processing. Shareable settings synchronize with validated query parameters; private or bulky content stays out of URLs.
+- Persistence fits the experience: fresh sessions, save slots, or restored documents as appropriate. State limitations clearly. File import/export and compatible formats are supported where useful.
+- Declare supported devices. Separate desktop/mobile interfaces are allowed within one experiment; unsupported devices receive a useful explanation.
+- Removing an experiment must leave the application and full validation gate working. No retirement-page system is required.
+
+Shared-site follow-ups remain separate from creation runs: simplify the gallery by removing its large hero and correcting its sorting claim, and add light/dark support for the shell and HTML tools. These are planned improvements, not implemented features or instructions to refactor the shell during a new-experiment run.
 
 ## Architecture
 
@@ -33,7 +41,7 @@ A small build script discovers experiment folders and generates HTML entry point
 
 The gallery reads metadata only, never experiment implementation imports. Each experiment page loads only its own application entry and dependencies. Expensive optional features can be dynamically imported. No global bundle should pull in all games or engines. Gallery thumbnails are static, lightweight, and loaded lazily where appropriate.
 
-React handles ordinary UI and controls. Canvas, shaders, and engines may own rendering loops. Keep substantial behavior in ordinary TypeScript that can be exercised independently of rendering.
+React handles ordinary UI and controls. Canvas, shaders, and engines may own rendering loops. Keep substantial behavior in ordinary TypeScript that can be exercised independently of rendering. Presentation can include interpolation, effects, audio, camera work, and interaction choreography without becoming the source of game rules.
 
 Shared infrastructure stays small: page generation, top bar, metadata validation, and useful URL/storage helpers. There is no global application store, mandatory design system, or shared game framework. Do not prepare abstractions for hypothetical multiplayer; revisit a backend only when needed.
 
@@ -87,15 +95,11 @@ Both build and check run the complete validation gate. The internal build:compil
 
 AGENTS.md establishes required reading. CONTRIBUTING.md defines engineering and release standards. NEWEXPERIMENT.MD is the complete creation-run prompt. MAINTENANCE.MD is the separate dependency-maintenance prompt. BACKLOG.md holds the user-reviewed, approved candidate list. feedback.md is an append-only log for larger improvement proposals requiring owner input; corrections and follow-ups are appended, never edited into earlier entries. Small, tested infrastructure improvements are allowed under CONTRIBUTING.md.
 
-Creation runs may eventually occur about five times daily. Each successful run delivers exactly one complete, distinctive experiment, allowing substantial effort, including an hour when useful. Triggers are opportunities, not a production quota. Quality takes priority over speed; an hour is neither a deadline nor a target to fill. Prefer the backlog, then invent. Do not create duplicates or minor variants. The owner will edit or remove unsatisfying experiments asynchronously; no additional qualitative review or approval stage is required.
+Each successful creation run delivers exactly one distinctive, complete experiment. Prefer approved backlog ideas, then invent; avoid duplicates and minor variants. Backlog briefs suggest scope, but do not override the current quality standard: a short level set, optional sound, or an easy-to-test model is not permission to ship a shallow or lifeless experience. Existing implementations may also predate these standards.
 
-Successful runs commit and push to main, triggering deployment. Creation and maintenance runs must be serialized; skip or coalesce overlapping triggers instead of accumulating an unbounded queue. Source isolation does not imply independent builds: dependencies and the validation gate are shared. Failed checks or unfinished work mean no push, including dependency updates; CI is an additional safeguard. CI independently validates before deployment. GitHub Pages deployment is configured; creation and maintenance schedules remain separate and are not enabled.
+Invest substantial effort in design, implementation, testing, and refinement; an hour or more is acceptable when useful. There is no implied one-hour deadline or level-count quota. Keep the feature scope focused while preserving the depth needed to fulfill the promise. Respect explicit execution limits and do not push unfinished work. The owner reviews published experiments asynchronously; this does not replace the creator's own critical review.
 
-## Next implementation steps
-
-1. Use the reviewed and approved BACKLOG.md for experiment selection.
-2. Refine future briefs from actual use.
-3. Enable serialized creation and dependency-maintenance schedules when requested.
+Creation and dependency-maintenance runs must be serialized for their entire duration by orchestration or a shared lock. Skip/coalesce overlapping triggers. Successful runs commit and push to main after the final integrated validation gate and experience review. Failed checks or unfinished work mean no push; CI independently validates before deployment. Schedules are not configured, and creation runs must not create or change them.
 
 ## Local setup
 
@@ -121,7 +125,7 @@ After `npm ci`, run `npm run browser:install` once per machine or after Playwrig
 
 Run `npm run check`, then `npm run visual -- <slug>` (or `gallery`). To select a reproducible scene with query parameters, use `node --import tsx scripts/visual-check.ts <slug> '?a=1&b=2'`; calling Node directly avoids Windows npm.cmd parsing ampersands as shell separators. The command detects the hosting path from the built HTML, starts its own loopback-only production preview and headless Chromium, captures desktop/mobile screenshots and accessibility snapshots, records console/runtime errors, and closes its browser and server. Results are in ignored `.visual-checks/`. Inspect the images with the available image viewer; a successful command does not prove visual quality or accessibility. Mobile is viewport/touch emulation, not a physical-device test. Reduced motion is requested for these initial captures; explicitly test animation when relevant.
 
-For a few interaction checks, write a temporary script in `.visual-checks/` using the installed `playwright` package. Launch with `chromium.launch({ headless: true })`, use semantic locators and bounded waits, and close the browser in `finally`. Use an owned loopback preview and stop it afterward. Keep valuable experiment-specific checks with their experiment; do not grow a gallery-wide browser suite or duplicate logical tests. This helper is separate from `npm run check` and CI, so normal builds need no browser installation.
+Check meaningful transitions as well as still layouts: captures of only the initial and final state cannot establish movement, sound, or control feel. CONTRIBUTING.md describes the experience review and motion diagnostics. For focused interaction checks, write a temporary script in `.visual-checks/` using the installed `playwright` package. Launch with `chromium.launch({ headless: true })`, use semantic locators and bounded waits, and protect browser/server startup and teardown with `try/finally`, including partial startup failures. Use an owned loopback preview and stop it afterward. Keep valuable experiment-specific checks with their experiment; do not grow a gallery-wide browser suite or duplicate logical tests. This helper is separate from `npm run check` and CI, so normal builds need no browser installation.
 
 If browser installation or launch is blocked by the runner, report that limitation and follow the no-push rule when required visual verification remains incomplete. Do not request laptop takeover as a fallback. No scheduled task is configured by this setup.
 
@@ -176,7 +180,7 @@ Serve dist/ with directory-index support, including /experiments/<slug>/index.ht
 
 ## What the scaffold tests cover
 
-Tests exercise malformed metadata, date and path validation, sanitization, static SEO content, query updates, storage isolation, forbidden imports/CSS, independent production chunk graphs, real HTTP direct routes and 404s, stale page removal, and live discovery without a server restart. Temporary experiments are created under ignored .test-tmp/ and cleaned after tests. No Playwright behavioral suite is used.
+Tests exercise malformed metadata, date and path validation, sanitization, static SEO content, query updates, storage isolation, forbidden imports/CSS, independent production chunk graphs, real HTTP direct routes and 404s, stale page removal, and live discovery without a server restart. Temporary experiments are created under ignored .test-tmp/ and cleaned after tests. There is no required gallery-wide Playwright behavioral suite; experiments may retain focused browser checks locally.
 
 
 ## Engineering conventions
