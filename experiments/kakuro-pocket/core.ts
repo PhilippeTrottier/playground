@@ -22,7 +22,6 @@ export interface Game extends Page {
   selected: number;
   direction: Direction;
   pencil: boolean;
-  reveals: number;
   history: readonly Page[];
   revision: number;
   notice: string;
@@ -31,7 +30,7 @@ export type Action =
   | { type: 'select'; cell: number; direction?: Direction }
   | { type: 'move'; dx: number; dy: number }
   | { type: 'digit'; digit: number }
-  | { type: 'erase' | 'pencil' | 'undo' | 'reveal' | 'restart' };
+  | { type: 'erase' | 'pencil' | 'undo' | 'restart' };
 
 /** The zero border holds the triangular sum clues; zero inside a page is a block. */
 export function makePuzzle(name: string, mood: string, rows: readonly (readonly number[])[]): Puzzle {
@@ -106,7 +105,7 @@ export function createGame(puzzle: Puzzle): Game {
   return {
     values: puzzle.solution.map(() => 0), notes: puzzle.solution.map(() => 0),
     selected: puzzle.solution.findIndex(Boolean), direction: 'across', pencil: false,
-    reveals: 0, history: [], revision: 0, notice: '',
+    history: [], revision: 0, notice: '',
   };
 }
 
@@ -145,11 +144,6 @@ export function act(puzzle: Puzzle, game: Game, action: Action): Game {
   if (!puzzle.solution[cell]) return game;
   const values = [...game.values];
   const notes = [...game.notes];
-  if (action.type === 'reveal') {
-    values[cell] = puzzle.solution[cell]!;
-    notes[cell] = 0;
-    return { ...commit(game, values, notes, `Row ${Math.floor(cell / puzzle.width)}, column ${cell % puzzle.width} is ${values[cell]}.`), reveals: game.reveals + 1 };
-  }
   if (action.type === 'erase') {
     if (!values[cell] && !notes[cell]) return game;
     values[cell] = 0;
@@ -165,7 +159,7 @@ export function act(puzzle: Puzzle, game: Game, action: Action): Game {
     values[cell] = action.digit;
     notes[cell] = 0;
   }
-  return commit(game, values, notes);
+  return commit(game, values, notes, game.pencil ? `Note ${action.digit} ${notes[cell] & (1 << action.digit) ? 'added' : 'removed'}.` : `${action.digit} written.`);
 }
 
 /** Solver uses only the sum clues and the supplied entries, never the answer digits. */

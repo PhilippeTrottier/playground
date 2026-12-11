@@ -1,25 +1,56 @@
-# Kakuro pocket verification
+# Kakuro pocket review evidence
 
-## Production rules
+## Promise and retained strengths
 
-Run `npm run test -- experiments/kakuro-pocket/core.test.ts`.
+A small cross-sum notebook should reward choosing useful clue combinations, carrying candidates through crossings, and resolving the last sums without a clock. A second or tenth page should change those deductions. The original readable triangular clues, crossing highlights, rule-based conflicts, manual notes, immutable undo, and clear confirmation were retained. The six original pages remain test fixtures, rather than the replay supply.
 
-Seven focused tests cover all six puzzle networks, exact clue sums, two crossing runs per white square, no one-square runs, and unique solutions. The solver uses only the sum clues and the positions of white squares; a test replaces every stored answer digit with a dummy and obtains the same unique solutions. The fixed pages contain 4, 9, 12, 12, 12, and 19 white squares.
+The application now generates seeded pages in a worker. A page is accepted only after clue-only logical analysis completes it, it meets a difficulty screen, and an exact clue-only search counts one solution. Changing pages cancels obsolete workers. Open pages retain entries for the current tab session; validated seed/difficulty URLs reproduce blank pages and browser history revisits retained entries. Reload still clears entries, which the interface and About state.
 
-Every page is completed with `act` using the solution obtained from the clue solver. Tests also cover completed-state input, undo reopening a page, restart, candidate-note toggles, replacement and erasure, invalid input, row boundaries and movement through blocks, repeated/excessive/impossible sums, incorrect completed sums, and reveals. A complete reveal-only path checks correct answers and help accounting. Undo restores entries and notes but does not erase a reveal from the help count.
+## Logical screen
 
-The small headless interface is `createGame(puzzle)`, `act(puzzle, game, action)`, `isComplete(puzzle, game)`, and `snapshot(puzzle, game)`. Actions are the same ones used by the UI. `solve(puzzle, entries, limit)` exposes reproducible clue-based completion and uniqueness checking. No timers or random input are involved.
+The grader starts with digits 1–9. Its basic pass intersects digits appearing in possible distinct-digit sum combinations, removes placed digits from each run, and records resulting singles. When that stalls, its crossing pass enumerates clue-compatible ordered assignments against the candidates at each position, retaining supported candidates. It never branches or reads answer digits. The positional pass includes multi-position reasoning; this is a solver model, not a claim that every deduction is equally easy for a person.
 
-## Browser review
+- Gentle: 12–16 squares in the reviewed sample, no crossing pass, at least three placement waves.
+- Steady: 12–21 allowed squares, one or two crossing passes and at least four crossing eliminations.
+- Tricky: at least 16 squares, at least three crossing passes and 16 crossing eliminations, at most two immediate singles.
+- All bands reject stalled/contradictory pages and pages with over 35% immediate singles. Search is reserved for certification, never used to rescue a stalled page.
 
-The required `npm run visual -- kakuro-pocket` workflow captures the production build in fresh, isolated headless Chromium contexts at 1440×1000 and 390×844. Both captures were inspected.
+The generator selects connected masks, varies orientation, fills distinct digits in randomized order, then derives clues. The fill deliberately favors lower digits, with a random complement to balance low/high orientation. It does not uniformly sample every possible Kakuro. Candidate attempts are bounded at 30,000: a rare failed seed receives a retry message, never an unchecked fallback.
 
-A temporary Playwright script in the ignored `.visual-checks/kakuro-pocket/` directory checks 1366×768, 390×844, and 360×780. It measures the board and controls against the actual viewport in initial, completed, restart-confirmation, dense-page, and conflict states, and checks for horizontal overflow. It enters a complete warm-up through real keyboard actions, checks focus movement, taps a number on touch emulation, toggles and undoes notes, reveals an answer, cancels/confirms restart, changes pages and retains the completed page, and checks a rule conflict on the final puzzle. It verifies entry/outcome animation names and their reduced-motion alternative. Completion and dense-page screenshots were inspected; no console or runtime errors were recorded.
+## Automated evidence
 
-An enlarged root-font check verifies that the grid grows and pans inside its mat, rather than shrinking the clue text or clipping it, while the page can scroll to the controls. The ordinary primary interface stays above the fold in the supported viewport checks; the tightest tested completion state ends at 767 px in the 780 px phone viewport.
+Run `npm run test -- experiments/kakuro-pocket`.
 
-These are viewport/touch emulations, not physical-phone or screen-reader tests. There is no audio to verify. Progress is deliberately scoped to the open page and clears on reload; this is stated in the interface and About. The six pages are fixed, rather than an unbounded generator, and the mood labels are editorial rather than solver technique grades.
+Ten focused tests retain the original editing/network regressions and add 180 deterministic held-out replays (60 per band). These check complete play through production actions, uniqueness, logical criteria, connected networks, run lengths, canonical topology variety, clue-profile variety, digit-frequency bounds, reproducibility, URL validation, and undo/clear after completion. Independent entry-based search agrees on representative generated pages. Dummy answer digits leave the analysis and unique result unchanged. An explicit unique but logically stalled fixture is rejected, so uniqueness alone cannot pass the quality screen.
 
-## Release gate
+A further study used 100 fresh seeds per band: `0xd5e200 + i * 7919`, for `i = 0..99`. All 300 generated.
 
-`npm run check`: strict TypeScript, zero-warning ESLint, metadata/assets/import boundaries, all 138 tests across 22 files, and the production build. `git diff --check` reviews whitespace. No dependency or shared-infrastructure changes are needed.
+| Band | Canonical shapes | Distinct sorted clue profiles | Placement waves | Crossing passes | Crossing eliminations |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Gentle | 3 | 97 | 5–13 | 0 | 0 |
+| Steady | 6 | 100 | 4–13 | 1–2 | 5–35 |
+| Tricky | 8 | 100 | 6–16 | 3–8 | 16–48 |
+
+The same study's warm Node timings on this Windows host were median / p95 / maximum: Gentle 22 / 93 / 175 ms, Steady 15 / 59 / 127 ms, Tricky 113 / 365 / 723 ms. The maximum attempted candidates were 1,101 / 434 / 2,881. These are host measurements, not phone or cold-browser speed promises. Generation runs off the UI thread.
+
+Across the study each digit appeared in every band; 1/9 were more frequent than middle digits as expected from the clue-entry bias. The regression sample requires each digit's aggregate share to stay between 4% and 22%, and the mean digit between 4.4 and 5.6. Neither these metrics nor the logical screen proves human fun or difficulty. Gentle still draws mostly from three small topologies; more human playtesting would be useful before expanding the bands or making stronger difficulty claims.
+
+## Headless experience review
+
+`npm run browser:install` and the repository visual workflow ran with fresh Chromium contexts and an owned loopback server on a dynamic port. Production desktop/mobile captures were inspected. A temporary ignored script at `.visual-checks/kakuro-pocket/replay-check.mjs` checks 1366×768, 390×844, and 360×780, including tall 7-row generated boards. It verifies:
+
+- Real keyboard movement and digit input; touch-sized number controls; manual notes, undo, erasure, clear/cancel, deliberate duplicate conflicts, and full puzzle completion.
+- Current-page retention, New page, difficulty changes, rapid worker cancellation, and browser back/forward.
+- Initial, conflict, completion, and clear-confirmation layouts, horizontal overflow, and enlarged root text with board panning.
+- No answer-revealing button, no AudioContext before activation, actual oscillator starts for core input/notes/erase/undo/conflict/sum/completion actions, and no starts after mute.
+- Intermediate entry animation samples (scale .70 → .78 → .999 → 1 with rising opacity) and the reduced-motion alternative.
+
+The initial review exposed tall-phone and completion/confirmation fit issues; row-aware board sizing and stable feedback height were refined from those observations. The final reviewed controls fit the three listed ordinary viewports. At enlarged text sizes the board pans inside its mat and the page scrolls normally. The notebook's subdued mint, cream, coral, and amber presentation was retained and the generator controls use its existing visual language.
+
+These are headless viewport/touch emulations, not physical-phone, screen-reader, or physical-device frame-pacing tests. Audio envelopes and event wiring were checked; actual speaker/headphone listening was unavailable. This is a discrete puzzle with brief entry/outcome transitions, so no continuous-animation frame-rate claim is made. No continuous timers run during play.
+
+## Final gate and scope
+
+`npm run check`: strict TypeScript, zero-warning ESLint, metadata/assets/import isolation, 275 tests in 40 files, and production compilation. The existing production warning about large unrelated experiment chunks remains. `git diff --check` reviews whitespace.
+
+All tracked changes stay inside `experiments/kakuro-pocket/`. No dependency, shared-code, manifest, lockfile, root-document, deployment, or schedule changes were needed.
