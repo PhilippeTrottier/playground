@@ -1,4 +1,4 @@
-export type Swatch = { id: string; hex: string };
+export type Swatch = { id: string; hex: string; label?: string };
 export type ThemeName = 'light' | 'dark';
 export type Role = 'background' | 'foreground' | 'accent' | 'accentText';
 export type Theme = Record<Role, string>;
@@ -69,7 +69,7 @@ export function colorFor(workshop: Workshop, theme: ThemeName, role: Role): stri
 
 export function editSwatch(workshop: Workshop, id: string, value: string): Workshop {
   const hex = normalizeHex(value);
-  if (!hex) return workshop;
+  if (!hex || !workshop.swatches.some((swatch) => swatch.id === id && swatch.hex !== hex)) return workshop;
   return { ...workshop, swatches: workshop.swatches.map((swatch) => swatch.id === id ? { ...swatch, hex } : swatch) };
 }
 
@@ -95,7 +95,7 @@ export function addSwatch(workshop: Workshop, hex = '#F7ADCC'): Workshop {
 }
 
 export function assignRole(workshop: Workshop, theme: ThemeName, role: Role, id: string): Workshop {
-  if (!workshop.swatches.some((swatch) => swatch.id === id)) return workshop;
+  if (workshop.themes[theme][role] === id || !workshop.swatches.some((swatch) => swatch.id === id)) return workshop;
   return {
     ...workshop,
     themes: { ...workshop.themes, [theme]: { ...workshop.themes[theme], [role]: id } },
@@ -201,4 +201,156 @@ ${themeLines('dark').replace(/^ {2}/gm, '    ')}
 body { background: var(--color-canvas); color: var(--color-text); }
 button { background: var(--color-button); color: var(--color-button-text); }
 `;
+}
+export type HarmonyName = 'complementary' | 'triadic' | 'analogous' | 'split-complementary' | 'monochromatic';
+export type HarmonyColor = { hex: string; label: string };
+export type HSL = { h: number; s: number; l: number };
+
+export const harmonies: { name: HarmonyName; label: string; description: string }[] = [
+  { name: 'complementary', label: 'Complementary', description: 'Opposite hues, 180° apart. A strong two-color contrast.' },
+  { name: 'triadic', label: 'Triadic', description: 'Three hues, 120° apart. A balanced, colorful starting point.' },
+  { name: 'analogous', label: 'Analogous', description: 'Neighboring hues, 30° apart. A quieter, connected palette.' },
+  { name: 'split-complementary', label: 'Split complementary', description: 'Two hues beside the opposite, at 150° and 210°.' },
+  { name: 'monochromatic', label: 'Monochromatic', description: 'One hue with lighter and darker tones.' },
+];
+
+/** HSL hue relationships are a design starting point, not perceptual color distances. */
+export function toHSL(hex: string): HSL {
+  const [r = 0, g = 0, b = 0] = channels(hex).map((value) => value / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  const l = (max + min) / 2;
+  let h = 0;
+  if (delta) {
+    if (max === r) h = ((g - b) / delta) % 6;
+    else if (max === g) h = (b - r) / delta + 2;
+    else h = (r - g) / delta + 4;
+    h *= 60;
+  }
+  return { h: (h + 360) % 360, s: delta === 0 ? 0 : delta / (1 - Math.abs(2 * l - 1)), l };
+}
+
+export function fromHSL({ h, s, l }: HSL): string {
+  const hue = ((h % 360) + 360) % 360;
+  const saturation = Math.max(0, Math.min(1, s));
+  const lightness = Math.max(0, Math.min(1, l));
+  const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+  const x = chroma * (1 - Math.abs((hue / 60) % 2 - 1));
+  const m = lightness - chroma / 2;
+  const sector = Math.floor(hue / 60);
+  const rgb = [[chroma, x, 0], [x, chroma, 0], [0, chroma, x], [0, x, chroma], [x, 0, chroma], [chroma, 0, x]][sector] ?? [0, 0, 0];
+  return hexFromChannels(rgb.map((value) => (value + m) * 255));
+}
+
+export function harmonyColors(seed: string, mode: HarmonyName): HarmonyColor[] {
+  const hex = normalizeHex(seed);
+  if (!hex) throw new Error('Choose a valid seed color.');
+  const hsl = toHSL(hex);
+  if (mode === 'monochromatic') {
+    return [
+      { hex, label: 'Seed' },
+      { hex: fromHSL({ ...hsl, l: hsl.l + (1 - hsl.l) * 0.48 }), label: 'Tint' },
+      { hex: fromHSL({ ...hsl, l: hsl.l * 0.52 }), label: 'Shade' },
+    ];
+  }
+  const offsets = {
+    complementary: [{ offset: 180, label: 'Opposite' }],
+    triadic: [{ offset: 120, label: '+120°' }, { offset: 240, label: '+240°' }],
+    analogous: [{ offset: -30, label: '−30°' }, { offset: 30, label: '+30°' }],
+    'split-complementary': [{ offset: 150, label: '+150°' }, { offset: 210, label: '+210°' }],
+  }[mode];
+  return [
+    { hex, label: 'Seed' },
+    ...offsets.map(({ offset, label }) => ({ hex: fromHSL({ ...hsl, h: hsl.h + offset }), label })),
+  ];
+}
+
+/** Keep the original harmony colors; add independent role colors only when needed. */
+export function buildPalette(seed: string, mode: HarmonyName): Workshop {
+  const related = harmonyColors(seed, mode);
+  const base = related[0];
+  if (!base) throw new Error('A palette needs a seed.');
+  const hsl = toHSL(base.hex);
+  const canvas = fromHSL({ ...hsl, s: hsl.s * 0.18, l: 0.975 });
+  const ink = fromHSL({ ...hsl, s: hsl.s * 0.35, l: 0.105 });
+  const swatches: Swatch[] = [];
+  const include = (hex: string, label: string): string => {
+    const existing = swatches.find((swatch) => swatch.hex === hex);
+    if (existing) return existing.id;
+    const id = `c${swatches.length + 1}`;
+    swatches.push({ id, hex, label });
+    return id;
+  };
+  const canvasId = include(canvas, 'Light neutral');
+  const inkId = include(ink, 'Dark neutral');
+  for (const color of related) include(color.hex, color.label);
+  // White-ish/black-ish neutrals always admit a 7:1 counterpart. Repairs are
+  // quantized before checking, and never overwrite a seed or companion swatch.
+  const lightButton = suggestColor(base.hex, canvas) ?? ink;
+  const partner = related[1]?.hex ?? base.hex;
+  const darkButton = suggestColor(partner, ink) ?? canvas;
+  const lightButtonId = include(lightButton, 'Light button shade');
+  const darkButtonId = include(darkButton, 'Dark button tint');
+  return {
+    swatches,
+    themes: {
+      light: { background: canvasId, foreground: inkId, accent: lightButtonId, accentText: canvasId },
+      dark: { background: inkId, foreground: canvasId, accent: darkButtonId, accentText: inkId },
+    },
+    nextId: swatches.length + 1,
+  };
+}
+
+const PROJECT_FORMAT = 'palette-workshop';
+export const MAX_PROJECT_BYTES = 100_000;
+
+/** Portable editable projects do not evaluate CSS, markup, or scripts. */
+export function exportProject(workshop: Workshop): string {
+  return JSON.stringify({ format: PROJECT_FORMAT, version: 1, swatches: workshop.swatches, themes: workshop.themes }, null, 2);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function importProject(text: string): Workshop {
+  if (new TextEncoder().encode(text).length > MAX_PROJECT_BYTES) throw new Error('Use a palette file smaller than 100 KB.');
+  let data: unknown;
+  try { data = JSON.parse(text); }
+  catch { throw new Error('This file is not valid JSON. Open a saved palette-workshop.json file.'); }
+  if (!isRecord(data) || data['format'] !== PROJECT_FORMAT || data['version'] !== 1) {
+    throw new Error('Use a Palette workshop project with version 1.');
+  }
+  if (!Array.isArray(data['swatches']) || data['swatches'].length < 2) {
+    throw new Error('A palette file needs at least 2 colors.');
+  }
+  const swatches: Swatch[] = [];
+  const ids = new Map<string, string>();
+  for (const item of data['swatches'] as unknown[]) {
+    if (!isRecord(item) || typeof item['id'] !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(item['id']) || ids.has(item['id'])) {
+      throw new Error('The palette has an invalid or repeated color ID.');
+    }
+    const hex = typeof item['hex'] === 'string' ? normalizeHex(item['hex']) : null;
+    if (!hex) throw new Error('Every palette color must use 3 or 6 hex digits.');
+    const id = `c${swatches.length + 1}`;
+    ids.set(item['id'], id);
+    const label = typeof item['label'] === 'string' ? item['label'].trim().slice(0, 40) : '';
+    swatches.push(label ? { id, hex, label } : { id, hex });
+  }
+  const sourceThemes = data['themes'];
+  if (!isRecord(sourceThemes)) throw new Error('Both light and dark theme assignments are required.');
+  const readTheme = (name: ThemeName): Theme => {
+    const source = sourceThemes[name];
+    if (!isRecord(source)) throw new Error(`The ${name} theme is missing.`);
+    const theme = {} as Theme;
+    for (const role of roles) {
+      const originalId = source[role];
+      const id = typeof originalId === 'string' ? ids.get(originalId) : undefined;
+      if (!id) throw new Error(`The ${name} ${roleLabels[role].toLowerCase()} refers to a missing color.`);
+      theme[role] = id;
+    }
+    return theme;
+  };
+  return { swatches, themes: { light: readTheme('light'), dark: readTheme('dark') }, nextId: swatches.length + 1 };
 }

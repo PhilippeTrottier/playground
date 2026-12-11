@@ -1,7 +1,7 @@
 {
   "slug": "palette-workshop",
   "title": "Palette workshop",
-  "description": "Build a color palette for light and dark themes, measure AAA text contrast, repair difficult pairs, and export ready-to-use CSS.",
+  "description": "Create complementary, triadic, and other color palettes from a seed. Refine light/dark themes, check AAA text contrast, and save editable palettes or CSS.",
   "added": "2026-12-10",
   "tags": ["tools", "color", "design", "accessibility"],
   "thumbnail": "assets/thumbnail.svg",
