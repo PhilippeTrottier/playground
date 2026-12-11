@@ -29,6 +29,16 @@ describe('static page generation', () => {
     expect(page).toContain('property="og:image"');
     expect(await readFile(path.join(root, '.generated/public/sitemap.xml'), 'utf8')).toContain('https://example.com/experiments/newer/');
   });
+  it('orders gallery titles alphabetically regardless of added date', async () => {
+    root = await fixture();
+    await writeExperiment(root, 'alpha', '2026-10-01');
+    await writeExperiment(root, 'zulu');
+    await generate(root);
+    const gallery = await readFile(path.join(root, '.generated/index.html'), 'utf8');
+    expect(gallery.indexOf('href="/experiments/alpha/"')).toBeLessThan(gallery.indexOf('href="/experiments/zulu/"'));
+    expect(gallery).toContain('A–Z by title');
+    expect(gallery.match(/<h1\b/g)).toHaveLength(1);
+  });
   it('removes stale generated pages and production SEO when configuration changes', async () => {
     root = await fixture();
     await writeExperiment(root, 'alpha');

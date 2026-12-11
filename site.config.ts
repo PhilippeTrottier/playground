@@ -1,4 +1,4 @@
 export const site = {
   name: 'Playground',
-  description: 'Small tools, curious worlds, and games worth another go. A growing collection made to be explored.',
+  description: 'Browser tools, games, and interactive art. Filter by tag and open an experiment; all processing stays on your device.',
 };

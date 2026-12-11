@@ -30,7 +30,7 @@ ${siteUrl && image ? `<meta property="og:image" content="${escapeHtml(siteUrl + 
 
 export function galleryPage(items: GalleryItem[], siteUrl?: string): string {
   const data = JSON.stringify(items).replace(/</g, '\\u003c');
-  return document({ title: `${site.name} — Useful things. Delightful detours.`, description: site.description, route: '/', body: `<main id="main"><div id="gallery-root">${renderToString(<Gallery items={items} base={siteBasePath(siteUrl)} />)}</div></main><script type="application/json" id="gallery-data">${data}</script>`, entry: '/src/gallery/entry.tsx', shellCss: '/src/shared/shell.css', ...(siteUrl ? { siteUrl } : {}) });
+  return document({ title: `${site.name} — Tools, games & interactive art`, description: site.description, route: '/', body: `<main id="main"><div id="gallery-root">${renderToString(<Gallery items={items} base={siteBasePath(siteUrl)} />)}</div></main><script type="application/json" id="gallery-data">${data}</script>`, entry: '/src/gallery/entry.tsx', shellCss: '/src/shared/shell.css', ...(siteUrl ? { siteUrl } : {}) });
 }
 
 export function experimentPage(experiment: Experiment, previewUrl: string, siteUrl?: string): string {

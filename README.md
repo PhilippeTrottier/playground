@@ -20,7 +20,7 @@ Use concise, concrete copy that helps the user act. Express personality through 
 
 ## Product contract
 
-- A browsable gallery with tag filtering and lightweight thumbnails. Describe its actual ordering accurately; metadata dates do not guarantee a useful recency order when many entries share a date.
+- A compact gallery ordered A–Z by title, with tag filtering and lightweight thumbnails.
 - Direct experiment URLs with useful initial HTML for search discovery, working back/forward navigation, and deliberate refresh behavior.
 - One experiment at a time; multiple browser windows provide side-by-side use.
 - A compact shared header supplies the site navigation and experiment title. Do not repeat the title in a hero. Visual art and suitable games offer an immersion/fullscreen mode with discoverable exit and essential controls.
@@ -31,7 +31,7 @@ Use concise, concrete copy that helps the user act. Express personality through 
 - Declare supported devices. Separate desktop/mobile interfaces are allowed within one experiment; unsupported devices receive a useful explanation.
 - Removing an experiment must leave the application and full validation gate working. No retirement-page system is required.
 
-Shared-site follow-ups remain separate from creation runs: simplify the gallery by removing its large hero and correcting its sorting claim, and add light/dark support for the shell and HTML tools. These are planned improvements, not implemented features or instructions to refactor the shell during a new-experiment run.
+The gallery uses a compact heading without a hero banner. Light/dark support for the shell and HTML tools remains a planned shared-site follow-up, separate from creation runs.
 
 ## Architecture
 
