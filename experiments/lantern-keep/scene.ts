@@ -1,15 +1,18 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { enemyKinds, pads, positionAt, route, stats, towerKinds } from './core.ts';
-import type { Game, TowerKind } from './core.ts';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { enemyHealth, enemyKinds, pads, positionAt, route, stats, towerKinds } from './core.ts';
+import type { CombatEvent, Game, Shot, TowerKind } from './core.ts';
+import { dissolveSeconds, flightSeconds, projectileAt } from './feedback.ts';
+import type { Cue } from './feedback.ts';
 
 interface Options {
-  read(): { game: Game; selected: number; interpolation: number };
+  read(): { game: Game; selected: number; preview: TowerKind; interpolation: number };
   advance(dt: number): void;
   select(pad: number): void;
   fail(message: string): void;
 }
-export interface GardenScene { home(): void; dispose(): void }
+export interface GardenScene { home(): void; present(events: CombatEvent[]): void; cue(cue: Cue, pad?: number): void; reset(): void; dispose(): void }
 
 export function createGardenScene(host: HTMLDivElement, options: Options): GardenScene {
   const scene = new THREE.Scene();
@@ -28,7 +31,11 @@ export function createGardenScene(host: HTMLDivElement, options: Options): Garde
   const enemyObjects = new Map<number, THREE.Group>();
   const instancedObjects: THREE.InstancedMesh[] = [];
   const towerObjects: THREE.Group[] = [];
-  const shotObjects = new Map<number, THREE.Mesh>();
+  const shotObjects = new Map<number, THREE.Group>();
+  const flights: { shot: Shot; age: number }[] = [];
+  const ripples: { id: number; point: { x: number; z: number }; color: string; age: number; duration: number }[] = [];
+  const retiring: { object: THREE.Group; age: number; scale: number; leak: boolean }[] = [];
+  let cueId = -1; let hovered: number | undefined;
   const pickObjects: THREE.Object3D[] = [];
   const towerRoot = new THREE.Group(); scene.add(towerRoot);
   const enemyRoot = new THREE.Group(); scene.add(enemyRoot);
@@ -194,20 +201,66 @@ export function createGardenScene(host: HTMLDivElement, options: Options): Garde
   const eyeMaterial = mat('#183249');
   const hpMaterial = own(new THREE.MeshBasicMaterial({ color: '#8ff4cb' }));
   const hpBack = own(new THREE.MeshBasicMaterial({ color: '#183249' }));
+  // Bake the colored body and paired eyes once per species. Individual spirits
+  // retain their own transforms/health, without a draw call for every wing/eye.
+  function combine(parts: { x: number; y: number; z: number; sx: number; sy: number; sz: number; turn?: number }[]) {
+    const pieces = parts.map((part) => {
+      const geometry = sphere.clone(); const transform = new THREE.Object3D();
+      transform.position.set(part.x, part.y, part.z); transform.scale.set(part.sx, part.sy, part.sz); transform.rotation.z = part.turn ?? 0; transform.updateMatrix();
+      return geometry.applyMatrix4(transform.matrix);
+    });
+    const geometry = mergeGeometries(pieces);
+    for (const piece of pieces) piece.dispose();
+    return own(geometry);
+  }
+  const eyeGeometry = combine([-.1, .1].map((x) => ({ x, y: .07, z: .25, sx: .044, sy: .044, sz: .044 })));
+  const spiritGeometries = Object.fromEntries((['wisp', 'dart', 'shell'] as const).map((kind) => [kind, combine([
+    { x: 0, y: 0, z: 0, sx: kind === 'shell' ? .42 : .25, sy: .32, sz: .28 },
+    ...(kind === 'shell' ? [] : [-1, 1].map((side) => ({ x: side * .28, y: .12, z: 0, sx: .28, sy: .06, sz: .18, turn: side * .3 }))),
+  ])])) as Record<keyof typeof enemyKinds, THREE.BufferGeometry>;
   function enemyObject(kind: keyof typeof enemyKinds) {
     const group = new THREE.Group(); const body = new THREE.Group(); group.add(body);
-    body.add(mesh(sphere, enemyMaterials[kind], 0, 0, 0, kind === 'shell' ? .42 : .25, .32, .28));
-    for (const x of [-.1, .1]) body.add(mesh(sphere, eyeMaterial, x, .07, .25, .044));
+    body.add(mesh(spiritGeometries[kind], enemyMaterials[kind], 0, 0, 0));
+    body.add(mesh(eyeGeometry, eyeMaterial, 0, 0, 0));
     if (kind === 'shell') body.add(mesh(sphere, rock, 0, .17, -.1, .46, .28, .38));
-    else for (const x of [-1, 1]) {
-      const wing = mesh(sphere, enemyMaterials[kind], x * .28, .12, 0, .28, .06, .18); wing.rotation.z = x * .3; body.add(wing);
-    }
     const bar = new THREE.Group(); bar.add(mesh(box, hpBack, 0, .58, 0, .68, .07, .02));
     const fill = mesh(box, hpMaterial, 0, .58, .015, .64, .045, .02); bar.add(fill); group.add(bar);
+    const slow = mesh(torus, towerMaterials.tide, 0, -.35, 0, .42); slow.rotation.x = Math.PI / 2; group.add(slow);
     return group;
   }
-  const shotLineGeometry = own(new THREE.CylinderGeometry(.035, .035, 1, 5));
-  const up = new THREE.Vector3(0, 1, 0); const direction = new THREE.Vector3();
+  const rippleObjects = new Map<number, THREE.Mesh>();
+  const moteTransform = new THREE.Object3D();
+  function removeShot(object: THREE.Group) {
+    for (const child of object.children) if (child instanceof THREE.InstancedMesh) child.dispose();
+    effectRoot.remove(object);
+  }
+  function cue(cue: Cue, pad = options.read().selected) {
+    if (!['select', 'build', 'upgrade', 'sell', 'target'].includes(cue)) return;
+    ripples.push({ id: cueId--, point: pads[pad]!, color: cue === 'sell' ? '#ff9bb9' : cue === 'upgrade' ? '#ffe496' : '#a4ffdc', age: 0, duration: .55 });
+  }
+  function present(events: CombatEvent[]) {
+    for (const event of events) {
+      if (event.type === 'shot') flights.push({ shot: event.shot, age: 0 });
+      else {
+        ripples.push({ id: cueId--, point: event.point, color: '#ff799a', age: 0, duration: .65 });
+        const object = enemyObject(event.kind); object.position.set(event.point.x, .52, event.point.z);
+        object.children[1]!.visible = false; object.children[2]!.visible = false;
+        effectRoot.add(object); retiring.push({ object, age: 0, scale: 1, leak: true });
+      }
+    }
+  }
+  function reset() {
+    flights.length = 0; ripples.length = 0;
+    towerRoot.clear(); towerObjects.length = 0; signature = '';
+    for (const item of retiring) effectRoot.remove(item.object);
+    retiring.length = 0;
+    for (const object of enemyObjects.values()) enemyRoot.remove(object);
+    enemyObjects.clear();
+    for (const object of shotObjects.values()) removeShot(object);
+    shotObjects.clear();
+    for (const object of rippleObjects.values()) { effectRoot.remove(object); (object.material as THREE.Material).dispose(); }
+    rippleObjects.clear();
+  }
   function resize() {
     if (!renderer || !host.clientWidth || !host.clientHeight) return;
     const aspect = host.clientWidth / host.clientHeight;
@@ -226,7 +279,8 @@ export function createGardenScene(host: HTMLDivElement, options: Options): Garde
     return typeof value === 'number' ? value : undefined;
   }
   function pointerUp(event: PointerEvent) { if (Math.hypot(event.clientX - downX, event.clientY - downY) < 7) { const index = pick(event); if (index !== undefined) options.select(index); } }
-  function pointerMove(event: PointerEvent) { host.style.cursor = pick(event) !== undefined ? 'pointer' : 'grab'; }
+  function pointerMove(event: PointerEvent) { hovered = pick(event); host.style.cursor = hovered !== undefined ? 'pointer' : 'grab'; }
+  function pointerLeave() { hovered = undefined; }
   function visibility() { previous = 0; }
   function reduce(event: MediaQueryListEvent) { reduced = event.matches; if (controls) controls.enableDamping = !reduced; }
   function contextLost(event: Event) { event.preventDefault(); lost = true; cancelAnimationFrame(frame); options.fail('Graphics were interrupted. Reload to restore the garden.'); }
@@ -236,21 +290,31 @@ export function createGardenScene(host: HTMLDivElement, options: Options): Garde
     if (document.hidden) { previous = 0; return; }
     const dt = previous ? Math.min(.06, (now - previous) / 1000) : 0; previous = now;
     options.advance(dt);
-    const { game, selected, interpolation } = options.read();
+    const { game, selected, preview, interpolation } = options.read();
     if (!game.paused && !reduced) elapsed += dt;
+    if (!game.paused) {
+      for (const flight of flights) flight.age += dt;
+      for (const ripple of ripples) ripple.age += dt;
+      for (const item of retiring) item.age += dt;
+    }
     const key = game.towers.map((t) => `${t.pad}${t.kind}${t.level}`).join('|');
     if (signature !== key) {
+      for (const object of towerObjects) if (!game.towers.some((tower) => tower.pad === object.userData['pad'])) {
+        effectRoot.add(object); retiring.push({ object, age: 0, scale: object.scale.x, leak: false });
+      }
       signature = key; towerRoot.clear(); towerObjects.length = 0;
       for (const tower of game.towers) {
         const object = buildTower(tower.kind, tower.level); const p = pads[tower.pad]!;
-        object.position.set(p.x, .22, p.z); towerRoot.add(object); towerObjects.push(object);
+        object.position.set(p.x, .22, p.z); object.userData['pad'] = tower.pad; towerRoot.add(object); towerObjects.push(object);
       }
     }
-    const tower = game.towers.find((t) => t.pad === selected); const radius = tower ? stats(tower).range : 2.8;
+    const tower = game.towers.find((t) => t.pad === selected); const radius = tower ? stats(tower).range : towerKinds[preview].range;
     const pad = pads[selected]!; range.position.set(pad.x, .15, pad.z); rangeEdge.position.set(pad.x, .16, pad.z);
-    range.scale.setScalar(radius); rangeEdge.scale.setScalar(radius); range.visible = game.phase === 'build'; rangeEdge.visible = range.visible;
-    for (const [i, ring] of padRings.entries()) { ring.visible = i === selected; ring.scale.setScalar(.74 + (reduced ? 0 : Math.sin(elapsed * 3) * .025)); }
-    for (const [id, object] of enemyObjects) if (!game.enemies.some((enemy) => enemy.id === id)) { enemyRoot.remove(object); enemyObjects.delete(id); }
+    range.scale.setScalar(radius); rangeEdge.scale.setScalar(radius); range.visible = !!tower || game.phase === 'build'; rangeEdge.visible = range.visible;
+    rangeMaterial.opacity = game.phase === 'wave' ? .035 : .1;
+    for (const [i, ring] of padRings.entries()) { ring.visible = i === selected || i === hovered; ring.scale.setScalar((i === selected ? .74 : .65) + (reduced ? 0 : Math.sin(elapsed * 3) * .025)); }
+    const deaths = flights.flatMap((flight) => flight.shot.impacts.filter((hit) => hit.lethal).map((hit) => ({ ...hit, age: flight.age })));
+    for (const [id, object] of enemyObjects) if (!game.enemies.some((enemy) => enemy.id === id) && !deaths.some((hit) => hit.id === id && hit.age < flightSeconds + dissolveSeconds)) { enemyRoot.remove(object); enemyObjects.delete(id); }
     for (const enemy of game.enemies) {
       let object = enemyObjects.get(enemy.id);
       if (!object) { object = enemyObject(enemy.kind); enemyObjects.set(enemy.id, object); enemyRoot.add(object); }
@@ -259,37 +323,82 @@ export function createGardenScene(host: HTMLDivElement, options: Options): Garde
       object.position.set(p.x, .52 + (reduced ? 0 : Math.sin(elapsed * 6 + enemy.id) * .065), p.z);
       object.children[0]!.rotation.y = Math.atan2(next.x - p.x, next.z - p.z);
       const bar = object.children[1]!; bar.quaternion.copy(camera.quaternion);
-      const hp = bar.children[1]!; const ratio = Math.max(0, enemy.hp / enemyKinds[enemy.kind].hp);
+      const pending = flights.filter((flight) => flight.age < flightSeconds).flatMap((flight) => flight.shot.impacts).filter((hit) => hit.id === enemy.id).reduce((sum, hit) => sum + hit.damage, 0);
+      const hp = bar.children[1]!; const ratio = Math.max(0, (enemy.hp + pending) / enemyHealth(game, enemy.kind));
       hp.scale.x = .64 * ratio; hp.position.x = -.32 * (1 - ratio);
       bar.visible = ratio < 1;
+      object.children[2]!.visible = enemy.slow > 0;
+      const recent = flights.find((flight) => flight.age >= flightSeconds && flight.age < flightSeconds + .1 && flight.shot.impacts.some((hit) => hit.id === enemy.id));
+      object.children[0]!.scale.setScalar(recent && !reduced ? 1.16 : 1);
     }
-    for (const [id, object] of shotObjects) {
-      if (!game.shots.some((shot) => shot.id === id && shot.age + interpolation / 30 <= .3)) {
-        effectRoot.remove(object); shotObjects.delete(id);
-      }
+    for (const hit of deaths) {
+      if (hit.age >= flightSeconds + dissolveSeconds) continue;
+      let object = enemyObjects.get(hit.id);
+      if (!object) { object = enemyObject(hit.kind); enemyObjects.set(hit.id, object); enemyRoot.add(object); }
+      const t = Math.max(0, (hit.age - flightSeconds) / dissolveSeconds);
+      object.position.set(hit.point.x, .52 + (reduced ? 0 : t * .8), hit.point.z);
+      object.scale.setScalar(hit.age < flightSeconds ? 1 : Math.max(.01, 1 - t));
+      object.children[1]!.visible = false; object.children[2]!.visible = false;
     }
-    for (const shot of game.shots) {
-      const p = pads[shot.pad]!; const age = shot.age + interpolation / 30;
-      if (age > .3) continue;
-      const alpha = Math.max(0, 1 - age / .3);
+    for (const object of towerObjects) {
+      const active = flights.find((flight) => flight.shot.pad === object.userData['pad'] && flight.age < .13);
+      const building = ripples.find((ripple) => ripple.point === pads[object.userData['pad'] as number] && ripple.age < .3);
+      const base = game.towers.find((tower) => tower.pad === object.userData['pad'])?.level === 2 ? 1.18 : 1;
+      const scale = building && !reduced ? .75 + .25 * Math.min(1, building.age / .3) : 1;
+      object.scale.set(base * scale, base * scale * (active && !reduced ? .91 + active.age * .7 : 1), base * scale);
+    }
+    for (const flight of flights) {
+      const { shot, age } = flight;
       let effect = shotObjects.get(shot.id);
       if (!effect) {
-        effect = mesh(shot.kind === 'prism' ? torus : shotLineGeometry, towerMaterials[shot.kind], 0, 0, 0);
-        effect.castShadow = false; effect.receiveShadow = false;
+        effect = new THREE.Group();
+        effect.add(mesh(shot.kind === 'prism' ? crystalGeometry : sphere, towerMaterials[shot.kind], 0, 0, 0, shot.kind === 'prism' ? .36 : .18));
+        const ring = mesh(torus, towerMaterials[shot.kind], 0, 0, 0, .2); ring.rotation.x = Math.PI / 2; effect.add(ring);
+        const motes = new THREE.InstancedMesh(sphere, shot.impacts.some((hit) => hit.lethal) ? gold : towerMaterials[shot.kind], 5);
+        motes.instanceMatrix.setUsage(THREE.DynamicDrawUsage); motes.frustumCulled = false; effect.add(motes);
         shotObjects.set(shot.id, effect); effectRoot.add(effect);
       }
-      if (shot.kind === 'prism') {
-        effect.position.set(shot.target.x, .3, shot.target.z); effect.scale.setScalar(.2 + age * 4);
-        effect.rotation.x = Math.PI / 2;
-      } else {
-        effect.position.set((p.x + shot.target.x) / 2, .95, (p.z + shot.target.z) / 2); effect.scale.set(alpha, 1, alpha);
-        direction.set(shot.target.x - p.x, -.8, shot.target.z - p.z); effect.scale.y = direction.length();
-        effect.quaternion.setFromUnitVectors(up, direction.normalize());
+      const point = projectileAt(shot, age); effect.position.set(point.x, point.y, point.z);
+      effect.children[0]!.visible = !point.arrived;
+      const t = Math.max(0, (age - flightSeconds) / dissolveSeconds);
+      effect.children[1]!.visible = point.arrived;
+      effect.children[1]!.scale.setScalar((shot.kind === 'prism' ? 1 : .5) * (.25 + t));
+      const motes = effect.children[2] as THREE.InstancedMesh; motes.visible = point.arrived;
+      for (let i = 0; i < 5; i++) {
+        const angle = (i + 2) * Math.PI * .4;
+        moteTransform.position.set(reduced ? 0 : Math.cos(angle) * t * .8, t * (shot.impacts.some((hit) => hit.lethal) ? 1.4 : .35), reduced ? 0 : Math.sin(angle) * t * .8);
+        moteTransform.scale.setScalar(.075 * (1 - t)); moteTransform.updateMatrix(); motes.setMatrixAt(i, moteTransform.matrix);
       }
+      motes.instanceMatrix.needsUpdate = true;
+      if (age >= flightSeconds + dissolveSeconds) { removeShot(effect); shotObjects.delete(shot.id); }
     }
+    for (let i = flights.length - 1; i >= 0; i--) if (flights[i]!.age >= flightSeconds + dissolveSeconds) flights.splice(i, 1);
+    for (const ripple of ripples) {
+      let object = rippleObjects.get(ripple.id);
+      if (!object) {
+        object = mesh(torus, new THREE.MeshBasicMaterial({ color: ripple.color, transparent: true, depthWrite: false }), ripple.point.x, .3, ripple.point.z);
+        object.rotation.x = Math.PI / 2; rippleObjects.set(ripple.id, object); effectRoot.add(object);
+      }
+      const t = ripple.age / ripple.duration;
+      object.scale.setScalar(reduced ? .85 : .4 + t * 1.1); (object.material as THREE.MeshBasicMaterial).opacity = 1 - t;
+      if (t >= 1) { effectRoot.remove(object); (object.material as THREE.Material).dispose(); rippleObjects.delete(ripple.id); }
+    }
+    for (let i = ripples.length - 1; i >= 0; i--) if (ripples[i]!.age >= ripples[i]!.duration) ripples.splice(i, 1);
+    for (let i = retiring.length - 1; i >= 0; i--) {
+      const item = retiring[i]!; const t = Math.min(1, item.age / .36);
+      item.object.scale.setScalar(item.scale * Math.max(.01, 1 - t));
+      item.object.position.y = item.leak ? .52 + (reduced ? 0 : t * .6) : .22 - (reduced ? 0 : t * .4);
+      if (t === 1) { effectRoot.remove(item.object); retiring.splice(i, 1); }
+    }
+    const moving = flights.find((flight) => flight.age < flightSeconds);
+    host.dataset['projectile'] = moving ? JSON.stringify({ id: moving.shot.id, age: moving.age, ...projectileAt(moving.shot, moving.age) }) : '';
+    host.dataset['impacts'] = String(flights.filter((flight) => flight.age >= flightSeconds).length);
+    const first = enemyObjects.values().next().value;
+    host.dataset['spirit'] = first ? `${first.position.x.toFixed(4)},${first.position.z.toFixed(4)}` : '';
     beacon.rotation.y = elapsed * .6; halo.rotation.z = elapsed * .3;
     halo.scale.setScalar(game.phase === 'won' ? 1.1 + Math.sin(elapsed * 3) * .12 : .85);
     beaconLight.intensity = game.phase === 'lost' ? 0 : game.phase === 'won' ? 12 : 7;
+    beaconLight.color.set(ripples.some((ripple) => ripple.color === '#ff799a') ? '#ff799a' : '#ffc76c');
     for (let i = 0; i < 22; i++) starPositions[i * 3 + 1] = 1 + i % 5 + (reduced ? 0 : Math.sin(elapsed + i) * .2);
     starGeometry.attributes['position']!.needsUpdate = true;
     controls?.update(); renderer?.render(scene, camera); host.dataset['renderFrame'] = String(++renderCount);
@@ -314,7 +423,8 @@ export function createGardenScene(host: HTMLDivElement, options: Options): Garde
   function dispose() {
     if (disposed) return;
     disposed = true; cancelAnimationFrame(frame); resizeObserver?.disconnect(); controls?.dispose();
-    host.removeEventListener('pointerdown', pointerDown); host.removeEventListener('pointerup', pointerUp); host.removeEventListener('pointermove', pointerMove);
+    reset();
+    host.removeEventListener('pointerdown', pointerDown); host.removeEventListener('pointerup', pointerUp); host.removeEventListener('pointermove', pointerMove); host.removeEventListener('pointerleave', pointerLeave);
     document.removeEventListener('visibilitychange', visibility); media.removeEventListener('change', reduce);
     renderer?.domElement.removeEventListener('webglcontextlost', contextLost);
     for (const resource of owned) resource.dispose();
@@ -323,16 +433,16 @@ export function createGardenScene(host: HTMLDivElement, options: Options): Garde
   }
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
     renderer.domElement.setAttribute('aria-hidden', 'true'); host.append(renderer.domElement);
     renderer.domElement.addEventListener('webglcontextlost', contextLost);
     controls = new OrbitControls(camera, renderer.domElement); controls.enablePan = false; controls.enableDamping = !reduced;
     controls.minPolarAngle = .45; controls.maxPolarAngle = 1.2; controls.minZoom = .85; controls.maxZoom = 1.5; controls.enableZoom = false;
     home(); resizeObserver = new ResizeObserver(resize); resizeObserver.observe(host);
-    host.addEventListener('pointerdown', pointerDown); host.addEventListener('pointerup', pointerUp); host.addEventListener('pointermove', pointerMove);
+    host.addEventListener('pointerdown', pointerDown); host.addEventListener('pointerup', pointerUp); host.addEventListener('pointermove', pointerMove); host.addEventListener('pointerleave', pointerLeave);
     document.addEventListener('visibilitychange', visibility); media.addEventListener('change', reduce);
     frame = requestAnimationFrame(animate);
   } catch (error) { dispose(); throw error; }
-  return { home, dispose };
+  return { home, present, cue, reset, dispose };
 }

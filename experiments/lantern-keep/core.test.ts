@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { act, createGame, enemyKinds, pads, positionAt, route, routeLength, runWave, sellValue, snapshot, stats, tick, waves } from './core.ts';
-import { campaign, mixedPlan, monoPlan } from './simulate.ts';
+import { act, createGame, enemyHealth, enemyKinds, pads, positionAt, route, routeLength, runWave, sellValue, snapshot, stats, tick, waves } from './core.ts';
+import { campaign, midnightPlan, mixedPlan, monoPlan } from './simulate.ts';
 import type { Enemy, Game, TowerKind } from './core.ts';
 
 function enemy(id: number, distance: number, kind: Enemy['kind'] = 'shell'): Enemy {
@@ -71,6 +71,46 @@ describe('Lantern Keep production rules', () => {
     expect(game.coins).toBe(coins + 8 + waves[0]!.bonus);
     expect(game.phase).toBe('build');
     tick(game); expect(game.kills).toBe(1);
+  });
+  it('returns immutable impact evidence even when the last kill clears the wave', () => {
+    const game = combat('prism');
+    game.enemies = [{ ...enemy(20, 7.8, 'wisp'), hp: 1 }, { ...enemy(21, 7.9, 'wisp'), hp: 2 }];
+    const events = tick(game);
+    expect(game.phase).toBe('build');
+    expect(game.shots).toHaveLength(0);
+    expect(events).toHaveLength(1);
+    const event = events[0]!;
+    expect(event.type).toBe('shot');
+    if (event.type !== 'shot') throw new Error('Missing shot');
+    expect(event.shot.impacts.map((hit) => hit.lethal)).toEqual([true, true]);
+    expect(event.shot.impacts.map((hit) => hit.id)).toEqual([20, 21]);
+    expect(event.shot.age).toBe(0);
+    expect(game.kills).toBe(2);
+  });
+  it('changes target priority during play and pause without moving or spending', () => {
+    const game = combat('ember');
+    game.enemies = [enemy(10, 7.8, 'wisp'), enemy(11, 5, 'shell')];
+    const coins = game.coins;
+    expect(act(game, { type: 'target', pad: 1, priority: 'strong' })).toBe(true);
+    tick(game);
+    expect(game.enemies.map((spirit) => spirit.hp)).toEqual([27, 224]);
+    act(game, { type: 'pause' });
+    const time = game.time;
+    expect(act(game, { type: 'target', pad: 1, priority: 'first' })).toBe(true);
+    expect(act(game, { type: 'target', pad: 1, priority: 'first' })).toBe(false);
+    expect(game.time).toBe(time); expect(game.coins).toBe(coins);
+    expect(act(game, { type: 'target', pad: 7, priority: 'strong' })).toBe(false);
+  });
+  it('keeps Midnight constraints in production spawning and reset', () => {
+    const game = createGame('midnight');
+    expect(game.coins).toBe(90);
+    expect(enemyHealth(game, 'shell')).toBe(288);
+    act(game, { type: 'launch' });
+    for (let i = 0; i < 13; i++) tick(game);
+    expect(game.enemies[0]!.hp).toBe(34);
+    expect(createGame().coins).toBe(110);
+    expect(campaign(midnightPlan, 'midnight').phase).toBe('won');
+    expect(campaign(midnightPlan, 'midnight').hearts).toBeLessThan(campaign(midnightPlan).hearts);
   });
   it('pause freezes all combat state and resume continues it', () => {
     const game = createGame(); act(game, { type: 'launch' });
