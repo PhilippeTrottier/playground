@@ -1,0 +1,9 @@
+{
+  "slug": "kaleido-ink",
+  "title": "Kaleido ink",
+  "description": "Draw a little line and watch it become a luminous kaleidoscope. Layer mirrored strokes, change your ink, and save your own glowing print.",
+  "added": "2026-12-10",
+  "tags": ["art", "drawing", "symmetry", "touch"],
+  "thumbnail": "assets/thumbnail.svg",
+  "devices": ["desktop", "mobile"]
+}
