@@ -1,16 +1,16 @@
-.root { --ink: #143f50; box-sizing: border-box; background: #fff8e9; color: var(--ink); height: calc(100dvh - 66px); min-height: 540px; display: grid; grid-template-rows: 56px minmax(280px, 1fr) 72px 24px; gap: 10px; padding: 12px clamp(12px, 2vw, 28px) 10px; font: 14px/1.4 system-ui, sans-serif; }
+.root { --ink: #143f50; box-sizing: border-box; background: #fff8e9; color: var(--ink); height: calc(100dvh - 66px); min-height: 540px; display: grid; grid-template-rows: minmax(340px, 1fr) 72px 24px; gap: 10px; padding: 12px clamp(12px, 2vw, 28px) 10px; font: 14px/1.4 system-ui, sans-serif; }
 .root * { box-sizing: border-box; }
 .root button { font: inherit; color: inherit; cursor: pointer; min-height: 44px; border: 1px solid #8fadae; border-radius: 13px; background: #fffaf0; transition: transform .13s, background .15s, box-shadow .15s; }
 .root button:hover:not(:disabled) { background: #e4f3e8; transform: translateY(-2px); box-shadow: 0 4px 0 #174f5920; }
 .root button:active:not(:disabled) { transform: translateY(1px) scale(.98); box-shadow: none; }
 .root button:focus-visible { outline: 3px solid #943f83; outline-offset: 4px; }
 .root button:disabled { cursor: default; opacity: .45; }
-.dashboard { display: flex; align-items: center; gap: clamp(24px, 5vw, 72px); padding: 0 6px; }
+.dashboard { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: clamp(24px, 4vw, 60px); padding: 10px 20px; background: linear-gradient(#effbf4ed, #effbf4b8); border-bottom: 1px solid #82bac080; }
 .dashboard > div { display: flex; flex-direction: column; }
 .dashboard > div > span { font-size: 9px; font-weight: 800; letter-spacing: .16em; color: #52747c; }
-.dashboard strong { font: 750 27px/1.2 ui-monospace, monospace; letter-spacing: -.04em; }
+.dashboard strong { font: 750 23px/1.2 ui-monospace, monospace; letter-spacing: -.04em; }
 .dashboard strong small { font: 500 14px/1 system-ui, sans-serif; color: #547782; letter-spacing: 0; }
-.hull strong { color: #c34b62; letter-spacing: .06em; font-size: 25px; }
+.hull strong { color: #c34b62; letter-spacing: .06em; font-size: 23px; }
 .hull i { font-style: normal; color: #9a7480; }
 .root .sound { margin-left: auto; min-height: 44px; border: 0; background: transparent; font-size: 16px; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 0 12px; }
 .soundLabel { font-size: 9px; letter-spacing: .06em; color: #547782; }
@@ -18,15 +18,15 @@
 .hit { box-shadow: 0 0 0 3px #d95a73, 0 7px 0 #dce9d9; }
 .scene { width: 100%; height: 100%; touch-action: none; user-select: none; }
 .scene canvas { display: block; width: 100%; height: 100%; }
-.courseLabel { position: absolute; pointer-events: none; left: 21px; top: 18px; font-size: 10px; letter-spacing: .12em; font-weight: 800; color: #205668; display: flex; align-items: center; gap: 8px; }
+.courseLabel { position: absolute; pointer-events: none; left: 21px; top: 78px; font-size: 10px; letter-spacing: .12em; font-weight: 800; color: #205668; display: flex; align-items: center; gap: 8px; }
 .courseLabel small { color: #3b7181; font-size: 9px; font-weight: 650; letter-spacing: .08em; padding-left: 14px; border-left: 1px solid #71afb9; margin-left: 7px; }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: #d96568; }
-.route { pointer-events: none; position: absolute; right: 20px; top: 14px; display: flex; gap: 5px; }
-.route span { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: #dff6efb0; color: #4b7c8b; font-size: 13px; border: 1px solid #79b9bd; }
+.route { pointer-events: none; position: absolute; right: 20px; top: 74px; display: flex; gap: 4px; }
+.route span { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; background: #dff6efb0; color: #4b7c8b; font-size: 13px; border: 1px solid #79b9bd; }
 .route .cleared { background: #096e78; border-color: #096e78; color: #fff2b7; }
 .route .missed { color: #9e294b; background: #ffdfd7; border-color: #dd8c8f; }
 .route .next { border: 2px solid #226778; background: #fff5cb; }
-.intro { position: absolute; top: 24%; left: 5%; width: 280px; padding: 24px; background: #fff8e9f0; border: 1px solid #fff5d6; border-radius: 20px; box-shadow: 0 12px 35px #276d7c1c; animation: arrive .4s ease-out; }
+.intro { position: absolute; top: 27%; left: 5%; width: 280px; padding: 24px; background: #fff8e9f0; border: 1px solid #fff5d6; border-radius: 20px; box-shadow: 0 12px 35px #276d7c1c; animation: arrive .4s ease-out; }
 .eyebrow { font-size: 9px; font-weight: 800; letter-spacing: .15em; color: #a35455; }
 .intro h2 { font: 750 30px/1.1 system-ui, sans-serif; letter-spacing: -.05em; margin: 9px 0 13px; }
 .intro p { margin: 0 0 18px; font-size: 13px; line-height: 1.6; color: #466e78; }
@@ -50,19 +50,22 @@
 .outcomeIcon { color: #dba023; font-size: 38px; line-height: 1; }
 .outcome h2 { font-size: 25px; letter-spacing: -.04em; margin: 9px 0; line-height: 1.15; }
 .outcome p { font-size: 12px; color: #4f717c; line-height: 1.6; margin: 9px 0 15px; }
+.root .expand { min-width: 44px; min-height: 44px; background: #ffffff65; font-size: 24px; border-color: #63979e; }
+.root.expanded { position: fixed; inset: 0; z-index: 100; height: 100dvh; }
+.root:fullscreen { height: 100dvh; }
 .root .quiet { background: transparent; border: 0; min-height: 38px; font-size: 12px; margin-top: 7px; text-decoration: underline; text-underline-offset: 3px; }
 .finalScore { display: flex; align-items: baseline; justify-content: center; gap: 8px; font: 750 37px/1 ui-monospace, monospace; color: #216a76; margin: 0 0 20px; }
 .finalScore small { font: 500 11px system-ui, sans-serif; color: #547782; }
 @keyframes arrive { from { opacity: 0; margin-top: 10px; } to { opacity: 1; margin-top: 0; } }
 @media (max-width: 700px) {
-  .root { height: calc(100dvh - 62px); min-height: 590px; grid-template-rows: 48px minmax(290px, 1fr) 101px 30px; padding: 8px 10px 6px; gap: 8px; }
-  .dashboard { gap: 25px; padding: 0 5px; }.dashboard strong { font-size: 23px; }.hull strong { font-size: 21px; }.dashboard > div > span { font-size: 8px; }.dashboard strong small { font-size: 11px; }.root .sound { padding: 0 5px; font-size: 14px; }
-  .stage { border-radius: 18px; }.courseLabel { top: 14px; left: 13px; font-size: 9px; }.courseLabel small { font-size: 8px; padding-left: 8px; margin-left: 1px; }.route { left: 13px; right: auto; top: 39px; gap: 4px; }.route span { width: 17px; height: 17px; font-size: 11px; }
-  .intro { width: min(84%, 285px); left: 50%; top: 18%; transform: translateX(-50%); padding: 18px 21px; border-radius: 17px; }.intro h2 { font-size: 28px; margin: 7px 0 9px; }.intro p { margin-bottom: 13px; font-size: 12px; }.intro > small { margin-top: 11px; }.eyebrow { font-size: 8px; }
+  .root { height: calc(100dvh - 62px); min-height: 590px; grid-template-rows: minmax(370px, 1fr) 101px 30px; padding: 8px 10px 6px; gap: 8px; }
+  .dashboard { gap: 17px; padding: 8px 11px; }.dashboard strong { font-size: 23px; }.hull strong { font-size: 21px; }.dashboard > div > span { font-size: 8px; }.dashboard strong small { font-size: 11px; }.root .sound { padding: 0 5px; font-size: 14px; }
+  .stage { border-radius: 18px; }.courseLabel { top: 75px; left: 13px; font-size: 9px; }.courseLabel small { font-size: 8px; padding-left: 8px; margin-left: 1px; }.route { left: 13px; right: auto; top: 99px; gap: 3px; }.route span { width: 15px; height: 15px; font-size: 11px; }
+  .intro { width: min(84%, 285px); left: 50%; top: 28%; transform: translateX(-50%); padding: 18px 21px; border-radius: 17px; }.intro h2 { font-size: 28px; margin: 7px 0 9px; }.intro p { margin-bottom: 13px; font-size: 12px; }.intro > small { margin-top: 11px; }.eyebrow { font-size: 8px; }
   .flightNote { font-size: 7px; bottom: 12px; letter-spacing: .13em; }
   .controls { display: grid; grid-template-columns: 1fr 58px; grid-template-rows: 32px 55px; gap: 8px 10px; padding: 0 3px; }.guidance { grid-column: 1 / -1; gap: 1px; }.guidance strong { font-size: 12px; }.guidance span { font-size: 10px; }.root .lift { min-width: 0; min-height: 51px; height: 51px; font-size: 16px; }.root .pause { height: 51px; width: 58px; }.status { font-size: 10px; padding: 0 6px; }
   .outcome { padding: 17px 23px; }.outcome h2 { font-size: 23px; }.outcomeIcon { font-size: 30px; }.outcome p { font-size: 11px; }.finalScore { font-size: 32px; margin-bottom: 16px; }
 }
-@media (min-width: 701px) and (max-height: 720px) { .root { grid-template-rows: 44px minmax(260px, 1fr) 62px 24px; gap: 7px; padding-top: 7px; }.intro { top: 18%; padding: 18px 22px; }.intro h2 { font-size: 27px; }.intro p { margin-bottom: 12px; } }
-@media (max-width: 370px) { .dashboard { gap: 19px; }.root { grid-template-rows: 45px minmax(285px, 1fr) 101px 30px; }.intro { padding: 15px 18px; top: 19%; }.intro h2 { font-size: 26px; }.courseLabel { font-size: 8px; }.courseLabel small { font-size: 7px; } }
+@media (min-width: 701px) and (max-height: 720px) { .root { grid-template-rows: minmax(330px, 1fr) 62px 24px; gap: 7px; padding-top: 7px; }.intro { top: 28%; padding: 18px 22px; }.intro h2 { font-size: 27px; }.intro p { margin-bottom: 12px; } }
+@media (max-width: 370px) { .dashboard { gap: 13px; }.root { grid-template-rows: minmax(365px, 1fr) 101px 30px; }.intro { padding: 15px 18px; top: 28%; }.intro h2 { font-size: 26px; }.courseLabel { font-size: 8px; }.courseLabel small { font-size: 7px; } }
 @media (prefers-reduced-motion: reduce) { .root button, .lift > span { transition: none; }.intro, .outcome { animation: none; } }
