@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
+<defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#fcf1e0"/><stop offset="1" stop-color="#e9d3b9"/></linearGradient><linearGradient id="bob" x2="1" y2="1"><stop stop-color="#ffffff" stop-opacity=".65"/><stop offset="1" stop-color="#000000" stop-opacity=".2"/></linearGradient><filter id="shadow"><feGaussianBlur stdDeviation="8"/></filter></defs>
+<rect width="640" height="400" fill="url(#bg)"/><ellipse cx="322" cy="335" rx="239" ry="30" fill="#7b6b53" opacity=".2" filter="url(#shadow)"/>
+<ellipse cx="320" cy="319" rx="239" ry="50" fill="#203a50"/><ellipse cx="320" cy="309" rx="234" ry="47" fill="#fff6df"/>
+<path d="M112 305V91M528 305V91" fill="none" stroke="#203a50" stroke-width="13" stroke-linecap="round"/><path d="M113 89H527" stroke="#dca12e" stroke-width="12" stroke-linecap="round"/>
+<path d="M164 93L145 225M242 93L220 260M320 93L342 289M398 93L418 244M476 93L463 213" stroke="#8b9a98" stroke-width="3"/>
+<g fill="#e9ad39" stroke="#fff6db" stroke-width="2"><circle cx="164" cy="89" r="15"/><circle cx="242" cy="89" r="15"/><circle cx="320" cy="89" r="15"/><circle cx="398" cy="89" r="15"/><circle cx="476" cy="89" r="15"/></g>
+<g stroke="#fff5d8" stroke-width="2"><circle cx="145" cy="225" r="23" fill="#f45b72"/><circle cx="220" cy="260" r="23" fill="#ffb52e"/><circle cx="342" cy="289" r="23" fill="#31c6bb"/><circle cx="418" cy="244" r="23" fill="#6586f6"/><circle cx="463" cy="213" r="23" fill="#b183e8"/></g>
+<g fill="url(#bob)"><circle cx="145" cy="225" r="23"/><circle cx="220" cy="260" r="23"/><circle cx="342" cy="289" r="23"/><circle cx="418" cy="244" r="23"/><circle cx="463" cy="213" r="23"/></g>
+<g fill="none" stroke-width="2"><ellipse cx="164" cy="309" rx="20" ry="6" stroke="#f45b72"/><ellipse cx="242" cy="309" rx="20" ry="6" stroke="#ffb52e"/><ellipse cx="320" cy="309" rx="23" ry="8" stroke="#31c6bb"/><ellipse cx="398" cy="309" rx="20" ry="6" stroke="#6586f6"/><ellipse cx="476" cy="309" rx="20" ry="6" stroke="#b183e8"/></g>
+<text x="32" y="38" fill="#203a50" font-family="monospace" font-size="12" letter-spacing="3">FIVE PARTS / ONE LITTLE MACHINE</text><text x="32" y="378" fill="#203a50" font-family="Georgia,serif" font-size="24">Tempo grove</text><text x="508" y="378" fill="#203a50" font-family="monospace" font-size="12">♪ 72 BPM</text>
+</svg>
