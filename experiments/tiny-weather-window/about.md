@@ -1,7 +1,11 @@
-A small illustrated coast with weather entirely of your own making. Choose **Sunbreak**, **Passing rain**, or **Blue hour**, then adjust the four sliders. Time of day changes the sky, landscape, stars, and cottage windows. Cloud cover and rainfall are independent, so a sun shower is welcome here.
+Choose a weather preset or adjust **Time of day**, **Cloud cover**, **Rainfall**, and **Wind**. Clouds and rain are independent. Light changes the sky, landscape, stars, reflections, and cottage windows; wind moves the trees, pennant, clouds, sea, and anchored boat.
 
-**Wind** moves the clouds, trees, pennant, and little anchored boat. **Send a gust** briefly stirs the scene and resumes motion if paused. Pause freezes the animation while leaving every weather control available. Motion starts paused when your device requests reduced motion; you can choose Play to animate it.
+Tap or click the water to add ripples. Tap the sky or land, or choose **Gust**, to stir the scene. Focus the artwork and press Enter or Space to ripple the bay. Native sliders also work with the keyboard.
 
-**Save postcard** downloads an 1800 × 1250 PNG of your weather in a composed still frame. **Copy weather link** shares the four settings; browser Back and Forward restore previous mood selections. Everything is drawn on your device, with no uploaded images, location data, live forecast, or sound.
+**Sound off** enables locally synthesized surf, wind, and rain; its button also mutes them. Sound follows the weather, with brief gust and water responses. Pause stops motion and sound. A hidden tab suspends sound. Nothing plays before you enable it.
 
-This is invented weather, made for a quiet moment. Phone support is checked with touch emulation; the scene also works with keyboard-operated native sliders.
+**Fullscreen** expands the artwork and retains Pause, Sound, Gust, Weather, and Exit. Open **Weather** to change the scene. Escape exits. An expanded view is used if native fullscreen is unavailable; landscape orientation gives the artwork more space on a phone.
+
+Motion starts paused when your device requests reduced motion. Weather controls and still ripples remain available, and you can choose Play explicitly.
+
+**Save postcard** downloads an 1800 × 1250 PNG composed at time zero. **Copy weather link** shares the four settings; Back and Forward restore preset selections. Everything runs on your device, with no live forecast, location access, uploads, or external audio.

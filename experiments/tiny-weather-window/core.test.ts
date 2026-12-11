@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeMood, advanceMotion, clockLabel, defaults, moods, paletteAt, rainDrop, readWeather, weatherDescription, weatherQuery, wrap } from './core.ts';
+import { activeMood, advanceMotion, approachWeather, clockLabel, defaults, moods, paletteAt, rainDrop, readWeather, weatherDescription, weatherQuery, wrap } from './core.ts';
 
 describe('portable weather', () => {
   it('round-trips every composed mood and identifies custom weather', () => {
@@ -94,5 +94,35 @@ describe('light across a complete day', () => {
         }
       }
     }
+  });
+});
+
+describe('continuous weather and touch responses', () => {
+  it('approaches a new weather front equally at 60 Hz and 120 Hz without overshooting', () => {
+    const target = { hour: 23, cloud: 5, rain: 0, wind: 8 };
+    const run = (rate: number) => {
+      let weather = defaults;
+      for (let index = 0; index < rate; index++) weather = approachWeather(weather, target, 1 / rate);
+      return weather;
+    };
+    const sixty = run(60);
+    const faster = run(120);
+    for (const key of ['hour', 'cloud', 'rain', 'wind'] as const) {
+      expect(sixty[key]).toBeCloseTo(faster[key], 8);
+      expect(sixty[key]).toBeGreaterThanOrEqual(Math.min(defaults[key], target[key]));
+      expect(sixty[key]).toBeLessThanOrEqual(Math.max(defaults[key], target[key]));
+    }
+    expect(approachWeather(defaults, target, NaN)).toEqual(defaults);
+  });
+
+  it('shows intermediate ripple growth, freezes it on pause, and removes expired rings', () => {
+    const start = { time: 10, gust: 0, ripples: [{ x: 870, y: 530, age: 0 }] };
+    expect(advanceMotion(start, 0.03, false)).toBe(start);
+    const next = advanceMotion(start, 0.03, true);
+    expect(next.ripples?.[0]?.age).toBeCloseTo(0.03);
+    expect(next.ripples?.[0]?.x).toBe(870);
+    let end = next;
+    for (let index = 0; index < 100; index++) end = advanceMotion(end, 0.03, true);
+    expect(end.ripples).toEqual([]);
   });
 });
