@@ -1,0 +1,17 @@
+{
+  "slug": "type-tide",
+  "title": "Type tide",
+  "description": "Set a short phrase in colorful, sculptural 3D letters. Ripple, bounce, and twist your words, find a colorway, and save a still worth keeping.",
+  "added": "2026-12-11",
+  "tags": [
+    "art",
+    "3d",
+    "typography",
+    "interactive"
+  ],
+  "thumbnail": "assets/thumbnail.png",
+  "devices": [
+    "desktop",
+    "mobile"
+  ]
+}
