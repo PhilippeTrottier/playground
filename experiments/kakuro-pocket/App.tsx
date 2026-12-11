@@ -1,51 +1,154 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
+import { updateQuery, useQueryString } from '../../src/shared/query-state.ts';
 import { act, cellRuns, conflicts, createGame, isComplete, runProblem } from './core.ts';
-import type { Action, Run } from './core.ts';
-import { puzzles } from './puzzles.ts';
+import type { Action, Game, Run } from './core.ts';
+import { PocketAudio } from './audio.ts';
+import type { Sound } from './audio.ts';
+import type { GeneratedPage } from './generator.ts';
+import type { GeneratorReply } from './generator.worker.ts';
+import { levelDescription, levelLabel, levels, parseRequest } from './session.ts';
 import styles from './styles.module.css';
 
-type IconName = 'undo' | 'pencil' | 'erase' | 'spark' | 'restart' | 'check';
+type IconName = 'undo' | 'pencil' | 'erase' | 'restart' | 'check' | 'sound' | 'muted' | 'new';
 const paths: Record<IconName, string> = {
   undo: 'M8 4 3 9l5 5M3 9h10a7 7 0 0 1 0 14',
   pencil: 'm4 16-1 5 5-1L21 7l-4-4L4 16Zm10-10 4 4M4 16l4 4',
   erase: 'm4 15 9-11a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3L12 22H8l-4-4a2 2 0 0 1 0-3Zm5-6 9 9M11 22h11',
-  spark: 'm12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2Z',
   restart: 'M4 10a8 8 0 1 1 1 8M4 4v6h6',
   check: 'm4 12 5 5L20 6',
+  sound: 'M4 9h4l5-5v16l-5-5H4ZM17 8a6 6 0 0 1 0 8M20 4a11 11 0 0 1 0 16',
+  muted: 'M4 9h4l5-5v16l-5-5H4ZM17 9l5 6M22 9l-5 6',
+  new: 'M12 4v16M4 12h16',
 };
 function Icon({ name }: { name: IconName }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
+function randomSeed() {
+  return crypto.getRandomValues(new Uint32Array(1))[0]!;
+}
+interface Session extends GeneratedPage { game: Game }
 
 export function App() {
-  const [sessions, setSessions] = useState(() => puzzles.map(createGame));
-  const [pageIndex, setPageIndex] = useState(0);
+  const query = useQueryString();
+  const [fallbackSeed] = useState(randomSeed);
+  const request = parseRequest(query, fallbackSeed);
+  const { key, seed, difficulty } = request;
+  const [sessions, setSessions] = useState<Record<string, Session>>({});
+  const [failure, setFailure] = useState<{ key: string; message: string }>();
+  const [soundOn, setSoundOn] = useState(false);
+  const audio = useRef(new PocketAudio());
+  const soundRequest = useRef(0);
+  const session = sessions[key];
+
+  useEffect(() => {
+    updateQuery({ seed: String(seed), level: difficulty });
+    if (sessions[key]) return;
+    let alive = true;
+    const worker = new Worker(new URL('./generator.worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (event: MessageEvent<GeneratorReply>) => {
+      if (!alive) return;
+      if ('page' in event.data) {
+        const page = event.data.page;
+        setSessions((current) => ({ ...current, [key]: { ...page, game: createGame(page.puzzle) } }));
+      } else setFailure({ key, message: event.data.error });
+    };
+    worker.onerror = () => {
+      if (alive) setFailure({ key, message: 'The puzzle worker could not start. Reload, or try New page.' });
+    };
+    worker.postMessage({ seed, difficulty });
+    return () => { alive = false; worker.terminate(); };
+  }, [key, seed, difficulty, sessions]);
+
+  useEffect(() => {
+    const player = audio.current;
+    const requestToken = soundRequest;
+    function visibility() {
+      if (document.hidden) {
+        requestToken.current++;
+        player.mute();
+        setSoundOn(false);
+      }
+    }
+    document.addEventListener('visibilitychange', visibility);
+    return () => { requestToken.current++; document.removeEventListener('visibilitychange', visibility); player.dispose(); };
+  }, []);
+
+  async function toggleSound() {
+    const token = ++soundRequest.current;
+    if (soundOn) { audio.current.mute(); setSoundOn(false); return; }
+    const enabled = await audio.current.enable();
+    if (token !== soundRequest.current) { audio.current.mute(); return; }
+    setSoundOn(enabled);
+    if (enabled) audio.current.play('note');
+  }
+  function newPage(level = difficulty) {
+    audio.current.play('turn');
+    updateQuery({ seed: String(randomSeed()), level }, 'push');
+  }
+  function choosePage(nextKey: string) {
+    const page = sessions[nextKey];
+    if (page) updateQuery({ seed: String(page.seed), level: page.difficulty }, 'push');
+  }
+  const completed = Object.values(sessions).filter((page) => isComplete(page.puzzle, page.game)).length;
+  const error = failure?.key === key ? failure.message : '';
+  const entries = Object.entries(sessions);
+  const number = entries.findIndex(([entryKey]) => entryKey === key) + 1;
+
+  return (
+    <div className={styles['root']}>
+      <div className={styles['book']}>
+        <div className={styles['bookbar']}>
+          <div className={styles['pagePicker']}>
+            <label htmlFor="kakuro-page">OPEN BOOK <span> / {completed} complete</span></label>
+            <select id="kakuro-page" aria-label="Open page" value={key} onChange={(event) => choosePage(event.target.value)}>
+              {!session && <option value={key}>Preparing a page…</option>}
+              {entries.map(([entryKey, page], index) => <option key={entryKey} value={entryKey}>{String(index + 1).padStart(2, '0')} · {levelLabel(page.difficulty)}{isComplete(page.puzzle, page.game) ? ' ✓' : ''}</option>)}
+            </select>
+          </div>
+          <button type="button" className={styles['soundButton']} aria-label={soundOn ? 'Mute sound' : 'Enable sound'} aria-pressed={soundOn} onClick={() => { void toggleSound(); }}>
+            <Icon name={soundOn ? 'sound' : 'muted'} /><span>Sound {soundOn ? 'on' : 'off'}</span>
+          </button>
+        </div>
+        <div className={styles['replayBar']}>
+          <div className={styles['levelPicker']}><label htmlFor="kakuro-level">Difficulty</label><select id="kakuro-level" value={difficulty} onChange={(event) => newPage(levels.find((level) => level === event.target.value) ?? 'gentle')}>{levels.map((level) => <option key={level} value={level}>{levelLabel(level)}</option>)}</select></div>
+          <p>{levelDescription[difficulty]}</p>
+          <button type="button" className={styles['newButton']} onClick={() => newPage()}><Icon name="new" />New page</button>
+        </div>
+        {session ? <PuzzleDesk key={key} session={session} number={number} onSound={(sound) => audio.current.play(sound)} onNew={() => newPage()} onChange={(game) => setSessions((current) => ({ ...current, [key]: { ...session, game } }))} /> :
+          <div className={styles['loading']} role="status" aria-live="polite"><span className={styles['loadingMark']} aria-hidden="true">✦</span><strong>{error ? 'Page unavailable' : 'Preparing your sums…'}</strong><p>{error || 'Checking a unique solution and logical deductions.'}</p></div>}
+        <div className={styles['bookFooter']}><span>Open pages keep entries until reload.</span><span>Share the URL for this blank puzzle.</span></div>
+      </div>
+    </div>
+  );
+}
+
+function PuzzleDesk({ session, number, onChange, onSound, onNew }: { session: Session; number: number; onChange: (game: Game) => void; onSound: (sound: Sound) => void; onNew: () => void }) {
+  const { puzzle, game } = session;
   const [confirming, setConfirming] = useState(false);
   const squareButtons = useRef(new Map<number, HTMLButtonElement>());
-  const puzzle = puzzles[pageIndex]!;
-  const game = sessions[pageIndex]!;
   const complete = isComplete(puzzle, game);
-  const completed = sessions.filter((session, index) => isComplete(puzzles[index]!, session)).length;
   const runs = cellRuns(puzzle, game.selected);
   const activeRun = runs.find((run) => run.direction === game.direction)!;
   const bad = conflicts(puzzle, game.values);
-  const problem = puzzle.runs.map((run) => runProblem(run, game.values)).find(Boolean);
+  const problems = puzzle.runs.filter((run) => runProblem(run, game.values));
+  const selectedProblem = runs.map((run) => runProblem(run, game.values)).find(Boolean);
   const filled = puzzle.solution.filter((digit, cell) => digit && game.values[cell]).length;
-  const total = puzzle.solution.filter(Boolean).length;
+  const total = session.logic.squares;
 
   function dispatch(action: Action, focus = false) {
     const next = act(puzzle, game, action);
-    setSessions(sessions.map((session, index) => index === pageIndex ? next : session));
+    onChange(next);
     setConfirming(false);
+    if (next.revision !== game.revision) {
+      const completedSums = (state: Game) => puzzle.runs.filter((run) => run.cells.every((cell) => state.values[cell]) && !runProblem(run, state.values)).length;
+      if (!complete && isComplete(puzzle, next)) onSound('win');
+      else if (conflicts(puzzle, next.values).size > bad.size) onSound('conflict');
+      else if (completedSums(next) > completedSums(game)) onSound('sum');
+      else onSound(action.type === 'digit' ? (game.pencil ? 'note' : 'write') : action.type === 'restart' ? 'turn' : action.type === 'undo' ? 'undo' : 'erase');
+    } else if (action.type === 'pencil') onSound('note');
     if (focus) squareButtons.current.get(next.selected)?.focus({ preventScroll: true });
   }
-
-  function changePage(index: number) {
-    setPageIndex(index);
-    setConfirming(false);
-  }
-
   function handleKeys(event: KeyboardEvent<HTMLDivElement>) {
     if (event.target instanceof HTMLSelectElement || event.altKey) return;
     const key = event.key.toLowerCase();
@@ -60,114 +163,82 @@ export function App() {
     else if (key === 'arrowdown') action = { type: 'move', dx: 0, dy: 1 };
     else if (key === 'arrowup') action = { type: 'move', dx: 0, dy: -1 };
     else if (key === 'escape') setConfirming(false);
-    if (action) {
-      event.preventDefault();
-      dispatch(action, true);
-    }
+    if (action) { event.preventDefault(); dispatch(action, true); }
   }
-
   function sumCard(run: Run) {
     const sum = run.cells.reduce((value, cell) => value + game.values[cell]!, 0);
     const count = run.cells.filter((cell) => game.values[cell]).length;
     const valid = count === run.cells.length && !runProblem(run, game.values);
     return (
-      <button
-        type="button" key={run.id}
-        className={`${styles['sumCard']} ${game.direction === run.direction ? styles['activeSum'] : ''}`}
-        aria-pressed={game.direction === run.direction}
-        aria-label={`${run.direction} ${run.target}, ${run.cells.length} squares, current sum ${sum}`}
-        onClick={() => dispatch({ type: 'select', cell: game.selected, direction: run.direction })}
-      >
+      <button type="button" key={run.id} className={`${styles['sumCard']} ${game.direction === run.direction ? styles['activeSum'] : ''} ${valid ? styles['validSum'] : ''}`}
+        aria-pressed={game.direction === run.direction} aria-label={`${run.direction} ${run.target}, ${run.cells.length} squares, current sum ${sum}${valid ? ', complete' : ''}`}
+        onClick={() => dispatch({ type: 'select', cell: game.selected, direction: run.direction })}>
         <span className={styles['sumTitle']}><span aria-hidden="true">{run.direction === 'across' ? '→' : '↓'}</span> {run.direction} <strong>{run.target}</strong>{valid && <Icon name="check" />}</span>
         <span className={styles['sumDetail']}>sum {sum} <span>·</span> {count}/{run.cells.length} filled</span>
       </button>
     );
   }
-
-  let status = game.notice || (filled ? `${filled} of ${total} squares filled. Follow the crossing sums.` : 'Choose a square, then add a digit.');
-  if (problem) status = problem;
-  if (complete) status = `${completed === puzzles.length ? 'Book complete!' : 'Page complete!'} ${game.reveals ? `${game.reveals} reveal${game.reveals === 1 ? '' : 's'} used.` : 'Every sum, beautifully balanced.'}`;
+  let status = game.notice || (filled ? `${filled} of ${total} squares filled.` : 'Choose a square, then enter a digit.');
+  if (selectedProblem) status = selectedProblem;
+  else if (problems.length) status = `${problems.length} sum${problems.length === 1 ? '' : 's'} need attention. Select a ! square.`;
+  if (complete) status = `Page ${String(number).padStart(2, '0')} complete!`;
 
   return (
-    <div className={styles['root']} onKeyDown={handleKeys}>
-      <div className={styles['book']}>
-        <div className={styles['bookbar']}>
-          <div className={styles['pagePicker']}>
-            <label htmlFor="kakuro-page">POCKET BOOK <span> / {puzzle.mood}</span></label>
-            <select id="kakuro-page" value={pageIndex} onChange={(event) => changePage(Number(event.target.value))}>
-              {puzzles.map((page, index) => <option key={page.name} value={index}>{String(index + 1).padStart(2, '0')} · {page.name}{isComplete(page, sessions[index]!) ? ' ✓' : ''}</option>)}
-            </select>
+    <div onKeyDown={handleKeys}>
+      <div className={styles['playArea']}>
+        <section className={styles['boardSide']} aria-label="Cross-sum puzzle">
+          <div className={styles['boardMat']} style={{ '--columns': puzzle.width, '--rows': puzzle.height } as CSSProperties}>
+            <div className={`${styles['grid']} ${complete ? styles['finishedGrid'] : ''}`} role="group" aria-label="Kakuro grid. Arrow keys move between squares.">
+              {puzzle.solution.map((digit, cell) => {
+                const clues = puzzle.runs.filter((run) => run.clue === cell);
+                if (!digit) return (
+                  <div key={cell} className={`${styles['clue']} ${clues.length ? styles['hasClue'] : ''}`} aria-hidden="true">
+                    {!clues.length && cell === 0 && <span className={styles['cornerMark']}>✦</span>}
+                    {clues.map((run) => <span key={run.id} className={`${styles[`clue${run.direction === 'across' ? 'Across' : 'Down'}`]} ${activeRun.id === run.id ? styles['litClue'] : ''}`}><small>{run.direction === 'across' ? '→' : '↓'}</small>{run.target}</span>)}
+                  </div>
+                );
+                const cellClues = cellRuns(puzzle, cell);
+                const selected = cell === game.selected;
+                const inActive = activeRun.cells.includes(cell);
+                const crossing = !inActive && runs.some((run) => run.cells.includes(cell));
+                const noteDigits = Array.from({ length: 9 }, (_, index) => index + 1).filter((value) => game.notes[cell]! & (1 << value));
+                const label = `Row ${Math.floor(cell / puzzle.width)}, column ${cell % puzzle.width}, ${game.values[cell] || 'empty'}${noteDigits.length ? `, notes ${noteDigits.join(', ')}` : ''}. ${cellClues.map((run) => `${run.direction} ${run.target} in ${run.cells.length} squares`).join('. ')}${bad.has(cell) ? '. Sum conflict' : ''}`;
+                return (
+                  <button type="button" key={cell}
+                    ref={(element) => { if (element) squareButtons.current.set(cell, element); else squareButtons.current.delete(cell); }}
+                    className={`${styles['square']} ${selected ? styles['selected'] : ''} ${inActive ? styles['inRun'] : ''} ${crossing ? styles['crossing'] : ''} ${bad.has(cell) ? styles['conflict'] : ''}`}
+                    aria-label={label} aria-pressed={selected} tabIndex={selected ? 0 : -1}
+                    onClick={() => dispatch({ type: 'select', cell, direction: selected ? (game.direction === 'across' ? 'down' : 'across') : game.direction })}>
+                    {game.values[cell] ? <span className={styles['digit']} key={game.values[cell]}>{game.values[cell]}</span> : <span className={styles['notes']} aria-hidden="true">{Array.from({ length: 9 }, (_, index) => <span key={index}>{noteDigits.includes(index + 1) ? index + 1 : ''}</span>)}</span>}
+                    {bad.has(cell) && <span className={styles['conflictMark']} aria-hidden="true">!</span>}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className={styles['bookActions']}>
-            <span className={styles['bookCount']} aria-label={`${completed} of ${puzzles.length} puzzles complete`}><Icon name="check" />{completed}/{puzzles.length}</span>
-            <button type="button" className={styles['restart']} aria-label="Restart current puzzle" aria-expanded={confirming} onClick={() => setConfirming(!confirming)}><Icon name="restart" /><span>Restart</span></button>
+          <p className={styles['ruleLine']}><strong>1–9, once per sum.</strong> Match each arrow’s total.<br /><span>Tap a sum card to change the highlighted direction.</span></p>
+          <span className={styles['seedLabel']}>Seed {session.seed} · {total} squares</span>
+        </section>
+        <section className={styles['controls']} aria-label="Puzzle controls">
+          <div className={styles['deskHeading']}><h2>Crossing sums</h2><span className={styles['levelBadge']}>{levelLabel(session.difficulty)}</span></div>
+          <div className={styles['sumReadout']}>{runs.map(sumCard)}</div>
+          <div className={styles['keypad']} role="group" aria-label={game.pencil ? 'Pencil note digits' : 'Enter a digit'}>
+            {Array.from({ length: 9 }, (_, index) => index + 1).map((digit) => <button type="button" key={digit} className={`${styles['numberKey']} ${game.pencil ? styles['pencilKey'] : ''}`} aria-label={`${game.pencil ? 'Toggle note' : 'Enter'} ${digit}`} disabled={complete} onClick={() => dispatch({ type: 'digit', digit })}>{digit}<span aria-hidden="true">{game.pencil ? '·' : ''}</span></button>)}
+            <button type="button" className={styles['eraseKey']} aria-label="Erase selected square" disabled={complete || (!game.values[game.selected] && !game.notes[game.selected])} onClick={() => dispatch({ type: 'erase' })}><Icon name="erase" /><span>Erase</span></button>
           </div>
-        </div>
-
-        <div className={styles['playArea']}>
-          <section className={styles['boardSide']} aria-label="Cross-sum puzzle">
-            <div className={styles['boardMat']}>
-              <div className={`${styles['grid']} ${complete ? styles['finishedGrid'] : ''}`} style={{ '--columns': puzzle.width } as CSSProperties} role="group" aria-label="Kakuro grid. Arrow keys move between squares.">
-                {puzzle.solution.map((digit, cell) => {
-                  const clues = puzzle.runs.filter((run) => run.clue === cell);
-                  if (!digit) return (
-                    <div key={cell} className={`${styles['clue']} ${clues.length ? styles['hasClue'] : ''}`} aria-hidden="true">
-                      {!clues.length && cell === 0 && <span className={styles['cornerMark']}>✦</span>}
-                      {clues.map((run) => <span key={run.id} className={`${styles[`clue${run.direction === 'across' ? 'Across' : 'Down'}`]} ${activeRun.id === run.id ? styles['litClue'] : ''}`}><small>{run.direction === 'across' ? '→' : '↓'}</small>{run.target}</span>)}
-                    </div>
-                  );
-                  const cellClues = cellRuns(puzzle, cell);
-                  const selected = cell === game.selected;
-                  const inActive = activeRun.cells.includes(cell);
-                  const crossing = !inActive && runs.some((run) => run.cells.includes(cell));
-                  const noteDigits = Array.from({ length: 9 }, (_, index) => index + 1).filter((value) => game.notes[cell]! & (1 << value));
-                  const label = `Row ${Math.floor(cell / puzzle.width)}, column ${cell % puzzle.width}, ${game.values[cell] || 'empty'}${noteDigits.length ? `, notes ${noteDigits.join(', ')}` : ''}. ${cellClues.map((run) => `${run.direction} ${run.target} in ${run.cells.length} squares`).join('. ')}${bad.has(cell) ? '. Sum conflict' : ''}`;
-                  return (
-                    <button
-                      type="button" key={cell}
-                      ref={(element) => { if (element) squareButtons.current.set(cell, element); else squareButtons.current.delete(cell); }}
-                      className={`${styles['square']} ${selected ? styles['selected'] : ''} ${inActive ? styles['inRun'] : ''} ${crossing ? styles['crossing'] : ''} ${bad.has(cell) ? styles['conflict'] : ''}`}
-                      aria-label={label} aria-pressed={selected} tabIndex={selected ? 0 : -1}
-                      onClick={() => dispatch({ type: 'select', cell })}
-                    >
-                      {game.values[cell] ? <span className={styles['digit']} key={game.values[cell]}>{game.values[cell]}</span> : <span className={styles['notes']} aria-hidden="true">{Array.from({ length: 9 }, (_, index) => <span key={index}>{noteDigits.includes(index + 1) ? index + 1 : ''}</span>)}</span>}
-                      {bad.has(cell) && <span className={styles['conflictMark']} aria-hidden="true">!</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <p className={styles['ruleLine']}><strong>1–9, once per sum.</strong> Match each arrow’s total.<br /><span>The two halves of a clue point right and down.</span></p>
-          </section>
-
-          <section className={styles['controls']} aria-label="Puzzle controls">
-            <div className={styles['deskHeading']}><h2>Follow the sums</h2><span>{total} little squares</span></div>
-            <div className={styles['sumReadout']}>{runs.map(sumCard)}</div>
-            <div className={styles['keypad']} role="group" aria-label={game.pencil ? 'Pencil note digits' : 'Enter a digit'}>
-              {Array.from({ length: 9 }, (_, index) => index + 1).map((digit) => (
-                <button
-                  type="button" key={digit} className={`${styles['numberKey']} ${game.pencil ? styles['pencilKey'] : ''}`}
-                  aria-label={`${game.pencil ? 'Toggle note' : 'Enter'} ${digit}`} disabled={complete}
-                  onClick={() => dispatch({ type: 'digit', digit })}
-                >{digit}<span aria-hidden="true">{game.pencil ? '·' : ''}</span></button>
-              ))}
-              <button type="button" className={styles['eraseKey']} aria-label="Erase selected square" disabled={complete || (!game.values[game.selected] && !game.notes[game.selected])} onClick={() => dispatch({ type: 'erase' })}><Icon name="erase" /><span>Erase</span></button>
-            </div>
-            <div className={styles['toolRow']}>
-              <button type="button" aria-label="Pencil notes" aria-pressed={game.pencil} aria-keyshortcuts="N" disabled={complete} onClick={() => dispatch({ type: 'pencil' })}><Icon name="pencil" /><span>Pencil</span></button>
-              <button type="button" disabled={!game.history.length} onClick={() => dispatch({ type: 'undo' })}><Icon name="undo" /><span>Undo</span></button>
-              <button type="button" disabled={complete} onClick={() => dispatch({ type: 'reveal' })}><Icon name="spark" /><span>Reveal</span></button>
-            </div>
-            <p className={styles['keyboardNote']}>Arrows to move · 1–9 to write · N for notes<br />Delete to erase · Ctrl/⌘ Z to undo</p>
-            <div className={`${styles['status']} ${complete ? styles['statusWin'] : ''} ${problem ? styles['statusProblem'] : ''}`}>
-              {confirming ? <div className={styles['confirmation']}><span>Clear this page?</span><button type="button" onClick={() => dispatch({ type: 'restart' })}>Clear</button><button type="button" onClick={() => setConfirming(false)}>Cancel</button></div> : <>
-                <p role="status" key={complete ? 'complete' : 'playing'}>{complete && <Icon name="check" />}{status}</p>
-                {complete && completed < puzzles.length && <button type="button" className={styles['nextPage']} onClick={() => changePage(sessions.findIndex((session, index) => !isComplete(puzzles[index]!, session)))}>Next page <span aria-hidden="true">→</span></button>}
-              </>}
-            </div>
-          </section>
-        </div>
-        <div className={styles['bookFooter']}><span aria-hidden="true">✦</span> No clock. No rush. Just a satisfying little sum.<span>Progress stays in this page until reload.</span></div>
+          <div className={styles['toolRow']}>
+            <button type="button" aria-label="Pencil notes" aria-pressed={game.pencil} aria-keyshortcuts="N" disabled={complete} onClick={() => dispatch({ type: 'pencil' })}><Icon name="pencil" /><span>Pencil</span></button>
+            <button type="button" disabled={!game.history.length} onClick={() => dispatch({ type: 'undo' })}><Icon name="undo" /><span>Undo</span></button>
+            <button type="button" aria-label="Clear current puzzle" aria-expanded={confirming} onClick={() => setConfirming(!confirming)}><Icon name="restart" /><span>Clear</span></button>
+          </div>
+          <p className={styles['keyboardNote']}>Arrows to move · 1–9 to write · N for notes<br />Delete to erase · Ctrl/⌘ Z to undo</p>
+          <div className={`${styles['status']} ${complete ? styles['statusWin'] : ''} ${problems.length ? styles['statusProblem'] : ''}`}>
+            {confirming ? <div className={styles['confirmation']}><span>Clear entries & notes?</span><button type="button" onClick={() => dispatch({ type: 'restart' })}>Clear</button><button type="button" onClick={() => setConfirming(false)}>Cancel</button></div> : <>
+              <p role="status">{complete && <Icon name="check" />}{status}</p>
+              {complete && <button type="button" className={styles['nextPage']} onClick={onNew}>New page <span aria-hidden="true">→</span></button>}
+            </>}
+          </div>
+        </section>
       </div>
     </div>
   );

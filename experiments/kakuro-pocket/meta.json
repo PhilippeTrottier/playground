@@ -1,7 +1,7 @@
 {
   "slug": "kakuro-pocket",
   "title": "Kakuro pocket book",
-  "description": "Six little cross-sum puzzles in a tactile pocket notebook. Follow the arrow clues, pencil in possibilities, and make every sum balance.",
+  "description": "Generate unique cross-sum puzzles in three logical difficulty bands. Keep pencil notes, follow crossing clues, and turn to another page whenever you like.",
   "added": "2026-12-10",
   "tags": ["games", "puzzles", "numbers"],
   "thumbnail": "assets/thumbnail.svg",
