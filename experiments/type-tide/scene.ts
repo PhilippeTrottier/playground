@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { advanceTime, glyphContours, initial, layoutPhrase, palettes, pose, signedArea } from './core.ts';
+import { advanceTime, glyphContours, initial, layoutPhrase, palettes, pose, signedArea, simplifyContour, springPulse, wavePhase } from './core.ts';
+import { createTypeAudio } from './audio.ts';
 import type { Glyph, Settings } from './core.ts';
 
 export interface TypeScene {
@@ -8,13 +9,18 @@ export interface TypeScene {
   play(value: boolean): void;
   rewind(): void;
   kick(): void;
+  sound(value: boolean): Promise<boolean>;
   view(action: 'left' | 'right' | 'home'): void;
   print(): Promise<Blob>;
   dispose(): void;
 }
 
-export function createTypeScene(host: HTMLDivElement, fail: (message: string) => void): TypeScene {
+export function createTypeScene(host: HTMLDivElement, fail: (message: string) => void, onInteract: () => void): TypeScene {
   const scene = new THREE.Scene();
+  const audio = createTypeAudio();
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  const letterBounds = new THREE.Box3();
   const camera = new THREE.OrthographicCamera(-6, 6, 5, -5, .1, 80);
   const group = new THREE.Group();
   const letters = new THREE.Group();
@@ -32,6 +38,10 @@ export function createTypeScene(host: HTMLDivElement, fail: (message: string) =>
   let previous = 0;
   let playing = false;
   let kickTime = -100;
+  let kickSource = 0;
+  let highDetail = true;
+  let pointerStart: { x: number; y: number } | undefined;
+  let cameraGoal: THREE.Vector3 | undefined;
   let frame = 0;
   let dirty = true;
   let disposed = false;
@@ -50,10 +60,10 @@ export function createTypeScene(host: HTMLDivElement, fail: (message: string) =>
   const floorMaterial = material(palettes.sorbet.floor, .85, 0);
   const stageMaterial = material('#fff6eb', .6, 0);
   const accentMaterial = material('#f8a0a7', .4);
-  const darkMaterial = material('#71375a', .5);
+
   const floor = new THREE.Mesh(own(new THREE.PlaneGeometry(150, 150)), floorMaterial);
   floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -.5;
+  floor.position.y = -.62;
   floor.receiveShadow = true;
   scene.add(floor);
   const pedestal = new THREE.Mesh(own(new THREE.CylinderGeometry(5.7, 5.9, .32, 80)), stageMaterial);
@@ -67,17 +77,11 @@ export function createTypeScene(host: HTMLDivElement, fail: (message: string) =>
   stripe.scale.y = .46;
   stripe.position.y = -.14;
   group.add(stripe);
-  const ornaments: THREE.Mesh[] = [];
-  for (let i = 0; i < 5; i++) {
-    const ball = new THREE.Mesh(own(new THREE.SphereGeometry(.12 + (i % 2) * .05, 16, 12)), letterMaterials[i]);
-    ball.position.set(-4.5 + i * 2.25, -.08, 1.6 + Math.sin(i) * .18);
-    ball.castShadow = true;
-    group.add(ball);
-    ornaments.push(ball);
-  }
-  const rail = new THREE.Mesh(own(new THREE.BoxGeometry(8.9, .035, .035)), darkMaterial);
-  rail.position.set(0, -.12, 1.45);
-  group.add(rail);
+  const foot = new THREE.Mesh(own(new THREE.CylinderGeometry(5.45, 5.65, .16, 64)), accentMaterial);
+  foot.scale.z = .46;
+  foot.position.y = -.52;
+  foot.castShadow = true;
+  group.add(foot);
   scene.add(new THREE.HemisphereLight('#fff8ee', '#7a6a9e', 3));
   const sun = new THREE.DirectionalLight('#fff2df', 4.2);
   sun.position.set(-5, 9, 7);
@@ -91,21 +95,23 @@ export function createTypeScene(host: HTMLDivElement, fail: (message: string) =>
   rim.position.set(4, 5, -5);
   scene.add(rim);
 
-  function geometry(character: string): THREE.ExtrudeGeometry {
-    const cached = glyphGeometry.get(character);
+  function geometry(character: string, detail = highDetail): THREE.ExtrudeGeometry {
+    const key = character + (detail ? ':high' : ':low');
+    const cached = glyphGeometry.get(key);
     if (cached) return cached;
     const paths = new THREE.ShapePath();
     // ShapePath assigns counter contours to their containing letter silhouette.
-    const contours = glyphContours(character).sort((a, b) => signedArea(b) - signedArea(a));
+    const contours = glyphContours(character).map(simplifyContour).sort((a, b) => signedArea(b) - signedArea(a));
     for (const points of contours) {
       paths.moveTo((points[0]![0] - 2.5) * .17, points[0]![1] * .17);
       for (const point of points.slice(1)) paths.lineTo((point[0] - 2.5) * .17, point[1] * .17);
     }
     const result = own(new THREE.ExtrudeGeometry(paths.toShapes(), {
-      depth: .32, steps: 1, bevelEnabled: true, bevelThickness: .045, bevelSize: .036, bevelSegments: 3, curveSegments: 1,
+      depth: .32, steps: 1, bevelEnabled: true, bevelThickness: .045, bevelSize: .036, bevelSegments: detail ? 3 : 1, curveSegments: 1,
     }));
     result.translate(0, 0, -.16);
-    glyphGeometry.set(character, result);
+    result.computeBoundingBox();
+    glyphGeometry.set(key, result);
     return result;
   }
   function rebuild() {
@@ -125,8 +131,7 @@ export function createTypeScene(host: HTMLDivElement, fail: (message: string) =>
     const stageWidth = Math.max(5.8, layout.width + 1.5);
     pedestal.scale.x = stageWidth / 11.4;
     stripe.scale.x = stageWidth / 11.4;
-    rail.scale.x = (stageWidth - .8) / 8.9;
-    ornaments.forEach((ball, index) => { ball.position.x = (index - 2) * (stageWidth - 1.7) / 4; });
+    foot.scale.x = stageWidth / 11.4;
     home();
     resize();
     dirty = true;
@@ -136,17 +141,25 @@ export function createTypeScene(host: HTMLDivElement, fail: (message: string) =>
     const width = Math.max(1, host.clientWidth);
     const height = Math.max(1, host.clientHeight);
     const aspect = width / height;
-    const span = Math.max(height < 290 ? 7.5 : 6.4, horizontalSpan / aspect);
+    const editingPhone = host.closest<HTMLElement>('[data-editing]')?.dataset['editing'] === 'true' && width < 800 && height < 430;
+    const span = Math.max(6.6, horizontalSpan / aspect, editingPhone ? 9.5 : 0);
     camera.left = -span * aspect / 2;
     camera.right = -camera.left;
-    const offset = height < 290 ? .16 : 0;
+    const offset = editingPhone ? -.12 : Math.min(.6, span * .07);
     camera.top = span / 2 - offset;
     camera.bottom = -span / 2 - offset;
     camera.updateProjectionMatrix();
     renderer.setSize(width, height);
+    setDetail(height * pixelRatio * 1.19 / span >= 90);
     dirty = true;
   }
-  function home() {
+  function setDetail(detail: boolean) {
+    highDetail = detail;
+    meshes.forEach((mesh, index) => { mesh.geometry = geometry(glyphs[index]!.character); });
+  }
+  function home(smooth = false) {
+    if (smooth) { cameraGoal = new THREE.Vector3(2.6, targetY + 3.1, 13); dirty = true; return; }
+    cameraGoal = undefined;
     camera.position.set(2.6, targetY + 3.1, 13);
     camera.zoom = 1;
     controls?.target.set(0, targetY, 0);
@@ -156,38 +169,72 @@ export function createTypeScene(host: HTMLDivElement, fail: (message: string) =>
     dirty = true;
   }
   function view(action: 'left' | 'right' | 'home') {
-    if (action === 'home') home();
+    if (action === 'home') home(true);
     else {
-      const offset = camera.position.clone().sub(controls?.target ?? new THREE.Vector3(0, targetY, 0));
+      const offset = (cameraGoal ?? camera.position).clone().sub(controls?.target ?? new THREE.Vector3(0, targetY, 0));
       offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), action === 'left' ? -.12 : .12);
-      camera.position.copy(offset.add(controls?.target ?? new THREE.Vector3(0, targetY, 0)));
-      controls?.update();
+      const spherical = new THREE.Spherical().setFromVector3(offset);
+      spherical.theta = THREE.MathUtils.clamp(spherical.theta, controls?.minAzimuthAngle ?? -.45, controls?.maxAzimuthAngle ?? .45);
+      offset.setFromSpherical(spherical);
+      cameraGoal = offset.add(controls?.target ?? new THREE.Vector3(0, targetY, 0));
       dirty = true;
     }
   }
   function keydown(event: KeyboardEvent) {
+    if (event.key === ' ') { event.preventDefault(); kick(); onInteract(); }
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Home') {
       event.preventDefault();
       view(event.key === 'Home' ? 'home' : event.key === 'ArrowLeft' ? 'left' : 'right');
     }
   }
+  function kick(index = Math.floor(glyphs.length / 2)) {
+    if (disposed || lost) return;
+    playing = true;
+    audio.active(!document.hidden);
+    kickSource = index;
+    kickTime = time;
+    audio.pluck(index, 100, settings.motion, glyphs[index]!.x / horizontalSpan);
+    dirty = true;
+  }
+  function pointerdown(event: PointerEvent) {
+    pointerStart = { x: event.clientX, y: event.clientY };
+    cameraGoal = undefined;
+  }
+  function pointercancel() { pointerStart = undefined; }
+  function pointerup(event: PointerEvent) {
+    const start = pointerStart;
+    pointerStart = undefined;
+    if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8 || lost) return;
+    const bounds = host.getBoundingClientRect();
+    pointer.set((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    const hit = raycaster.intersectObjects(meshes, false)[0];
+    if (!hit) return;
+    onInteract();
+    audio.active(!document.hidden);
+    kick(meshes.indexOf(hit.object as THREE.Mesh));
+  }
   function change() { dirty = true; }
-  function visibility() { previous = 0; dirty = true; }
+  function visibility() { previous = 0; dirty = true; audio.active(playing && !document.hidden); }
   function contextLost(event: Event) {
     event.preventDefault();
     lost = true;
+    audio.active(false);
     cancelAnimationFrame(frame);
     fail('The graphics context was interrupted. Reload to reopen the studio. Your phrase is still in the controls.');
   }
   function draw() {
     for (let i = 0; i < meshes.length; i++) {
       const transform = pose(glyphs[i]!, time, settings);
-      const elapsed = time - kickTime - i * .025;
-      const kick = elapsed >= 0 && elapsed < 2 ? Math.sin(elapsed * 15) * Math.exp(-elapsed * 3) * .4 : 0;
+      const kick = springPulse(glyphs[i]!, glyphs[kickSource] ?? glyphs[0]!, time - kickTime);
       const mesh = meshes[i]!;
       mesh.position.set(transform.x, transform.y + kick, transform.z);
       mesh.rotation.set(transform.rx, transform.ry, transform.rz + kick * .3);
       mesh.scale.y = transform.scaleY;
+      // Keep the moving silhouette above the podium instead of passing through it.
+      mesh.updateMatrix();
+      letterBounds.copy(mesh.geometry.boundingBox!).applyMatrix4(mesh.matrix);
+      mesh.position.y += Math.max(0, -.14 - letterBounds.min.y);
     }
     renderer?.render(scene, camera);
   }
@@ -197,7 +244,21 @@ export function createTypeScene(host: HTMLDivElement, fail: (message: string) =>
     const dt = previous ? Math.max(0, (now - previous) / 1000) : 0;
     previous = now;
     if (document.hidden) return;
+    const before = time;
     time = advanceTime(time, dt, playing, true);
+    if (playing && time > before && settings.energy > 0) {
+      for (const glyph of glyphs) {
+        const offset = settings.motion === 'bounce' ? 0 : settings.motion === 'ripple' ? Math.PI / 2 : -Math.PI / 2;
+        const crest = (value: number) => Math.floor((wavePhase(glyph, value, settings.tempo) + offset) / (Math.PI * 2));
+        if (crest(time) !== crest(before)) audio.pluck(glyph.index, settings.energy, settings.motion, glyph.x / horizontalSpan * 2);
+      }
+    }
+    if (cameraGoal) {
+      camera.position.lerp(cameraGoal, 1 - Math.exp(-Math.min(dt, .05) * 18));
+      if (camera.position.distanceTo(cameraGoal) < .002) { camera.position.copy(cameraGoal); cameraGoal = undefined; }
+      controls?.update();
+      dirty = true;
+    }
     if (playing || dirty) { draw(); dirty = false; }
     if (playing && dt > 0 && sampleFrames < 60) {
       sampleFrames++;
@@ -216,10 +277,14 @@ export function createTypeScene(host: HTMLDivElement, fail: (message: string) =>
     if (disposed) return;
     disposed = true;
     cancelAnimationFrame(frame);
+    audio.dispose();
     observer?.disconnect();
     controls?.removeEventListener('change', change);
     controls?.dispose();
     host.removeEventListener('keydown', keydown);
+    host.removeEventListener('pointerdown', pointerdown);
+    host.removeEventListener('pointerup', pointerup);
+    host.removeEventListener('pointercancel', pointercancel);
     document.removeEventListener('visibilitychange', visibility);
     renderer?.domElement.removeEventListener('webglcontextlost', contextLost);
     for (const resource of resources) resource.dispose();
@@ -251,6 +316,9 @@ export function createTypeScene(host: HTMLDivElement, fail: (message: string) =>
     observer = new ResizeObserver(resize);
     observer.observe(host);
     host.addEventListener('keydown', keydown);
+    host.addEventListener('pointerdown', pointerdown);
+    host.addEventListener('pointerup', pointerup);
+    host.addEventListener('pointercancel', pointercancel);
     document.addEventListener('visibilitychange', visibility);
     rebuild();
     resize();
@@ -266,7 +334,7 @@ export function createTypeScene(host: HTMLDivElement, fail: (message: string) =>
       floorMaterial.color.set(palette.floor);
       stageMaterial.color.set(settings.colorway === 'after-hours' ? '#424e7b' : '#fff6eb');
       accentMaterial.color.set(palette.colors[0]);
-      darkMaterial.color.set(palette.ink);
+
       for (let i = 0; i < letterMaterials.length; i++) {
         letterMaterials[i]!.color.set(palette.colors[i]!);
         sideMaterials[i]!.color.set(palette.colors[i]!).multiplyScalar(.79);
@@ -274,14 +342,16 @@ export function createTypeScene(host: HTMLDivElement, fail: (message: string) =>
       if (changedText) rebuild();
       dirty = true;
     },
-    play(value) { playing = value; previous = 0; dirty = true; },
+    play(value) { playing = value; previous = 0; dirty = true; audio.active(value && !document.hidden && !lost); },
     rewind() { time = 1.25; kickTime = -100; home(); dirty = true; },
-    kick() { kickTime = time; dirty = true; },
+    kick,
+    sound: (value) => audio.enable(value),
     view,
     async print() {
       if (!renderer || disposed || lost) throw new Error('The 3D scene is unavailable.');
       const size = renderer.getSize(new THREE.Vector2());
       const ratio = renderer.getPixelRatio();
+      const detail = highDetail;
       const frustum = { left: camera.left, right: camera.right, top: camera.top, bottom: camera.bottom };
       try {
         const printSpan = Math.max(10.24, horizontalSpan);
@@ -292,6 +362,7 @@ export function createTypeScene(host: HTMLDivElement, fail: (message: string) =>
         camera.updateProjectionMatrix();
         renderer.setPixelRatio(1);
         renderer.setSize(1920, 1200, false);
+        setDetail(true);
         draw();
         const canvas = document.createElement('canvas');
         canvas.width = 1920;
@@ -302,6 +373,7 @@ export function createTypeScene(host: HTMLDivElement, fail: (message: string) =>
         return await new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Image encoding failed.')), 'image/png'));
       } finally {
         if (!disposed) {
+          setDetail(detail);
           renderer.setPixelRatio(ratio);
           renderer.setSize(size.x, size.y, false);
           Object.assign(camera, frustum);

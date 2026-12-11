@@ -1,24 +1,33 @@
-# Verification — 2026-12-11
+# Verification — 2026-12-11 review
 
-## Rules and integration
+## Scope and gate
 
-`npm run check` passes the repository's strict TypeScript, zero-warning ESLint, metadata/asset/import boundaries, complete tests (38 files / 265 tests), and production compilation. Eight local tests cover validation and error preservation, every alphabet mask, closed outlines and counter areas, disconnected dots, wrapping, continuous deterministic poses, motion bounds, pause/hidden-tab time clamping, and safe export names. Pose checks exercise all three motions across 40 simulated seconds without waiting for animation.
+The refinement stays in experiments/type-tide/. It retains the original alphabet, motions, palettes, local/private text handling, keyboard view controls, reduced-motion start, graphics failure handling, and 1920 × 1200 PNG export. REVIEW.md records the design decision and remaining scope.
 
-`npm run visual -- type-tide` captured the production page through the repository's headless workflow. `node --import tsx experiments/type-tide/verify-ui.ts` then checked:
+The final npm.cmd run check passes strict TypeScript, zero-warning ESLint, metadata/assets/import/CSS boundaries, all tests (39 files / 274 tests), and the production build. Ten local core tests include unchanged contour areas/perimeters/counters after simplification and a continuous, delayed spring from a chosen source. Across the supported alphabet, contour vertices fall from 1393 to 729 (47.7% fewer) before beveling. The two screen-size detail levels are cached; PNG export uses detailed glyph geometry and restores the interactive level.
 
-- 1366 × 768 desktop, 390 × 844 phone, and 360 × 740 small phone, at DPR 1. Root and both primary child regions fit; observed primary bottoms were 768, 843, and 739 pixels. Initial, edited, invalid-input, and GPU interruption states were checked without horizontal overflow.
-- Phrase normalization and unsupported-character feedback, keeping the previous sculpture on invalid submission, and keeping text out of the URL.
-- Keyboard range entry, keyboard camera rotation with changed rendered pixels, and reset view.
-- Download wiring, filename, and actual decoded PNG dimensions of 1920 × 1200.
-- Reduced-motion start, frozen paused pixels, changed animated pixels, visible nudge motion, context-loss feedback, and an unsupported-WebGL fallback with disabled export.
-- No unexpected console or runtime errors in the supported contexts. The intentionally unsupported context was checked separately.
+## Actual browser workflow
 
-Screenshots of desktop, phone, the shorter phone, an edited phrase, the after-hours palette, the PNG export, GPU fallback, and the actual scene thumbnail were inspected. Refinement enlarged the letters, adapted the stage width to the phrase, removed decorative copy that could overlap high-energy lettering, reserved space around the short-phone camera controls, and tightened export framing.
+npm.cmd run visual -- type-tide and node --import tsx experiments/type-tide/verify-ui.ts ran against the owned loopback production preview in fresh headless Chromium contexts. The helper closes its browser and server on completion and partial failure.
 
-## Animation diagnostics
+The review checked:
 
-Fresh headless Chromium, ANGLE Vulkan / **SwiftShader (software GPU)**, 1366 × 768 viewport, DPR 1. Three.js adapted its drawing buffer to **707 × 481** after a slow warm-up sample; shadows also reduced to 512 pixels. The representative scene used Twist at 100% energy with nine animated letters and the after-hours palette. After four seconds of warm-up, 151 actual default-framebuffer WebGL renders were observed across a **4.116 second** sample. Render-interval median was **26.1 ms**, p95 **33.4 ms**, maximum **35.5 ms**; 148 intervals exceeded 25 ms, with roughly 150 missed 60 Hz opportunities under a rounded-interval estimate.
+- 1366 × 768 desktop, 390 × 844 phone, and 360 × 740 small phone at DPR 1. Closed, opened, edited, invalid-input and interrupted-GPU states fit without horizontal overflow. Observed primary bottoms were 768, 843 and 739 pixels. Text, errors and 44-pixel essential touch targets remain readable.
+- The three original motions/palettes, phrase normalization, invalid text preserving the previous sculpture, keyboard ranges, and keeping private text out of the URL.
+- Native fullscreen, essential controls while immersed, correct phone resizing, explicit exit, rejected-fullscreen expanded-view fallback and Escape exit.
+- Keyboard camera turns with changed rendered pixels, smoothly sampled camera movement, reset, and a turned 18-character sculpture at high energy. Repeated turns to the orbit limit settle with no further WebGL renders while paused.
+- A tap located from actual rendered letter pixels, starting motion with zero underlying energy. The 70, 170 and 300 ms spring captures were inspected; the wave moves through neighboring letters. Space and Nudge also start visible motion. Paused and reduced-motion captures remain identical.
+- A downloaded PNG with its real decoded dimensions of 1920 × 1200 and the correct filename. The image, controls-free refreshed thumbnail, initial/edited/immersed phone views, both long-phrase frames, three palettes and graphics failure views were inspected.
+- Unsupported WebGL 2 and deliberate context loss show useful feedback; export is disabled when the scene is unavailable. No unexpected console or runtime errors occurred in the supported contexts.
 
-Rendered screenshots changed across frames; paused captures remained identical. This verifies rendering activity and pause behavior, not only animation callbacks. An earlier full-resolution software run had a 39 ms median; the adaptive buffer improved this diagnostic without lowering PNG export resolution.
+## Rendered motion and audio evidence
 
-The software renderer did **not** sustain 60 fps. These are headless software-GPU measurements, not physical presentation or hardware vsync measurements. The display-synchronized loop has no fixed frame cap, rendering time is continuous, and resume deltas are bounded. Real desktop/mobile GPU performance and physical touch have not been measured. WebGL 2 is required. The alphabet is deliberately limited to the displayed character set, and the phrase resets on reload.
+The warmed-up representative scene used Twist at 100% energy with nine letters and the After hours palette. Fresh headless Chromium reported ANGLE Vulkan / SwiftShader (software GPU), viewport 1366 × 768, DPR 1, and an adapted drawing buffer of 732 × 490. A 4.3831-second sample observed 151 actual default-framebuffer WebGL renders: median interval 29.4 ms, p95 32.8 ms, maximum 34.5 ms. 138 of 150 measured intervals exceeded 25 ms; the rounded estimate was 139 missed 60 Hz opportunities. Actual rendered images changed between intermediate frames, separately from callback counting.
+
+No AudioContext exists before Sound on. A browser analyser attached to the live master output measured a peak of 0.0451, RMS 0.00796, and nonzero samples in 45 of 75 sampled frames, with 22 note voices created during the motion run. This establishes bounded, nonzero synthesized output from the moving scene. Pause suspended the context; Nudge resumed enabled sound; Mute suspended it and prevented new voices while the visible sculpture kept moving.
+
+## Limits and critique
+
+The software GPU did not sustain 60 fps. Concurrent isolated review work was running on the same machine, so these numbers are diagnostic, not an isolated hardware benchmark or a regression comparison. The loop follows display callbacks without an arbitrary low frame cap, bounds interrupted deltas, reduces buffer/shadow detail after slow warm-up, and uses lower bevel detail for small glyphs. Physical-device performance, hardware vsync, real touch feel and mobile browser chrome were not measured.
+
+Audio signal output and lifecycle were verified; speaker/headphone listening and subjective timbre quality were not available. The pitch set and short envelopes are intentionally restrained, and sound remains opt-in. The artwork remains a limited block-letter sculpture with three motions, rather than a general font editor or a collection of unrelated scenes. Its 18-character supported alphabet and fresh-on-reload phrase are deliberate, documented limits. No shared-site follow-up is required for this change.
