@@ -18,6 +18,10 @@ describe('static page generation', () => {
     expect(gallery.indexOf('href="/experiments/newer/"')).toBeLessThan(gallery.indexOf('href="/experiments/older/"'));
     const page = await readFile(path.join(root, '.generated/experiments/newer/index.html'), 'utf8');
     expect(page).toContain('rel="canonical" href="https://example.com/experiments/newer/"');
+    expect(page).toContain('<h1 class="pg-experiment-title" id="experiment-title">Title newer</h1>');
+    expect(page).toContain('<main id="main" aria-labelledby="experiment-title">');
+    expect(page.match(/<h1\b/g)).toHaveLength(1);
+    expect(gallery).not.toContain('id="experiment-title"');
     expect(page).toContain('How to use newer');
     expect(page).toContain('<details class=');
     expect(page).not.toMatch(/<details[^>]*\bopen\b/);

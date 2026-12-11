@@ -32,3 +32,7 @@ Use this structure for new proposals; do not modify this template to submit one.
 - Proposal: Render an experiment title from metadata in a standardized compact position in the shared header, preserving its accessible heading and allowing the experiment body to start with the working interface.
 - Tradeoffs/scope: Requires reviewing header space on narrow screens, heading semantics, and existing experiments' headings. Keep experiment styling independent. Compact local titles are the immediate alternative and do not require infrastructure changes.
 - Owner input needed: Confirm whether to adopt this shared-header title convention and migrate existing experiments. The owner raised it as a possibility; the viewport and interaction-feedback guidance has been updated independently. Current work is not blocked.
+
+## 2026-12-10 - Shared-header title approved and implemented
+
+- Follow-up to "Compact experiment title in the shared header": the owner explicitly requested implementation. The shared header now renders the metadata title as the page h1; existing experiment title blocks were removed. Narrow screens retain accessible home/gallery navigation and allow long titles to wrap. Future creation guidance uses this convention.

@@ -5,23 +5,13 @@
   --line: #d5d2be;
   color: var(--ink);
   background: var(--paper);
-  padding: 35px max(24px, calc((100vw - 1290px) / 2)) 24px;
+  padding: 16px max(24px, calc((100vw - 1290px) / 2)) 24px;
   font-family: 'Trebuchet MS', Arial, sans-serif;
   min-height: calc(100vh - 54px);
 }
 .root button { font: inherit; cursor: pointer; touch-action: manipulation; }
 .root button:focus-visible { outline: 3px solid #9c4c28; outline-offset: 5px; }
 .root button:disabled { cursor: default; }
-.header { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin: 0 0 30px; }
-.eyebrow { font-size: 10px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; margin: 0 0 12px; }
-.eyebrow span { color: #b65b3d; font-size: 18px; vertical-align: middle; padding-right: 7px; }
-.header h1 { font-family: Georgia, 'Times New Roman', serif; font-size: clamp(46px, 5.4vw, 74px); font-weight: 400; letter-spacing: -.065em; line-height: .98; margin: 0; }
-.header h1 em { font-weight: 400; }
-.header h1 > span { color: #bd6241; }
-.subtitle { font-family: Georgia, 'Times New Roman', serif; color: #6b705d; font-size: 17px; margin: 13px 0 0; }
-.seasonStamp { border: 1px solid #aea98b; border-radius: 50%; width: 136px; height: 136px; display: flex; flex-direction: column; align-items: center; justify-content: center; transform: rotate(7deg); flex-shrink: 0; background: #eae5d2; margin-right: 14px; box-shadow: inset 0 0 0 5px var(--paper), inset 0 0 0 6px #b9b297; }
-.seasonStamp span { font-size: 8px; letter-spacing: .1em; }
-.seasonStamp strong { font-family: Georgia, serif; font-size: 57px; font-weight: 400; line-height: 1.12; }
 .gameLayout { display: grid; grid-template-columns: minmax(0, 1fr) 304px; gap: 24px; align-items: start; }
 .board { border: 1px solid #aeb79f; border-radius: 4px; overflow: hidden; background: #fcf8ec; box-shadow: 0 4px 0 #e3e0ce; }
 .dayBar { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; background: #e5e8d7; border-bottom: 1px solid #c7cfb8; }
@@ -129,14 +119,6 @@
 }
 @media (max-width: 760px) {
   .root { padding: 25px 17px 20px; }
-  .header { margin-bottom: 23px; }
-  .header h1 { font-size: 53px; }
-  .eyebrow { font-size: 8px; letter-spacing: .12em; margin-bottom: 9px; }
-  .eyebrow span { font-size: 15px; padding-right: 4px; }
-  .subtitle { font-size: 13px; margin-top: 10px; }
-  .seasonStamp { width: 88px; height: 88px; margin-right: 0; }
-  .seasonStamp span { font-size: 5px; }
-  .seasonStamp strong { font-size: 38px; }
   .gameLayout { grid-template-columns: minmax(0, 1fr); gap: 22px; }
   .dayBar { padding: 13px 17px; }
   .scene { height: 227px; }
@@ -173,12 +155,6 @@
   .nextButton { flex: 1; }
 }
 @media (max-width: 390px) {
-  .header { gap: 9px; }
-  .header h1 { font-size: 44px; }
-  .seasonStamp { width: 74px; height: 74px; }
-  .seasonStamp strong { font-size: 31px; }
-  .seasonStamp span { font-size: 4px; }
-  .eyebrow { font-size: 7px; }
   .die { width: 55px; height: 71px; }
   .die svg { width: 39px; height: 39px; }
   .diceTray { gap: 7px; }
@@ -194,7 +170,6 @@
 
 @media (max-width: 760px) {
   .root { padding-top: 21px; }
-  .header { margin-bottom: 20px; }
   .scene { height: 170px; }
   .basketReadout { top: 17px; }
   .basketReadout > strong { font-size: 46px; }
@@ -212,10 +187,6 @@
   .bankButton { min-height: 48px; }
 }
 @media (max-width: 350px) {
-  .header h1 { font-size: 37px; }
-  .seasonStamp { width: 64px; height: 64px; }
-  .eyebrow { max-width: 180px; font-size: 6px; }
-  .subtitle { font-size: 11px; }
   .die > span { font-size: 6px; }
   .pickMeta { font-size: 8px; }
   .pickTitle { font-size: 13px; }

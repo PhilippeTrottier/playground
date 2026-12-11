@@ -279,13 +279,7 @@ export function App() {
   return (
     <div className={styles['root']}>
       <div className={styles['content']}>
-        <header className={styles['header']}>
-          <p>ONE SQUARE AT A TIME</p>
-          <h1>
-            Minesweeper<span>✳</span>
-          </h1>
-          <p>A little risk. A little reason. One more round.</p>
-        </header>
+
         <div className={styles['difficulties']} role="group" aria-label="Difficulty">
           {(Object.keys(difficulties) as Difficulty[]).map((level) => (
             <button

@@ -5,7 +5,7 @@
   --line: #d1d0c2;
   color: var(--ink);
   background: #eeeee5;
-  padding: 2.5rem clamp(1rem, 4vw, 4rem) 1.5rem;
+  padding: 1rem clamp(1rem, 4vw, 4rem) 1.5rem;
   font-family: Arial, Helvetica, sans-serif;
 }
 .root * {
@@ -33,62 +33,6 @@
 .root select,
 .root input {
   -webkit-tap-highlight-color: transparent;
-}
-.header {
-  max-width: 1280px;
-  margin: 0 auto 2rem;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 2rem;
-}
-.eyebrow {
-  font: 10px/1.5 monospace;
-  letter-spacing: 0.18em;
-  margin: 0 0 0.7rem;
-}
-.eyebrow span {
-  margin: 0 0.6rem;
-}
-.header h1 {
-  font:
-    normal clamp(2.5rem, 5.3vw, 4.7rem)/1.08 Georgia,
-    "Times New Roman",
-    serif;
-  letter-spacing: -0.055em;
-  margin: 0;
-}
-.header h1 span {
-  color: #b65836;
-}
-.intro {
-  margin: 0.8rem 0 0;
-  color: var(--muted);
-  font-size: 0.95rem;
-  letter-spacing: 0.01em;
-}
-.headerNote {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-  color: var(--muted);
-}
-.headerNote p {
-  font:
-    0.8rem/1.6 Georgia,
-    serif;
-  margin: 0 0 0.2rem;
-}
-.seal {
-  border: 1px solid #b9c1b5;
-  border-radius: 50%;
-  width: 3.2rem;
-  height: 3.2rem;
-  display: grid;
-  place-items: center;
-  font:
-    2.2rem Georgia,
-    serif;
 }
 .workspace {
   display: grid;
@@ -627,21 +571,6 @@
 @media (max-width: 900px) {
   .root {
     padding: 1.5rem 1rem 1rem;
-  }
-  .header {
-    margin-bottom: 1.5rem;
-  }
-  .headerNote {
-    display: none;
-  }
-  .eyebrow {
-    font-size: 8px;
-  }
-  .header h1 {
-    font-size: clamp(2.45rem, 10vw, 4rem);
-  }
-  .intro {
-    font-size: 0.8rem;
   }
   .workspace {
     grid-template-columns: 1fr;

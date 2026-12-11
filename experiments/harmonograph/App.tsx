@@ -249,27 +249,7 @@ export function App() {
 
   return (
     <div className={styles["root"]}>
-      <header className={styles["header"]}>
-        <div>
-          <p className={styles["eyebrow"]}>
-            THE DRAWING INSTRUMENT <span>—</span> No. 04
-          </p>
-          <h1>
-            Harmonograph<span>.</span>
-          </h1>
-          <p className={styles["intro"]}>
-            A little clockwork. A thousand quiet lines.
-          </p>
-        </div>
-        <div className={styles["headerNote"]}>
-          <span className={styles["seal"]}>∞</span>
-          <p>
-            Simple motions.
-            <br />
-            Extraordinary patterns.
-          </p>
-        </div>
-      </header>
+
 
       <div className={styles["workspace"]}>
         <section

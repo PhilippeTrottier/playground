@@ -134,20 +134,7 @@ export function App() {
 
   return (
     <div className={styles['root']}>
-      <header className={styles['header']}>
-        <div>
-          <p className={styles['eyebrow']}>
-            <span aria-hidden="true">✳</span> A little game of good judgment
-          </p>
-          <h1>Dice <em>Orchard</em><span aria-hidden="true">.</span></h1>
-          <p className={styles['subtitle']}>Six mornings. A basket of possibilities.</p>
-        </div>
-        <div className={styles['seasonStamp']} aria-label={`Market goal: ${GOAL} points in six days`}>
-          <span>THE AUTUMN MARKET</span>
-          <strong>{GOAL}</strong>
-          <span>POINT HARVEST</span>
-        </div>
-      </header>
+
 
       <div className={styles['gameLayout']}>
         <section className={styles['board']} aria-label="Today's orchard">

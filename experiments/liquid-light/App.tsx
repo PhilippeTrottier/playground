@@ -93,13 +93,7 @@ export function App() {
           onPointerLeave={() => renderer.current?.resetPointer()}
           onPointerCancel={() => renderer.current?.resetPointer()}
         />
-        <header className={styles['header']}>
-          <p>AN INTERACTIVE LIGHT STUDY</p>
-          <h1>
-            Liquid light<span>.</span>
-          </h1>
-          <p>Somewhere between water, silk, and a daydream.</p>
-        </header>
+
         <span className={styles['hint']}>
           Move or drag sideways to bend · Swipe vertically to scroll
         </span>

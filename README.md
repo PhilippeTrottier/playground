@@ -11,7 +11,7 @@ The application scaffold is implemented: a static gallery, generated experiment 
 - A gallery sorted by date added, newest first, with optional tag filtering and lightweight thumbnails.
 - Each experiment has a direct URL, useful initial HTML for search discovery, and working browser back, forward, and refresh behavior.
 - One experiment runs at a time. Opening multiple browser windows is the way to use several at once.
-- A small shared top bar contains the site name, basic navigation, and a return to the gallery. Games may hide it during fullscreen play.
+- A small shared top bar contains the site name, the experiment title, basic navigation, and a return to the gallery. Games may hide it during fullscreen play.
 - Fit the complete primary interface within the available viewport on supported devices, excluding the footer and collapsed explanation. Prioritize usable controls and readable text over large titles, decorative space, or secondary panels; preserve accessible scrolling when zoom or unusually small windows require it.
 - Games and toys provide purposeful hover/focus, activation, and outcome feedback through simple animation and/or sound. Sound is user-initiated and controllable; motion respects reduced-motion preferences.
 - Experiments own their appearance. Utilities prioritize semantic HTML, usability, and accessibility; no shared component library is required.
@@ -141,7 +141,7 @@ Create experiments/<slug>/ with these files:
 
 Save that as meta.json. The date is the actual date added, not the last update. Slug must match the folder name, use lowercase kebab-case, and remain stable. Title is limited to 100 characters and description to 240. Provide 1-8 unique kebab-case tags and at least one of desktop/mobile. Thumbnails must live inside assets/, be at most 500 KB, and use WebP, PNG, JPEG, AVIF, or SVG. Aim for a 640 by 400 composition. Use trusted local assets; do not embed executable or externally fetched content in SVG thumbnails. Unknown metadata fields fail validation.
 
-Write useful Markdown in about.md. It is rendered and sanitized at build time inside a compact, initially collapsed details element. Raw scripts, styling, embeds, and images are not supported there. Put the interactive UI in App.tsx with an accessible heading and clear supported-device behavior. Use CSS Modules, imported only by your own experiment.
+Write useful Markdown in about.md. It is rendered and sanitized at build time inside a compact, initially collapsed details element. Raw scripts, styling, embeds, and images are not supported there. The shared header renders the metadata title as the page's single h1 and labels the main landmark. Start the interactive UI in App.tsx with the working interface and clear supported-device behavior; use h2/h3 for internal sections, without repeating the title or adding a title hero. Use CSS Modules, imported only by your own experiment.
 
 Minimal entry.tsx:
 

@@ -221,16 +221,7 @@ export function App() {
 
   return (
     <div className={styles['root']}>
-      <header className={styles['header']}>
-        <div>
-          <p className={styles['eyebrow']}>THE SMALL DETAILS MATTER</p>
-          <h1>
-            Text diff<span> desk.</span>
-          </h1>
-          <p>Two versions. Every change, in plain sight.</p>
-        </div>
-        <span className={styles['privacy']}>◉ Private by design · stays on this device</span>
-      </header>
+      <p className={styles['privacy']}>◉ Private by design · stays on this device</p>
       <div className={styles['actions']}>
         <button onClick={loadExample}>Try an example</button>
         <button disabled={!original && !revised} onClick={swapTexts}>

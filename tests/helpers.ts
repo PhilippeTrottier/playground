@@ -26,7 +26,7 @@ export async function writeExperiment(root: string, slug: string, added = '2026-
   await writeFile(path.join(directory, 'meta.json'), JSON.stringify({ slug, title: `Title ${slug}`, description: `Description for ${slug}`, added, tags: ['tools'], thumbnail: 'assets/thumbnail.svg', devices: ['desktop', 'mobile'] }));
   await writeFile(path.join(directory, 'about.md'), `## How to use ${slug}\n\nUseful **instructions** for this experiment.\n\n<script>alert('bad')</script>`);
   await writeFile(path.join(directory, 'entry.tsx'), `import { mountExperiment } from '../../src/shared/mount';\nimport { App } from './App';\nmountExperiment(<App />);\n`);
-  await writeFile(path.join(directory, 'App.tsx'), `import styles from './styles.module.css';\nexport function App() { return <h1 className={styles['title']}>UNIQUE_${slug}_RUNTIME</h1>; }\n`);
+  await writeFile(path.join(directory, 'App.tsx'), `import styles from './styles.module.css';\nexport function App() { return <h2 className={styles['title']}>UNIQUE_${slug}_RUNTIME</h2>; }\n`);
   await writeFile(path.join(directory, 'styles.module.css'), '.title { color: rebeccapurple; }\n');
   await writeFile(path.join(directory, 'assets', 'thumbnail.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#b4a4e7"/></svg>');
 }
