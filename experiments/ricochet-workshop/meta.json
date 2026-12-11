@@ -1,0 +1,9 @@
+{
+  "slug": "ricochet-workshop",
+  "title": "Ricochet workshop",
+  "description": "Find the perfect bank shot in six colorful pinball puzzles. Aim, bounce, and collect every ring before your shots run out.",
+  "added": "2026-12-10",
+  "tags": ["games", "puzzle", "physics", "casual"],
+  "thumbnail": "assets/thumbnail.svg",
+  "devices": ["desktop", "mobile"]
+}
