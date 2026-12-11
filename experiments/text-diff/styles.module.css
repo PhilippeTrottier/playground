@@ -17,6 +17,7 @@
   border: 1px solid #b8c5cf;
   border-radius: 0.4rem;
   padding: 0.5rem 0.8rem;
+  min-height: 2.75rem;
   background: #fff;
   color: #213e50;
   cursor: pointer;
@@ -41,19 +42,17 @@
   font-size: 1.15rem;
 }
 .privacy {
-  border: 1px solid #bbd4cc;
+  max-width: 90rem;
+  margin: 0 auto 0.75rem;
   color: #285c4c;
-  background: #e9f4ef;
-  border-radius: 2rem;
   font-size: 0.8rem;
-  padding: 0.5rem 0.9rem;
 }
 .actions {
   display: flex;
   gap: 0.5rem;
   flex-wrap: wrap;
   max-width: 90rem;
-  margin: 2rem auto 1rem;
+  margin: 0 auto 1rem;
 }
 .share {
   margin-left: auto;
@@ -73,7 +72,7 @@
   background: #fff;
 }
 .editorHeading {
-  padding: 0.7rem 1rem;
+  padding: 0.2rem 1rem;
   border-bottom: 1px solid #dbe3e8;
   display: flex;
   justify-content: space-between;
@@ -84,6 +83,10 @@
 }
 .fileButton {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.25rem;
   color: #24647b;
   cursor: pointer;
   font-size: 0.8rem;
@@ -105,7 +108,7 @@
   display: block;
   border: 0;
   width: 100%;
-  min-height: 14rem;
+  min-height: clamp(10rem, 24vh, 14rem);
   resize: vertical;
   padding: 1rem;
   color: #172c3b;
@@ -132,11 +135,12 @@
   margin: 1rem auto;
   display: flex;
   align-items: center;
-  gap: 1.25rem;
+  gap: 0.25rem 1.25rem;
   flex-wrap: wrap;
   font-size: 0.875rem;
 }
 .options label {
+  min-height: 2.75rem;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -180,27 +184,17 @@
   gap: 0.5rem;
   flex-wrap: wrap;
 }
+.reportActions {
+  display: flex;
+  gap: 0.5rem;
+}
 .navigation span {
   min-width: 3rem;
   text-align: center;
 }
 .empty {
-  padding: 3rem 1rem;
+  padding: 1.25rem 1rem;
   text-align: center;
-}
-.empty > span {
-  display: inline-block;
-  padding: 0.5rem 1rem;
-  background: #edf3f7;
-  color: #54788f;
-  border-radius: 0.5rem;
-  font:
-    1.5rem ui-monospace,
-    monospace;
-}
-.empty h3 {
-  margin: 1rem 0 0.4rem;
-  font-size: 1.05rem;
 }
 .empty p {
   margin: 0;
@@ -294,17 +288,14 @@
 }
 @media (max-width: 700px) {
   .root {
-    padding-top: 1.5rem;
-  }
-  .privacy {
-    display: inline-block;
-    margin-top: 1rem;
+    padding-top: 0.75rem;
   }
   .editors {
     grid-template-columns: 1fr;
   }
   .editor textarea {
-    min-height: 9rem;
+    min-height: 7rem;
+    padding: 0.75rem;
   }
   .share {
     margin-left: 0;

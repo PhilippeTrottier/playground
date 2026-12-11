@@ -206,6 +206,16 @@ export function App() {
     }
   }
 
+  async function copyReport() {
+    if (!result) return;
+    try {
+      await navigator.clipboard.writeText(exportComparison(result));
+      setNotice('Comparison copied.');
+    } catch {
+      setNotice('Could not copy the comparison. Use Export to save the report.');
+    }
+  }
+
   function download() {
     if (!result) return;
     const url = URL.createObjectURL(
@@ -221,7 +231,7 @@ export function App() {
 
   return (
     <div className={styles['root']}>
-      <p className={styles['privacy']}>◉ Private by design · stays on this device</p>
+      <p className={styles['privacy']}>Compared locally · cleared on refresh</p>
       <div className={styles['actions']}>
         <button onClick={loadExample}>Try an example</button>
         <button disabled={!original && !revised} onClick={swapTexts}>
@@ -340,16 +350,24 @@ export function App() {
                 </button>
               </>
             )}
-            <button disabled={!result?.rows.length || busy} onClick={download}>
-              Export
-            </button>
+            <div className={styles['reportActions']}>
+              <button
+                disabled={!result?.rows.length || busy}
+                onClick={() => {
+                  void copyReport();
+                }}
+              >
+                Copy report
+              </button>
+              <button disabled={!result?.rows.length || busy} onClick={download}>
+                Export
+              </button>
+            </div>
           </div>
         </div>
         {!original && !revised ? (
           <div className={styles['empty']}>
-            <span aria-hidden="true">− / +</span>
-            <h3>A fresh pair of eyes for your text.</h3>
-            <p>Paste two versions above, or try the example to see what changed.</p>
+            <p>Paste two versions above, open files, or try the example.</p>
           </div>
         ) : result ? (
           <div
