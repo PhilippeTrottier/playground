@@ -12,6 +12,7 @@ async function bounds(page: Page, height: number, label: string) {
   console.log(`${label}: bottom ${Math.round(box.y + box.height)} / ${height}`);
 }
 async function state(page: Page) {
+  await page.locator('[data-busy="false"]').waitFor();
   const raw = await page.locator('[data-snapshot]').getAttribute('data-snapshot');
   check(raw, 'No logical snapshot');
   return JSON.parse(raw) as { phase: string; fuel: number; heat: number; credits: number; position: number[]; hull: number; paused: boolean };
@@ -47,10 +48,17 @@ try {
       await page.getByRole('button', { name: 'Begin expedition' }).click();
       await page.getByRole('button', { name: /^Drill down:/ }).click();
       check((await state(page)).position[1] === 1, 'Direction pad did not drill');
+      check(await page.getByRole('button', { name: /^Dock workshop/ }).count() === 0, 'Workshop offered underground');
       await page.getByRole('button', { name: '❄ Cool' }).click();
       check((await state(page)).heat === 0, 'Cooling button not wired');
       await page.getByRole('button', { name: '↑ Return' }).click();
       check((await state(page)).credits === 8, 'Return did not bank copper');
+      await page.getByRole('button', { name: /^Dock workshop/ }).click();
+      await page.getByRole('region', { name: 'Dock workshop' }).waitFor();
+      await bounds(page, size.height, `${size.name} workshop`);
+      await page.screenshot({ path: `${output}/${size.name}-workshop.png` });
+      await page.getByRole('button', { name: 'Close workshop' }).click();
+      await page.getByRole('button', { name: /^Survey 427/ }).click();
       await page.locator('#ember-survey').fill('24');
       await page.waitForTimeout(80);
       await page.screenshot({ path: `${output}/${size.name}-deep-survey.png` });
@@ -65,11 +73,15 @@ try {
         check(game.phase === 'won', 'Reference route did not complete');
         for (const action of trace) {
           if (action === 'launch') await page.getByRole('button', { name: 'Begin expedition' }).click();
-          else if (action === 'tank' || action === 'hold' || action === 'drill') await page.getByRole('button', { name: new RegExp(`^${action === 'tank' ? 'Fuel tank' : action === 'hold' ? 'Cargo hold' : 'Drill'} upgrade`) }).click();
+          else if (action === 'tank' || action === 'hold' || action === 'drill') {
+            if (await page.getByRole('region', { name: 'Dock workshop' }).count() === 0) await page.getByRole('button', { name: /^Dock workshop/ }).click();
+            await page.getByRole('button', { name: new RegExp(`^${action === 'tank' ? 'Fuel tank' : action === 'hold' ? 'Cargo hold' : 'Drill'} upgrade`) }).click();
+          }
           else {
             const key = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', cool: 'c', return: 'r', pause: 'p' }[action];
             await page.keyboard.press(key);
           }
+          await state(page);
         }
         check((await state(page)).phase === 'won', 'UI did not complete the recorded production route');
         await bounds(page, size.height, `${size.name} won`);
@@ -79,7 +91,9 @@ try {
         await page.getByRole('button', { name: 'Begin expedition' }).click();
         for (let i = 0; i < 3; i++) {
           await page.getByRole('button', { name: /^Drill down:/ }).click();
+          await state(page);
           await page.getByRole('button', { name: /Emergency tow/ }).click();
+          await state(page);
         }
         check((await state(page)).phase === 'lost', 'Hull-loss outcome did not appear');
         await bounds(page, size.height, `${size.name} lost`);
@@ -100,13 +114,74 @@ try {
         if (this.getParameter(this.FRAMEBUFFER_BINDING) === null) target.emberFrames?.push(performance.now());
         return clear.call(this, mask);
       };
+      const events: { kind: string; at: number }[] = [];
+      Object.assign(window, { emberAudio: events });
+      const oscillator = Object.getOwnPropertyDescriptor(AudioScheduledSourceNode.prototype, 'start')?.value as (this: OscillatorNode, when?: number) => void;
+      OscillatorNode.prototype.start = function (when?: number) {
+        events.push({ kind: 'tone', at: performance.now() });
+        oscillator.call(this, when);
+      };
+      const buffer = Object.getOwnPropertyDescriptor(AudioBufferSourceNode.prototype, 'start')?.value as (this: AudioBufferSourceNode, when?: number, offset?: number, duration?: number) => void;
+      AudioBufferSourceNode.prototype.start = function (when?: number, offset?: number, duration?: number) {
+        events.push({ kind: 'material', at: performance.now() });
+        buffer.call(this, when, offset, duration);
+      };
     });
     const page = await context.newPage();
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(url, { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: 'Begin expedition' }).click();
+    await state(page);
     await page.keyboard.press('ArrowDown');
+    await state(page);
     await page.keyboard.press('ArrowDown');
+    await state(page);
+    await page.keyboard.press('ArrowLeft');
+    await state(page);
+    await page.keyboard.press('ArrowDown');
+    await state(page);
+    const beforeReturn = await state(page);
+    const audioBefore = await page.evaluate(() => (window as Window & { emberAudio?: unknown[] }).emberAudio?.length ?? 0);
+    await page.keyboard.press('r');
+    await page.waitForFunction(() => {
+      const value = document.querySelector('[data-motion]')?.getAttribute('data-motion');
+      if (!value) return false;
+      const point = JSON.parse(value) as { y: number; time: number; duration: number };
+      return point.y > 0 && point.time > 0 && point.time < point.duration && point.y % 1 !== 0;
+    });
+    const inFlight = JSON.parse((await page.locator('[data-snapshot]').getAttribute('data-snapshot'))!) as { credits: number; position: number[] };
+    check(inFlight.credits === beforeReturn.credits && inFlight.position[1] === beforeReturn.position[1], 'Return banked or teleported before arrival');
+    await page.keyboard.press('p');
+    const pausedMotion = await page.locator('[data-motion]').getAttribute('data-motion');
+    const middle = JSON.parse(pausedMotion!) as { x: number; y: number; time: number; duration: number };
+    check(middle.y > 0 && middle.y < beforeReturn.position[1]!, 'Did not freeze an actual intermediate return position');
+    await page.waitForTimeout(150);
+    check(pausedMotion === await page.locator('[data-motion]').getAttribute('data-motion'), 'Pause advanced the journey');
+    const pausedFrames = await page.evaluate(() => (window as Window & { emberFrames?: number[] }).emberFrames?.length);
+    await page.waitForTimeout(100);
+    check(pausedFrames === await page.evaluate(() => (window as Window & { emberFrames?: number[] }).emberFrames?.length), 'Paused action kept rendering unchanged frames');
+    await page.locator('canvas').screenshot({ path: `${output}/return-in-flight.png`, style: '[aria-label="Expedition paused"] { visibility: hidden; }' });
+    await page.getByRole('button', { name: 'Resume expedition', exact: true }).last().click();
+    await page.waitForFunction(() => (JSON.parse(document.querySelector('[data-motion]')!.getAttribute('data-motion')!) as { transfer: boolean }).transfer);
+    await page.screenshot({ path: `${output}/unloading.png` });
+    const banked = await state(page);
+    check(banked.credits > beforeReturn.credits && banked.position[1] === 0, 'Arrival did not bank cargo');
+    const audioEvents = await page.evaluate(() => (window as Window & { emberAudio?: { kind: string; at: number }[] }).emberAudio ?? []);
+    check(audioEvents.some((event) => event.kind === 'material'), 'Digging never scheduled material audio');
+    check(audioEvents.length >= audioBefore + 9, 'Return engines and unloading did not schedule audio');
+    console.log(JSON.stringify({ intermediateReturn: middle, bankBefore: beforeReturn.credits, bankAfter: banked.credits, scheduledAudioVoices: audioEvents.length, returnVoices: audioEvents.length - audioBefore }));
+    await page.getByRole('button', { name: 'Mute sound' }).click();
+    const mutedCount = audioEvents.length;
+    await page.keyboard.press('ArrowDown'); await state(page);
+    check(await page.evaluate(() => (window as Window & { emberAudio?: unknown[] }).emberAudio?.length ?? 0) === mutedCount, 'Mute left audio enabled');
+    await page.getByRole('button', { name: 'Unmute sound' }).click();
+    await page.keyboard.press('r');
+    await page.getByRole('button', { name: 'Restart mine' }).click();
+    await page.waitForTimeout(1000);
+    check((await state(page)).phase === 'ready', 'Cancelled journey committed after restart');
+    await page.getByRole('button', { name: 'Begin expedition' }).click(); await state(page);
+    await page.keyboard.press('ArrowDown'); await state(page);
+    await page.keyboard.press('ArrowDown'); await state(page);
     await page.waitForTimeout(4500);
     await page.evaluate(() => { (window as Window & { emberFrames?: number[] }).emberFrames = []; });
     const first = await page.locator('canvas').screenshot();
@@ -115,6 +190,7 @@ try {
     const second = await page.locator('canvas').screenshot();
     check(!first.equals(second), 'Animated interaction did not change rendered pixels');
     await page.waitForTimeout(2800);
+    await state(page);
     const third = await page.locator('canvas').screenshot();
     check(!second.equals(third), 'Idle drill animation did not change rendered pixels');
     const info = await page.evaluate(() => {
@@ -143,6 +219,10 @@ try {
     check(paused.equals(await page.locator('canvas').screenshot()), 'Pause did not freeze rendered scene');
     await page.screenshot({ path: `${output}/animated-paused.png` });
     await page.getByRole('button', { name: 'Resume expedition', exact: true }).last().click();
+    await page.getByRole('button', { name: 'Enter fullscreen' }).click();
+    await page.getByRole('button', { name: 'Exit fullscreen' }).waitFor();
+    await bounds(page, 768, 'fullscreen');
+    await page.getByRole('button', { name: 'Exit fullscreen' }).click();
     const beforeLoss = await state(page);
     await page.evaluate(() => document.querySelector('canvas')?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext());
     await page.getByRole('region', { name: 'Graphics error' }).waitFor();
@@ -160,7 +240,7 @@ try {
     const page = await unsupported.newPage();
     await page.goto(url, { waitUntil: 'networkidle' });
     await page.getByRole('region', { name: 'Graphics error' }).waitFor();
-    check(await page.getByRole('button', { name: 'Begin expedition' }).isDisabled(), 'GPU failure left the game active');
+    check(await page.getByRole('button', { name: /^Drill down:/ }).isDisabled(), 'GPU failure left the game active');
     check(await page.locator('canvas').count() === 0, 'Failed initialization left a canvas attached');
     await bounds(page, 844, 'unsupported GPU');
     await page.screenshot({ path: `${output}/unsupported-gpu.png` });
