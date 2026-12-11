@@ -16,7 +16,7 @@ Status: APPROVED - user reviewed and trimmed the initial backlog. Remaining unch
 ## Tools - 9 candidates
 
 - [x] T02 - **Text diff desk** (Both). Paste or import two texts and compare lines/words with helpful whitespace controls and next/previous change navigation. Offer desktop side-by-side and compact inline layouts. Keep pasted content out of URLs; handle empty inputs and large texts gracefully. Completed: `text-diff`.
-- [ ] T03 - **Color and palette workshop** (Both). Pick colors, build and reorder a light/dark theme combo that hits AAA contrast.
+- [x] T03 - **Color and palette workshop** (Both). Pick colors, build and reorder a light/dark theme combo that hits AAA contrast. Completed: `palette-workshop`.
 - [ ] T04 - **PlantUML or Mermaid Bench** (Desktop). Draw and edit sequence diagrams, state diagrams, communication diagrams and object relationship (e.g. db) diagrams.
 - [ ] T05 - **Walk and break bell** (Both). Set a pleasant repeatable routine with clear next-break timing, pause/snooze, sound preview, and saved presets. Keep the main interface almost effortless. Accurately communicate background/closed-page limitations; verify clock changes and resume behavior with simulated time.
 - [ ] T06 - **Private message envelope** (Both). Encrypt and decrypt text locally with a passphrase, then copy or export a versioned encrypted envelope. Use vetted cryptography and authenticated encryption with reviewed parameters; useful wrong-password/corruption handling is part of the experience. Never put plaintext or secrets into links or telemetry.

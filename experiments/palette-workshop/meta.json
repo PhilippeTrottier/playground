@@ -1,0 +1,9 @@
+{
+  "slug": "palette-workshop",
+  "title": "Palette workshop",
+  "description": "Build a color palette for light and dark themes, measure AAA text contrast, repair difficult pairs, and export ready-to-use CSS.",
+  "added": "2026-12-10",
+  "tags": ["tools", "color", "design", "accessibility"],
+  "thumbnail": "assets/thumbnail.svg",
+  "devices": ["desktop", "mobile"]
+}

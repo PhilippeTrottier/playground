@@ -1,0 +1,9 @@
+Build a palette that works in the light and in the dark. Select a color, edit its hex value or open the color picker, and move it with the order buttons. Each theme has four roles: canvas, text, button, and button text. Assign any palette color with the role menus. Editing a swatch updates every role that uses it; reordering preserves assignments.
+
+**AAA target: 7:1.** Body text and button text are checked against their own backgrounds with the WCAG 2.2 relative-luminance formula for opaque sRGB colors. Pass/fail uses the unrounded ratio. The display rounds to two decimals. The target is the enhanced contrast requirement for ordinary-size text; large text has a lower AAA threshold. Read the [W3C explanation of enhanced contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-enhanced.html).
+
+**Repair** first tries mixing the text color toward black or white, retaining as much of its original color as that method allows. If the surface makes 7:1 impossible, it adjusts the surface instead. If neither color can stay fixed, it offers a black/white pair. Repairs reuse or add palette swatches and update only the chosen pair, preserving other theme roles. Undo restores the previous palette and assignments, including after removing a color or resetting. The last 40 edits can be undone.
+
+Copy or download CSS custom properties for the palette and both themes. The dark theme follows `prefers-color-scheme`. View CSS provides a manual-copy fallback. Palettes stay in this page's memory and are cleared when you reload or leave; download the stylesheet to keep your work. No color data is sent to a server.
+
+These checks cover text contrast only. They do not audit focus indicators, non-text controls, imagery, transparency, gradients, color-vision differences, or complete WCAG conformance. The button in each preview is a visual specimen. On a phone, switch between the two theme previews with Light and Dark; the overall score always includes both.
