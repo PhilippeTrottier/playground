@@ -1,6 +1,6 @@
 // Reproducible exploratory design-space sample, not a model of human difficulty.
 // Run: node --experimental-strip-types experiments/windward/simulate.ts
-import { cost, createGame, forecast, sites } from './core.ts';
+import { aligned, cost, createGame, forecast, siteFor, sites } from './core.ts';
 import type { Piece } from './core.ts';
 
 let seed = 751;
@@ -20,7 +20,7 @@ for (let site = 0; site < sites.length; site++) {
       shift: Math.floor(random() * 3) - 1,
     }));
     const bolts = cost(game.floors);
-    if (bolts > sites[site]!.budget) continue;
+    if (bolts > siteFor(game).budget || !aligned(game)) continue;
     affordable++;
     if (forecast(game).safe) {
       safe++;
@@ -29,7 +29,7 @@ for (let site = 0; site < sites.length; site++) {
   }
   console.log(JSON.stringify({
     site: sites[site]!.name, candidates: 60_000, affordable, safe,
-    safePercentOfAffordable: Number((safe / affordable * 100).toFixed(2)),
+    safePercentOfAffordableAligned: Number((safe / affordable * 100).toFixed(2)),
     lowestCostObserved: Number.isFinite(lowestCost) ? lowestCost : null,
     unmodifiedPeakPercent: Math.round(forecast(createGame(site)).peak * 100),
   }));
