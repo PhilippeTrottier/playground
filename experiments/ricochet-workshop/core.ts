@@ -26,7 +26,7 @@ export const BALL = 5;
 export const TARGET = 17;
 export const MIN_ANGLE = -165;
 export const MAX_ANGLE = -15;
-export const MAX_DISTANCE = 2500;
+export const MAX_DISTANCE = 1800;
 const EDGE = 25;
 const FAR_EDGE = 575;
 const EPSILON = 0.00001;
@@ -78,7 +78,11 @@ export function traceShot(room: Room, inputAngle: number, remaining = room.targe
     distance += travel;
     points.push({ ...origin, distance, kind, ...(kind === 'target' && target ? { target: target.id } : {}) });
     if (kind === 'end') break;
-    if (kind === 'target' && target) { live.delete(target.id); hits.push(target.id); }
+    if (kind === 'target' && target) {
+      live.delete(target.id);
+      hits.push(target.id);
+      if (live.size === 0) break;
+    }
     if (kind === 'wall') {
       if (Math.abs(travel - horizontal) < EPSILON) direction.x *= -1;
       if (Math.abs(travel - vertical) < EPSILON) direction.y *= -1;
@@ -122,22 +126,6 @@ export function positionAt(shot: Shot, distance: number): Point {
   return shot.points.at(-1) ?? LAUNCH;
 }
 
-export function guidePoints(shot: Shot): Point[] {
-  const end = shot.points.find((point) => point.kind === 'wall' || point.kind === 'bumper');
-  const distance = Math.min((end?.distance ?? 200) + 90, 850);
-  return [...shot.points.filter((point) => point.distance < distance), positionAt(shot, distance)];
-}
-
 export function snapshot(game: Game): string {
   return `${game.room.name}: ${game.status}; shots ${game.shotsUsed}/${game.room.shots}; rings left ${game.remaining.join(', ') || 'none'}`;
-}
-
-/** Optional assistance uses only the visible room and remaining rings. */
-export function usefulAngle(game: Game): { angle: number; hits: number } {
-  let best = { angle: -90, hits: -1 };
-  for (let angle = MIN_ANGLE; angle <= MAX_ANGLE; angle += 0.25) {
-    const hits = traceShot(game.room, angle, game.remaining).hits.length;
-    if (hits > best.hits) best = { angle, hits };
-  }
-  return best;
 }

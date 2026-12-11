@@ -1,170 +1,162 @@
 import { describe, expect, it } from 'vitest';
-import { BALL, LAUNCH, MAX_DISTANCE, clampAngle, createGame, fire, guidePoints, positionAt, snapshot, traceShot, usefulAngle } from './core.ts';
+import { BALL, LAUNCH, MAX_DISTANCE, clampAngle, createGame, fire, positionAt, traceShot } from './core.ts';
 import type { Room } from './core.ts';
-import { rooms } from './rooms.ts';
+import { advanceFlight, FLIGHT_SPEED, flightTail, newFlight } from './flight.ts';
+import { acceptableRoom, difficulties, evaluateRoom, generateRoom, parseChallenge } from './rooms.ts';
+import { soundTones } from './sound.ts';
 
-const solutions = [[-154.5], [-113], [-140.5], [-165, -157.5], [-164.5, -58], [-164.5, -57.5]];
 const empty: Room = { name: 'Fixture', note: '', shots: 2, targets: [], bumpers: [] };
+const calibrationSeeds = [1049, 1050, 1051, 1052, 1053, 1054];
+const heldOutSeeds = [93017, 93018, 93019, 93020, 93021, 93022];
 
-/** Scan the same quarter-degree choices offered by the slider; no hidden state. */
-function patterns(room: Room): Map<number, number> {
-  const options = new Map<number, number>();
-  for (let angle = -165; angle <= -15; angle += 0.25) {
-    const shot = traceShot(room, angle);
-    const mask = shot.hits.reduce((value, id) => value | 1 << room.targets.findIndex((target) => target.id === id), 0);
-    if (!options.has(mask)) options.set(mask, angle);
-  }
-  return options;
-}
-
-describe('Ricochet workshop production geometry and game loop', () => {
-  it('finishes every handcrafted room using reproducible legal actions', () => {
-    expect(rooms).toHaveLength(6);
-    rooms.forEach((room, index) => {
-      const original = JSON.stringify(room);
-      let game = createGame(room);
-      for (const angle of solutions[index]!) game = fire(game, angle);
-      expect(game.status, snapshot(game)).toBe('cleared');
-      expect(game.remaining).toEqual([]);
-      expect(game.shotsUsed).toBeLessThanOrEqual(room.shots);
-      expect(fire(game, -90)).toBe(game);
-      expect(createGame(room)).toEqual({ room, remaining: room.targets.map((target) => target.id), shotsUsed: 0, status: 'ready', lastShot: null });
-      expect(JSON.stringify(room)).toBe(original);
-    });
-  });
-
-  it('enumerates 601 angles per room and proves the two-shot rooms need chains', () => {
-    const measurements = rooms.map((room) => {
-      const options = patterns(room);
-      const full = (1 << room.targets.length) - 1;
-      const distances = new Map<number, number>([[0, 0]]);
-      for (let shot = 1; shot <= room.shots; shot++) {
-        for (const [mask, count] of [...distances]) {
-          if (count >= shot) continue;
-          for (const hit of options.keys()) {
-            const next = mask | hit;
-            if (!distances.has(next)) distances.set(next, shot);
-          }
-        }
-      }
-      expect(distances.get(full)).toBeLessThanOrEqual(room.shots);
-      expect(options.has(0)).toBe(true);
-      for (const target of room.targets) {
-        expect([...options.keys()].some((mask) => mask & 1 << room.targets.indexOf(target))).toBe(true);
-      }
-      return { patterns: options.size, minimumShots: distances.get(full), oneShotAngles: [...options.keys()].filter((mask) => mask === full).length };
-    });
-    expect(measurements.map((item) => item.minimumShots)).toEqual([1, 1, 1, 2, 2, 2]);
-    expect(measurements.map((item) => item.patterns)).toEqual([8, 16, 16, 29, 30, 58]);
-  });
-
-  it('reflects from flat walls and symmetric round bumpers with finite bounded traces', () => {
+describe('production collision rules', () => {
+  it('reflects at the visible wall and expanded bumper boundaries, including symmetry', () => {
     const vertical = traceShot(empty, -90);
+    expect(vertical.points[1]).toMatchObject({ y: 25, kind: 'wall' });
     expect(vertical.points[1]!.x).toBeCloseTo(300, 8);
-    expect(vertical.points[1]!.y).toBeCloseTo(25, 8);
     expect(vertical.points[2]!.y).toBeCloseTo(575, 8);
-    const bumperRoom: Room = { ...empty, bumpers: [{ x: 300, y: 300, r: 40 }] };
-    const direct = traceShot(bumperRoom, -90);
-    expect(direct.points[1]!.kind).toBe('bumper');
-    expect(direct.points[1]!.y).toBeCloseTo(345, 8);
+    const room: Room = { ...empty, bumpers: [{ x: 300, y: 300, r: 40 }] };
+    const direct = traceShot(room, -90);
+    expect(direct.points[1]).toMatchObject({ kind: 'bumper', y: 345 });
     expect(direct.points[2]!.y).toBeCloseTo(575, 8);
-    const left = traceShot(bumperRoom, -95);
-    const right = traceShot(bumperRoom, -85);
-    expect(left.points.length).toBe(right.points.length);
+    const left = traceShot(room, -95);
+    const right = traceShot(room, -85);
     left.points.forEach((point, index) => {
       expect(point.x + right.points[index]!.x).toBeCloseTo(600, 5);
       expect(point.y).toBeCloseTo(right.points[index]!.y, 5);
     });
-    for (const room of rooms) {
-      for (let angle = -165; angle <= -15; angle += 1) {
-        const shot = traceShot(room, angle);
-        expect(shot.distance).toBeLessThanOrEqual(MAX_DISTANCE + 0.001);
-        expect(shot.points.length).toBeLessThanOrEqual(1 + 12 + room.targets.length + 1);
-        expect(new Set(shot.hits).size).toBe(shot.hits.length);
-        for (const point of shot.points) {
-          expect(Number.isFinite(point.x) && Number.isFinite(point.y)).toBe(true);
-          expect(point.x).toBeGreaterThanOrEqual(25 - 0.001);
-          expect(point.x).toBeLessThanOrEqual(575 + 0.001);
-          expect(point.y).toBeGreaterThanOrEqual(25 - 0.001);
-          expect(point.y).toBeLessThanOrEqual(575 + 0.001);
-        }
-      }
-    }
   });
 
-  it('counts touching a ring, never recollects it, and does not reflect off targets', () => {
-    const room: Room = { ...empty, targets: [{ id: 'top', x: 300, y: 200 }] };
+  it('collects without reflecting, never recollects, and ends on the last live ring', () => {
+    const room: Room = { ...empty, targets: [{ id: 'first', x: 300, y: 350 }, { id: 'last', x: 300, y: 150 }] };
     const shot = traceShot(room, -90);
-    expect(shot.hits).toEqual(['top']);
-    expect(shot.points[1]!.kind).toBe('target');
-    expect(shot.points[1]!.y).toBeCloseTo(200 + 17 + BALL, 8);
-    expect(shot.points[2]!.kind).toBe('wall');
-    expect(shot.points[2]!.y).toBeCloseTo(25, 8);
-    expect(traceShot(room, -90, []).hits).toEqual([]);
-    expect(traceShot(room, -90, []).distance).toBeCloseTo(shot.distance, 4);
-    const game = fire(createGame(room), -90);
-    expect(game.status).toBe('cleared');
-    expect(game.shotsUsed).toBe(1);
+    expect(shot.hits).toEqual(['first', 'last']);
+    expect(shot.points[1]!.y).toBeCloseTo(350 + 17 + BALL, 8);
+    expect(shot.points.at(-1)).toMatchObject({ kind: 'target', target: 'last', y: 172 });
+    expect(shot.distance).toBeCloseTo(378);
+    expect(traceShot(room, -90, ['last']).hits).toEqual(['last']);
+    const won = fire(createGame(room), -90);
+    expect(won.status).toBe('cleared');
+    expect(won.shotsUsed).toBe(1);
+    expect(fire(won, -90)).toBe(won);
   });
 
-  it('preserves old game snapshots for undo, fails at the shot limit, and rejects invalid actions', () => {
-    const room = rooms[4]!;
-    const ready = createGame(room);
-    const missing = [...patterns(room)].find(([mask]) => mask === 0)![1];
-    const first = fire(ready, missing);
-    const failed = fire(first, missing);
+  it('preserves undo snapshots, exhausts the budget, and rejects invalid input', () => {
+    const room: Room = { ...empty, targets: [{ id: 'miss', x: 100, y: 100 }] };
+    const initial = createGame(room);
+    const first = fire(initial, -90);
+    const failed = fire(first, -90);
     expect(first.status).toBe('ready');
     expect(failed.status).toBe('failed');
-    expect(failed.remaining).toHaveLength(room.targets.length);
-    expect(fire(failed, -58)).toBe(failed);
-    expect(ready.shotsUsed).toBe(0);
-    expect(first.shotsUsed).toBe(1);
-    expect(fire(first, -58).shotsUsed).toBe(2);
-    for (const angle of [NaN, Infinity, -166, 0, 90]) expect(fire(ready, angle)).toBe(ready);
-    expect(fire(ready, -154.51).lastShot?.angle).toBe(-154.5);
+    expect(fire(failed, -115)).toBe(failed);
+    expect(initial.shotsUsed).toBe(0);
+    expect(first.remaining).toEqual(['miss']);
+    expect(createGame(room)).toEqual(initial);
+    for (const angle of [NaN, Infinity, -166, 0, 90]) expect(fire(initial, angle)).toBe(initial);
+    expect(fire(initial, -154.51).lastShot?.angle).toBe(-154.5);
     expect(clampAngle(NaN)).toBe(-90);
     expect(clampAngle(-200)).toBe(-165);
     expect(clampAngle(0)).toBe(-15);
   });
+});
 
-  it('exposes matching animation positions and a short first-bounce guide without leaking the whole shot', () => {
-    const shot = traceShot(rooms[1]!, -113);
+describe('flight clock reveals the instant result in contact order', () => {
+  const room: Room = { ...empty, targets: [{ id: 'ring', x: 300, y: 200 }] };
+  const shot = traceShot(room, -90);
+  it('moves through actual intermediate positions and collects only at the collision time', () => {
+    const initial = newFlight();
+    const early = advanceFlight(shot, initial, 100);
+    expect(early.clock.distance).toBe(FLIGHT_SPEED / 10);
+    expect(early.events).toEqual([]);
+    expect(positionAt(shot, early.clock.distance)).toEqual({ x: 300, y: 456 });
+    expect(initial.distance).toBe(0);
+    const justBefore = advanceFlight(shot, initial, (shot.distance - 0.01) / FLIGHT_SPEED * 1000);
+    expect(justBefore.events).toHaveLength(0);
+    const hit = advanceFlight(shot, justBefore.clock, 1);
+    expect(hit.events.map((event) => event.target)).toEqual(['ring']);
+    expect(hit.clock.done).toBe(true);
+    expect(advanceFlight(shot, hit.clock, 500).events).toEqual([]);
     expect(positionAt(shot, -1)).toEqual(LAUNCH);
-    const point = shot.points[1]!;
-    expect(positionAt(shot, point.distance).x).toBeCloseTo(point.x);
-    expect(positionAt(shot, point.distance).y).toBeCloseTo(point.y);
-    expect(positionAt(shot, 99999).x).toBeCloseTo(shot.points.at(-1)!.x);
-    const guide = guidePoints(shot);
-    expect(guide[0]).toMatchObject(LAUNCH);
-    expect(guide.length).toBeLessThan(shot.points.length);
-    expect(traceShot(rooms[1]!, -113)).toEqual(shot);
+    expect(positionAt(shot, 99999)).toMatchObject({ x: 300, y: 222 });
   });
-
-  it('supports a complete six-room visit and independent restarts without saved hidden advantages', () => {
-    let totalShots = 0;
-    rooms.forEach((room, index) => {
-      const initial = createGame(room);
-      const complete = solutions[index]!.reduce(fire, initial);
-      expect(complete.status).toBe('cleared');
-      totalShots += complete.shotsUsed;
-      expect(createGame(room)).toEqual(initial);
-    });
-    expect(totalShots).toBe(9);
+  it('does not repeat events after pause, resumes without a jump, and bounds the trail', () => {
+    const long = traceShot(empty, -110);
+    const first = advanceFlight(long, newFlight(), 400);
+    expect(advanceFlight(long, first.clock, 0)).toEqual({ clock: first.clock, events: [] });
+    expect(advanceFlight(long, first.clock, NaN).clock).toBe(first.clock);
+    const resumed = advanceFlight(long, first.clock, 16);
+    expect(resumed.clock.distance - first.clock.distance).toBeCloseTo(FLIGHT_SPEED * 0.016);
+    const final = advanceFlight(long, resumed.clock, 10000);
+    expect([...first.events, ...resumed.events, ...final.events]).toEqual(long.points.slice(1));
+    const tail = flightTail(long, 900);
+    expect(tail[0]).toEqual(positionAt(long, 780));
+    expect(tail.at(-1)).toEqual(positionAt(long, 900));
   });
 });
 
-describe('Optional useful-angle assistance', () => {
-  it('plays a complete visit with the visible-state greedy assistance policy', () => {
-    for (const room of rooms) {
-      let game = createGame(room);
-      while (game.status === 'ready') {
-        const hint = usefulAngle(game);
-        expect(hint.hits).toBeGreaterThan(0);
-        const next = fire(game, hint.angle);
-        expect(next.lastShot?.hits.length).toBe(hint.hits);
-        game = next;
-      }
-      expect(game.status, snapshot(game)).toBe('cleared');
+describe('seeded challenge quality and complete visits', () => {
+  for (const difficulty of difficulties) {
+    for (const seed of [...calibrationSeeds, ...heldOutSeeds]) {
+      it(`${difficulty} #${seed} is varied, reachable, and needs complementary shots`, () => {
+        const room = generateRoom({ seed, difficulty });
+        const quality = evaluateRoom(room);
+        expect(acceptableRoom(room, quality, difficulty)).toBe(true);
+        expect(quality.minimumShots).toBe(2);
+        expect(quality.robustPairs).toBeGreaterThanOrEqual(2);
+        if (difficulty !== 'casual') expect(quality.strandedChains).toBeGreaterThanOrEqual(difficulty === 'expert' ? 3 : 1);
+        expect(quality.targetWindows.every((count) => count >= 28)).toBe(true);
+        expect(quality.patterns.some((pattern) => pattern.mask === 0)).toBe(true);
+        const initial = createGame(room);
+        const complete = quality.solution.reduce(fire, initial);
+        expect(complete.status).toBe('cleared');
+        expect(complete.shotsUsed).toBeLessThanOrEqual(room.shots);
+        expect(initial.remaining).toHaveLength(room.targets.length);
+        for (const target of room.targets) {
+          expect(room.targets.filter((other) => other.id !== target.id).every((other) => Math.hypot(other.x - target.x, other.y - target.y) >= 100)).toBe(true);
+          expect(room.bumpers.every((bumper) => Math.hypot(bumper.x - target.x, bumper.y - target.y) >= bumper.r + 47)).toBe(true);
+        }
+        for (let angle = -165; angle <= -15; angle += 5) {
+          const shot = traceShot(room, angle);
+          expect(shot.distance).toBeLessThanOrEqual(MAX_DISTANCE + 0.001);
+          expect(new Set(shot.hits).size).toBe(shot.hits.length);
+          for (const point of shot.points) {
+            expect(Number.isFinite(point.x) && Number.isFinite(point.y)).toBe(true);
+            expect(point.x).toBeGreaterThanOrEqual(25 - 0.001);
+            expect(point.x).toBeLessThanOrEqual(575 + 0.001);
+            expect(point.y).toBeGreaterThanOrEqual(25 - 0.001);
+            expect(point.y).toBeLessThanOrEqual(575 + 0.001);
+          }
+        }
+      });
     }
+  }
+  it('reproduces geometry, changes every composition, and includes all six bank families', () => {
+    const rooms = Array.from({ length: 30 }, (_, index) => generateRoom({ seed: 201701 + index * 971, difficulty: 'standard' }));
+    expect(new Set(rooms.map((room) => room.name)).size).toBe(6);
+    expect(new Set(rooms.map((room) => JSON.stringify(room.targets))).size).toBe(30);
+    expect(generateRoom({ seed: 201701, difficulty: 'standard' })).toEqual(rooms[0]);
+  });
+  it('validates room links without accepting unbounded input', () => {
+    expect(parseChallenge('?seed=93017&level=expert')).toEqual({ seed: 93017, difficulty: 'expert' });
+    for (const seed of ['0', '-1', '1.5', 'Infinity', '1000000000', 'bad']) expect(parseChallenge(`?seed=${seed}`).seed).toBe(1049);
+    expect(parseChallenge('?level=impossible').difficulty).toBe('casual');
+  });
+});
+
+describe('action sound vocabulary', () => {
+  it('has bounded audible voices for every meaningful action and distinct contact timbres', () => {
+    for (const event of ['launch', 'wall', 'bumper', 'target', 'success', 'failure', 'miss', 'reset'] as const) {
+      const tones = soundTones(event);
+      expect(tones.length).toBeGreaterThan(0);
+      for (const tone of tones) {
+        expect(tone.frequency).toBeGreaterThanOrEqual(110);
+        expect(tone.end).toBeLessThan(2000);
+        expect(tone.duration + tone.delay).toBeLessThan(0.6);
+        expect(tone.volume).toBeGreaterThan(0);
+        expect(tone.volume).toBeLessThanOrEqual(0.1);
+      }
+    }
+    expect(soundTones('wall')).not.toEqual(soundTones('bumper'));
+    expect(soundTones('target', 0)).not.toEqual(soundTones('target', 3));
   });
 });
