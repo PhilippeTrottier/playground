@@ -28,9 +28,6 @@
 .drawingRoom { min-width: 0; }
 .stageBar, .surface, .drawingHint { width: min(100%, calc(100dvh - 180px), 680px); margin-left: auto; margin-right: auto; }
 .stageBar { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 44px; padding: 0 5px; }
-.echoCount { display: flex; align-items: center; gap: 7px; color: #c5b6d7; font-size: 12px; white-space: nowrap; }
-.echoCount > svg { width: 15px; height: 15px; fill: none; stroke: #e2ee8a; stroke-width: 1.2; }
-.echoCount strong { color: #f7efff; font-weight: 500; font-size: 16px; font-variant-numeric: tabular-nums; margin-right: -2px; }
 .stageActions { display: flex; gap: 3px; }
 .stageActions button { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: #cfc1df; }
 .stageActions button:hover:not(:disabled) { background: #322940; border-color: #5c486b; color: #fff3fa; }
@@ -55,7 +52,6 @@
 .drawingHint > span { color: #9c8aae; font-size: 11px; font-variant-numeric: tabular-nums; }
 .desk { display: grid; gap: 14px; }
 .deskHeading { margin-bottom: 7px; }
-.deskHeading > span { color: #ba9bc7; letter-spacing: .17em; font-size: 10px; }
 .deskHeading > h2 { margin: 4px 0 5px; color: #fff0e6; font: italic 32px/1.15 Georgia, serif; letter-spacing: -.03em; }
 .deskHeading > p { margin: 0; color: #b7a5ca; font-size: 13px; }
 .desk fieldset { padding: 0; margin: 0; min-width: 0; border: 0; }
@@ -79,7 +75,6 @@
 .swatches > button > svg { position: absolute; width: 18px; height: 18px; stroke: #242238; stroke-width: 2.2; }
 .weights > button { display: flex; justify-content: center; align-items: center; gap: 9px; font-size: 12px; }
 .root .weights > button > svg { width: 48px; height: 20px; }
-.nextNote { margin: 0; color: #b7a5ca; font-size: 11px; line-height: 1.6; }
 .exports { display: grid; grid-template-columns: 1.25fr 1fr; gap: 9px; margin-top: 1px; }
 .exports > button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 9px 11px; border: 1px solid #735373; border-radius: 10px; font-size: 13px; font-weight: 700; white-space: nowrap; }
 .root .savePng { color: #311c30; background: #ffabbb; box-shadow: 0 3px 0 #9a526c; }
@@ -103,7 +98,7 @@
   .drawingHint { margin-top: 3px; font-size: 11px; white-space: nowrap; padding: 0; }
   .drawingHint > span { font-size: 10px; }
   .desk { width: 100%; grid-template-columns: minmax(0, 1fr) 96px; gap: 10px 14px; }
-  .deskHeading, .nextNote { display: none; }
+  .deskHeading { display: none; }
   .colorField { grid-column: 1; grid-row: 1; }
   .weightField { grid-column: 2; grid-row: 1; }
   .symmetryField { grid-column: 1; grid-row: 2; }
@@ -145,4 +140,50 @@
   .root button:hover:not(:disabled), .root button:active:not(:disabled) { transform: none; }
   .root .inkStroke { animation: none; }
   .root .ripple { animation: none; opacity: 0; }
+}
+.soundButton { display: inline-flex; gap: 7px; align-items: center; justify-content: center; min-height: 44px; padding: 7px 5px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: #cfc1df; font-size: 12px; white-space: nowrap; }
+.soundButton[aria-pressed='true'] { color: #e2ee8a; }
+.soundButton:hover { background: #322940; }
+.patterns { font-size: 12px; color: #cfbfdf; }
+.patterns summary { min-height: 36px; padding: 9px 0; cursor: pointer; }
+.patterns summary:focus-visible { outline: 2px solid #e2ee8a; outline-offset: 3px; }
+.patterns > div { display: flex; gap: 5px; }
+.patterns button { flex: 1; min-height: 44px; padding: 6px; border: 1px solid #665173; border-radius: 8px; background: #30243d; font-size: 12px; }
+.patterns p { margin: 7px 0 0; color: #b7a5ca; font-size: 11px; }
+.root.immersed { position: fixed; inset: 0; z-index: 100; width: 100%; height: 100dvh; min-height: 100dvh; overflow-y: auto; padding: 12px 24px; }
+.immersed .studio { max-width: 1400px; }
+.immersed .stageBar, .immersed .surface, .immersed .drawingHint { width: min(100%, calc(100dvh - 116px), 1000px); }
+@media (max-width: 850px) {
+  .stageActions { gap: 0; }
+  .stageActions .clear { padding: 8px; }
+  .root .soundButton > svg { width: 18px; height: 18px; }
+  .soundButton { gap: 4px; padding: 4px 0; font-size: 11px; }
+  .patterns { grid-column: 1 / -1; grid-row: 4; }
+  .patterns summary { min-height: 32px; padding: 6px 0; }
+  .notice { grid-row: 5; }
+  .root.immersed { padding: 8px 12px; }
+  .immersed .stageBar { width: 100%; }
+  .immersed .surface, .immersed .drawingHint { width: min(100%, max(200px, calc(100dvh - 350px))); }
+}
+@media (max-width: 360px) {
+  .patterns { grid-row: 5; }
+  .notice { grid-row: 6; }
+  .stageBar { flex-wrap: wrap; }
+}
+@media (min-width: 700px) and (max-height: 600px) {
+  .root .studio { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 20px; max-width: 1100px; }
+  .root .desk { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 7px 12px; }
+  .root .deskHeading, .root .mobileLabel { display: none; }
+  .root .desk legend { margin-bottom: 4px; }
+  .root .colorField { grid-column: 1 / -1; grid-row: 1; }
+  .root .weightField { grid-column: 2; grid-row: 2; }
+  .root .symmetryField { grid-column: 1; grid-row: 2; }
+  .root .mirrorField { grid-column: 1 / -1; grid-row: 3; }
+  .root .exports { grid-column: 1 / -1; grid-row: 4; }
+  .root .patterns { grid-column: 1 / -1; grid-row: 5; }
+  .root .notice { grid-column: 1 / -1; grid-row: 6; }
+  .root .surface, .root .drawingHint { width: min(100%, calc(100dvh - 170px)); }
+  .root .stageBar { width: 100%; }
+  .root .notice { min-height: 18px; }
+  .root.immersed .surface, .root.immersed .drawingHint { width: min(100%, calc(100dvh - 110px)); }
 }
