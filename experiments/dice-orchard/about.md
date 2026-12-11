@@ -1,9 +1,9 @@
-## A little judgment, a little luck
+## Hold, reroll, bank
 
-Fill your market stall with **80 points over six days**. Choose a small pick (three dice) or a large pick (five dice). Apples score 1, pears 2, and plums 3. Every die has two apple faces, two pear faces, one plum, and one crow; the dice are independent.
+Bring **160 points to market over six days**. Roll five dice, then tap fruit to hold or release it. Reroll any unheld fruit, or bank the current hand. You have at most four rolls each day; the fourth banks automatically. **Crows stay locked. Three crows lose that day’s hand.** Earlier deliveries are safe.
 
-Fruit goes into today's basket. You can bank it after any pick. Crows accumulate for the whole day: **three or more lose today's entire basket**, including fruit from that pick. Earlier banked days are always safe. A fourth safe pick automatically banks the basket. Even the first pick can bust; the exact chance is shown on each button.
+Apples score 1, pears 2, and plums 3. Add the best combination bonus: pair +4, all three fruit types +8, two pairs +12, three of a kind +12, full house +22, four of a kind +24, five of a kind +40. A full house is three of one fruit and two of another. A day’s market order adds a separate bonus when its condition is met. Open **Payouts** during play to see the scoring table.
 
-The displayed crow-bust percentage is the chance of losing the basket on the **next pick**, rounded to one decimal place. It is not the chance of a single die showing a crow. Smaller picks reduce the risk and the expected fruit. Bigger picks offer more fruit and more risk. There is no timer, and each season ends after six days.
+Every die has two apple faces, two pears, one plum, and one crow. The displayed bust percentage is the exact chance of reaching three crows on the next roll, based on the unheld dice. A new season shuffles six different orders and starts fresh dice. Replay a finished season to repeat its starting order and random sequence; different rerolls consume different numbers of dice.
 
-Use a pointer, touch, or Tab and Enter/Space. The game works on desktop and phones. Start a new season for fresh dice, or replay a finished season for the same random sequence. Outcomes depend on your choices: different pick sizes consume different numbers of dice. Progress stays in the current page and resets on reload. There are no stakes, purchases, streaks, or sound.
+Use touch, a pointer, or Tab and Enter/Space. Sound begins after your first action and can be muted with the note button. Expand the game for fullscreen, or an expanded page view when fullscreen is unavailable; use the exit button or Escape to leave. There is no timer. The game works on desktop and phones. Progress stays in this page and resets on reload.
