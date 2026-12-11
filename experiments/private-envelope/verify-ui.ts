@@ -2,9 +2,15 @@
 import { chromium } from 'playwright';
 import type { Page } from 'playwright';
 import { preview } from 'vite';
+import type { PreviewServer } from 'vite';
 
 function check(condition: boolean, message: string): void {
   if (!condition) throw new Error(message);
+}
+
+async function focused(page: Page, selector: string, name: string): Promise<void> {
+  await page.locator(selector).waitFor({ state: 'visible' });
+  check(await page.locator(selector).evaluate((element) => element === document.activeElement), `${name}: keyboard focus was lost.`);
 }
 
 async function bounds(page: Page, name: string): Promise<void> {
@@ -18,15 +24,16 @@ async function bounds(page: Page, name: string): Promise<void> {
   check(!report.overflow, `${name}: horizontal page overflow.`);
 }
 
-const server = await preview({
-  configFile: false, root: process.cwd(), base: '/', logLevel: 'silent',
-  build: { outDir: 'dist' }, preview: { host: '127.0.0.1', port: 0, open: false },
-});
+let server: PreviewServer | undefined;
 let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 const errors: string[] = [];
 const password = 'cobalt meadow lantern apricot';
 const message = 'Meet me by the old oak.\n\nBring the blue notebook. 🦊';
 try {
+  server = await preview({
+    configFile: false, root: process.cwd(), base: '/', logLevel: 'silent',
+    build: { outDir: 'dist' }, preview: { host: '127.0.0.1', port: 0, open: false },
+  });
   browser = await chromium.launch({ headless: true });
   const address = server.httpServer.address();
   if (!address || typeof address === 'string') throw new Error('No preview port.');
@@ -46,6 +53,12 @@ try {
       await page.goto(url, { waitUntil: 'networkidle' });
       await page.getByRole('button', { name: 'Seal message', exact: true }).waitFor();
       await bounds(page, `${name} initial`);
+      await page.getByRole('button', { name: 'Open an envelope', exact: true }).click();
+      await focused(page, '#envelope-input', `${name} switch to open`);
+      await page.getByLabel('Import envelope file').setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
+      await page.getByRole('alert').filter({ hasText: 'not a Private message envelope' }).waitFor();
+      await page.getByRole('button', { name: 'Seal a message', exact: true }).click();
+      await focused(page, '#envelope-input', `${name} switch to seal`);
       const loadedRequests = requests.length;
       await page.getByLabel('Your message', { exact: false }).fill(message);
       await page.getByLabel('Passphrase', { exact: true }).fill(password);
@@ -58,6 +71,11 @@ try {
       check(await page.getByLabel('Passphrase', { exact: true }).getAttribute('type') === 'text', 'Show passphrase is not wired.');
       await page.getByRole('button', { name: 'Seal message', exact: true }).click();
       await page.getByRole('heading', { name: 'Ready to send' }).waitFor();
+      await focused(page, '#envelope-result-heading', `${name} sealed result`);
+      await page.keyboard.press('Tab');
+      await focused(page, '#envelope-result', `${name} manual result selection`);
+      await page.keyboard.press('Tab');
+      check(await page.getByRole('button', { name: 'Copy envelope', exact: true }).evaluate((element) => element === document.activeElement), 'The result is not followed by its copy action in keyboard order.');
       const envelope = await page.getByLabel('Encrypted envelope · copy the whole result').inputValue();
       check((await page.getByLabel('Your message', { exact: false }).inputValue()) === '', 'Plaintext was retained after sealing.');
       check((await page.getByLabel('Passphrase', { exact: true }).inputValue()) === '', 'Passphrase was retained after sealing.');
@@ -65,7 +83,7 @@ try {
       if (size.width === 390 || size.width === 1366) {
         await page.screenshot({ path: `.visual-checks/private-envelope-${name}-sealed.png`, fullPage: false });
       }
-      await page.getByRole('button', { name: 'Copy envelope', exact: true }).click();
+      await page.keyboard.press('Enter');
       await page.getByText('Envelope copied. Send the passphrase separately.', { exact: true }).waitFor();
       const clipboard = await page.evaluate(() => navigator.clipboard.readText());
       // The Windows clipboard converts line endings to CRLF.
@@ -80,19 +98,47 @@ try {
       if (stream) for await (const chunk of stream) chunks.push(chunk as Uint8Array);
       check(Buffer.concat(chunks).toString('utf8') === envelope, 'Download contents do not match the envelope.');
       await page.getByRole('button', { name: 'Open to check', exact: false }).click();
+      await focused(page, '#envelope-input', `${name} open to check`);
       await page.getByLabel('Passphrase', { exact: true }).fill('an incorrect passphrase');
       await page.getByRole('button', { name: 'Open envelope', exact: true }).click();
       await page.getByRole('alert').filter({ hasText: 'Could not open' }).waitFor();
       await bounds(page, `${name} wrong passphrase`);
       await page.getByLabel('Import envelope file').setInputFiles({ name: 'note.pme.json', mimeType: 'application/json', buffer: Buffer.from(envelope) });
       await page.getByText('Envelope imported.', { exact: false }).waitFor();
+      await focused(page, '#envelope-passphrase', `${name} imported envelope`);
       await page.getByLabel('Passphrase', { exact: true }).fill(password);
       await page.getByRole('button', { name: 'Open envelope', exact: true }).click();
-      await page.getByRole('heading', { name: 'Just for you' }).waitFor();
+      await page.getByRole('heading', { name: 'Opened message', exact: true }).waitFor();
+      await focused(page, '#envelope-result-heading', `${name} opened result`);
       check(await page.getByLabel('Opened message · unencrypted text').inputValue() === message, 'Opened text changed.');
       await bounds(page, `${name} opened`);
       if (size.width === 390 || size.width === 1366) await page.screenshot({ path: `.visual-checks/private-envelope-${name}-opened.png`, fullPage: false });
+      await page.getByRole('button', { name: 'Copy message', exact: true }).click();
+      await page.getByText('Message copied to your clipboard.', { exact: true }).waitFor();
+      const copiedMessage = await page.evaluate(() => navigator.clipboard.readText());
+      check(copiedMessage.replace(/\r\n/g, '\n') === message, 'Clipboard did not receive the exact opened message.');
+      const [plaintextDownload] = await Promise.all([
+        page.waitForEvent('download'), page.getByRole('button', { name: 'Download', exact: false }).click(),
+      ]);
+      check(plaintextDownload.suggestedFilename() === 'opened-message.txt', 'Wrong plaintext download name.');
+      const plaintextStream = await plaintextDownload.createReadStream();
+      check(!!plaintextStream, 'No plaintext download stream.');
+      const plaintextChunks: Uint8Array[] = [];
+      if (plaintextStream) for await (const chunk of plaintextStream) plaintextChunks.push(chunk as Uint8Array);
+      check(Buffer.concat(plaintextChunks).toString('utf8') === message, 'Plaintext download contents changed.');
       await page.getByRole('button', { name: 'Clear desk' }).click();
+      await focused(page, '#envelope-input', `${name} clear result`);
+      check(await page.locator('#envelope-result').count() === 0, 'Clear desk retained the opened result.');
+      await page.getByLabel('Encrypted envelope', { exact: false }).fill(envelope);
+      await page.getByLabel('Passphrase', { exact: true }).fill(password);
+      await page.keyboard.press('Enter');
+      await page.getByRole('heading', { name: 'Opened message', exact: true }).waitFor();
+      await focused(page, '#envelope-result-heading', `${name} second opened result`);
+      await page.getByRole('button', { name: 'Open another envelope', exact: false }).click();
+      await focused(page, '#envelope-input', `${name} open another`);
+      check(await page.locator('#envelope-result').count() === 0, 'Open another retained the result.');
+      await page.getByRole('button', { name: 'Clear desk' }).click();
+      await focused(page, '#envelope-input', `${name} clear desk`);
       check(await page.locator('#envelope-result').count() === 0, 'Clear desk kept plaintext result.');
       check(await page.getByLabel('Passphrase', { exact: true }).inputValue() === '', 'Clear desk kept the passphrase.');
       check(page.url() === url, 'Private input changed the URL.');
@@ -131,6 +177,7 @@ try {
         await page.getByRole('button', { name: 'Clear desk' }).click();
         await page.evaluate(() => (window as unknown as { envelopeCrypto: { finish: () => Promise<void> } }).envelopeCrypto.finish());
         check(await page.locator('#envelope-result').count() === 0, 'A stale decryption exposed a message after clearing the desk.');
+        await focused(page, '#envelope-input', 'clear during decryption');
         console.log('Clear during native asynchronous decryption discards the obsolete plaintext.');
       }
     } finally {
@@ -142,7 +189,9 @@ try {
 } finally {
   try { await browser?.close(); }
   finally {
-    if ('closeAllConnections' in server.httpServer) server.httpServer.closeAllConnections();
-    await new Promise<void>((resolve, reject) => server.httpServer.close((error) => error ? reject(error) : resolve()));
+    if (server) {
+      if ('closeAllConnections' in server.httpServer) server.httpServer.closeAllConnections();
+      await new Promise<void>((resolve, reject) => server?.httpServer.close((error) => error ? reject(error) : resolve()));
+    }
   }
 }
