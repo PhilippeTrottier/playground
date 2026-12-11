@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { dock, obstacles, sentries, stepSeconds } from './core.ts';
+import { dock, patrolPositions, stepSeconds } from './core.ts';
 import type { Game } from './core.ts';
 
 interface Options {
@@ -9,9 +9,10 @@ interface Options {
   fail(message: string): void;
 }
 export function createScene(host: HTMLDivElement, options: Options): { dispose(): void } {
+  const course = options.read().game.course;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#84caca');
-  scene.fog = new THREE.Fog('#84caca', 48, 95);
+  scene.background = new THREE.Color(course.tint);
+  scene.fog = new THREE.Fog(course.tint, 48, 95);
   const camera = new THREE.PerspectiveCamera(47, 1, .1, 130);
   const resources = new Set<THREE.BufferGeometry | THREE.Material | THREE.Texture>();
   const instances: THREE.InstancedMesh[] = [];
@@ -81,7 +82,7 @@ export function createScene(host: HTMLDivElement, options: Options): { dispose()
     block(cream, sign * 11.95, .48, 0, .09, .09, 22);
     block(cream, 0, .48, sign * 10.95, 24, .09, .09);
   }
-  for (const cargo of obstacles) {
+  for (const cargo of course.obstacles) {
     const cargoMat = mat(cargo.color);
     shadow(cargo.x + .25, cargo.z + .15, Math.max(cargo.width, cargo.depth) * .72);
     block(cargoMat, cargo.x, cargo.height / 2, cargo.z, cargo.width, cargo.height, cargo.depth);
@@ -113,20 +114,20 @@ export function createScene(host: HTMLDivElement, options: Options): { dispose()
   for (const sign of [-1, 1]) block(cream, sign * .5, .15, dock.z, .16, .03, 1.1);
   block(cream, 0, .15, dock.z, 1.15, .03, .16);
 
-  const cores = Array.from({ length: 5 }, (_, i) => {
+  const cores = Array.from({ length: course.cores.length }, (_, i) => {
     const group = new THREE.Group(); scene.add(group);
     const gem = mesh(own(new THREE.OctahedronGeometry(.52)), yellow, 0, 1.1, 0, group);
     ring(.7, .045, teal, 0, .07, 0, group);
     const stalk = mesh(cylinder, cream, 0, .26, 0, group); stalk.scale.set(.24, .5, .24);
     const indicator = label(`${i + 1}`, 0, 2.15, 0, .5);
-    return { group, gem, indicator };
+    return { group, gem, indicator, collectedAt: -1 };
   });
-  const drones = Array.from({ length: 4 }, () => {
+  const drones = Array.from({ length: course.patrols.length }, () => {
     const group = new THREE.Group(); scene.add(group);
     const shield = ring(.95, .05, coral, 0, .12, 0, group);
-    const orb = mesh(ball, coral, 0, 1.7, 0, group); orb.scale.set(.55, .38, .55);
-    block(navy, 0, 1.73, .44, .52, .12, .15, group);
-    const rotors = new THREE.Group(); rotors.position.y = 2.14; group.add(rotors);
+    const orb = mesh(ball, coral, 0, 2.2, 0, group); orb.scale.set(.55, .38, .55);
+    block(navy, 0, 2.23, .44, .52, .12, .15, group);
+    const rotors = new THREE.Group(); rotors.position.y = 2.64; group.add(rotors);
     block(navy, 0, 0, 0, 1.5, .04, .12, rotors);
     block(navy, 0, 0, 0, .12, .04, 1.5, rotors);
     const ground = shadow(0, 0, 1.1);
@@ -146,7 +147,7 @@ export function createScene(host: HTMLDivElement, options: Options): { dispose()
   block(teal, 0, .9, -.27, .5, .3, .4, rover);
   block(navy, -.28, 1.1, -.3, .045, .5, .045, rover);
   mesh(ball, coral, -.28, 1.38, -.3, rover).scale.setScalar(.1);
-  const cargoGems = Array.from({ length: 5 }, (_, i) => {
+  const cargoGems = Array.from({ length: course.cores.length }, (_, i) => {
     const gem = mesh(own(new THREE.OctahedronGeometry(.16)), yellow, (i % 3 - 1) * .22, 1.12 + Math.floor(i / 3) * .2, -.26, rover);
     return gem;
   });
@@ -222,14 +223,18 @@ export function createScene(host: HTMLDivElement, options: Options): { dispose()
     for (const [i, core] of cores.entries()) {
       const location = game.cores[i]!;
       core.group.position.set(location.x, 0, location.z);
-      core.group.visible = !location.collected;
-      core.gem.position.y = 1.12 + (reduced || game.phase === 'paused' ? 0 : Math.sin(time * 2.5 + i) * .13);
+      core.group.visible = true;
+      if (location.collected && core.collectedAt < 0) core.collectedAt = time;
+      const transfer = location.collected ? (reduced ? 1 : Math.min(1, (time - core.collectedAt) / .36)) : 0;
+      core.gem.visible = !location.collected || transfer < 1;
+      core.gem.position.set((x-location.x)*transfer, 1.12 + Math.sin(transfer*Math.PI)*1.3 + (reduced || game.phase === 'paused' || location.collected ? 0 : Math.sin(time*2.5+i)*.13), (z-location.z)*transfer);
+      core.gem.scale.setScalar(1-transfer*.65);
       core.gem.rotation.y = reduced ? .4 : time * .9;
       if (core.indicator) { core.indicator.visible = !location.collected; core.indicator.position.set(location.x, 2.3, location.z); }
       cargoGems[i]!.visible = i < game.count;
     }
     const renderTime = playing ? Math.max(0, game.time - stepSeconds + amount * stepSeconds) : game.time;
-    const patrols = sentries(renderTime, game.seed);
+    const patrols = patrolPositions(renderTime, game.course);
     for (const [i, drone] of drones.entries()) {
       const position = patrols[i]!;
       drone.group.position.set(position.x, 0, position.z);
@@ -237,7 +242,7 @@ export function createScene(host: HTMLDivElement, options: Options): { dispose()
       drone.rotors.rotation.y = reduced ? .4 : time * 17;
       drone.shield.scale.setScalar(reduced ? 1 : 1 + Math.sin(time * 4 + i) * .04);
     }
-    dockRing.material = game.count >= 3 ? yellow : cream;
+    dockRing.material = game.count >= game.course.quota ? yellow : cream;
     if (dockBeacon) dockBeacon.visible = game.phase !== 'ready';
     for (const [i, particle] of particles.entries()) {
       const celebrate = game.event === 'core' || game.event === 'won';
@@ -261,6 +266,7 @@ export function createScene(host: HTMLDivElement, options: Options): { dispose()
     renderer?.render(scene, camera);
     needsRender = false;
     host.dataset['renderFrame'] = String(++frameCount);
+    host.dataset['rover'] = JSON.stringify({ x, z, heading: rover.rotation.y });
     if (playing && dt > 0 && sampleCount < 100) {
       sampleCount++; sampleTime += dt;
       if (sampleCount === 100 && sampleTime / sampleCount > .027 && renderer) {
