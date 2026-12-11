@@ -1,0 +1,9 @@
+{
+  "slug": "sunroom-solitaire",
+  "title": "Sunroom solitaire",
+  "description": "Clear a sunlit 3D card table in a quick game of Golf solitaire. Build rank chains, plan through seven open columns, and try another deal.",
+  "added": "2026-12-11",
+  "tags": ["games", "3d", "cards", "solitaire"],
+  "thumbnail": "assets/thumbnail.svg",
+  "devices": ["desktop", "mobile"]
+}
