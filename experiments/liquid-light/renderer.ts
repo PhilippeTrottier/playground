@@ -1,12 +1,15 @@
 import { fragment, vertex } from './shaders.ts';
 import { allocateResources } from './resources.ts';
-import { drawingSize, nextTime, palettes } from './settings.ts';
+import { drawingSize, nextQuality, nextTime, palettes } from './settings.ts';
 import type { Scene } from './settings.ts';
+import { addWake, advanceWakes, approach } from './interaction.ts';
+import type { Point, Wake } from './interaction.ts';
 
 export interface Renderer {
   update(scene: Scene): void;
   play(playing: boolean): void;
   pointer(x: number, y: number): void;
+  ripple(x: number, y: number, strength?: number): void;
   time(): number;
   resetPointer(): void;
   capture(): Promise<Blob>;
@@ -74,14 +77,21 @@ export function createRenderer(
     seed: context.getUniformLocation(program, 'u_seed'),
     scale: context.getUniformLocation(program, 'u_scale'),
     palette: context.getUniformLocation(program, 'u_palette'),
+    wakes: context.getUniformLocation(program, 'u_wakes[0]'),
   };
   let scene = initial;
   let time = initial.time;
-  let pointer: [number, number] = [0, 0];
+  let pointer: Point = [0, 0];
+  let target: Point = [0, 0];
+  let wakes: Wake[] = [];
+  const wakeData = new Float32Array(12);
   let playing = false;
   let frame = 0;
   let last = 0;
   let destroyed = false;
+  let quality = 1;
+  let sampleTime = 0;
+  let sampleFrames = 0;
 
   function draw(): void {
     if (destroyed || context.isContextLost()) return;
@@ -89,6 +99,7 @@ export function createRenderer(
       canvas.clientWidth,
       canvas.clientHeight,
       window.devicePixelRatio,
+      quality,
     );
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
@@ -101,11 +112,29 @@ export function createRenderer(
     context.uniform1f(uniforms.seed, scene.seed % 10_000);
     context.uniform1f(uniforms.scale, scene.scale);
     context.uniform1i(uniforms.palette, palettes.indexOf(scene.palette));
+    wakeData.fill(0);
+    wakes.forEach((wake, index) => {
+      wakeData.set([...wake.point, wake.age, wake.strength], index * 4);
+    });
+    context.uniform4fv(uniforms.wakes, wakeData);
     context.drawArrays(context.TRIANGLES, 0, 3);
   }
   function tick(now: number): void {
     if (!playing || destroyed || document.hidden) return;
-    time = nextTime(time, last ? (now - last) / 1_000 : 0, scene.speed);
+    const elapsed = last ? now - last : 0;
+    const seconds = Math.min(elapsed / 1_000, 0.05);
+    if (elapsed > 0 && elapsed < 250) {
+      sampleTime += elapsed;
+      sampleFrames++;
+      if (sampleFrames >= 60) {
+        quality = nextQuality(quality, sampleTime / sampleFrames);
+        sampleFrames = 0;
+        sampleTime = 0;
+      }
+    }
+    time = nextTime(time, seconds, scene.speed);
+    pointer = approach(pointer, target, seconds);
+    wakes = advanceWakes(wakes, seconds);
     last = now;
     draw();
     frame = requestAnimationFrame(tick);
@@ -113,6 +142,8 @@ export function createRenderer(
   function resume(): void {
     cancelAnimationFrame(frame);
     last = 0;
+    sampleFrames = 0;
+    sampleTime = 0;
     if (playing && !document.hidden && !destroyed) frame = requestAnimationFrame(tick);
   }
   function visibility(): void {
@@ -130,20 +161,37 @@ export function createRenderer(
   draw();
   return {
     update(next) {
-      if (next.time !== scene.time || next.seed !== scene.seed) time = next.time;
+      if (next.time !== scene.time || next.seed !== scene.seed) {
+        time = next.time;
+        wakes = [];
+      }
       scene = next;
       draw();
     },
     play(value) {
       playing = value;
+      // Stills and shared links use the full budget, independent of adaptive playback history.
+      if (!value && quality !== 1) {
+        quality = 1;
+        draw();
+      }
       resume();
     },
     pointer(x, y) {
-      pointer = [Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y))];
+      target = [Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y))];
+      if (!playing) {
+        pointer = target;
+        draw();
+      }
+    },
+    ripple(x, y, strength = 1) {
+      wakes = addWake(wakes, [x, y], strength);
       if (!playing) draw();
     },
     resetPointer() {
       pointer = [0, 0];
+      target = [0, 0];
+      wakes = [];
       draw();
     },
     time: () => time,

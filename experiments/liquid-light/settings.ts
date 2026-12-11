@@ -28,14 +28,20 @@ export function readScene(query: string): Scene {
   };
 }
 
-export function drawingSize(width: number, height: number, pixelRatio: number): [number, number] {
-  const ratio = Math.min(Math.max(pixelRatio, 1), 1.5);
+export function drawingSize(width: number, height: number, pixelRatio: number, quality = 1): [number, number] {
+  const ratio = Math.min(Math.max(pixelRatio, 1), 1.5) * quality;
   const pixels = Math.max(1, width * height * ratio * ratio);
   const budget = Math.min(1, Math.sqrt(1_400_000 / pixels));
   return [
     Math.max(1, Math.round(width * ratio * budget)),
     Math.max(1, Math.round(height * ratio * budget)),
   ];
+}
+
+export function nextQuality(quality: number, averageMs: number): number {
+  if (averageMs > 22) return Math.max(0.45, quality * Math.sqrt(17 / averageMs));
+  if (averageMs < 17) return Math.min(1, quality + 0.04);
+  return quality;
 }
 
 export function nextTime(time: number, seconds: number, speed: number): number {

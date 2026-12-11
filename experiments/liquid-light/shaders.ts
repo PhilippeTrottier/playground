@@ -11,6 +11,7 @@ uniform float u_time;
 uniform float u_seed;
 uniform float u_scale;
 uniform int u_palette;
+uniform vec4 u_wakes[3];
 out vec4 outColor;
 
 float hash(vec2 p) {
@@ -18,20 +19,48 @@ float hash(vec2 p) {
   p += dot(p, p + 45.32);
   return fract(p.x * p.y);
 }
-float noise(vec2 p) {
+// Value and analytic gradient: one field evaluation gives smooth normals at every pixel.
+vec3 noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1,0)), f.x),
-             mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+  vec2 blend = f * f * (3.0 - 2.0 * f);
+  vec2 slope = 6.0 * f * (1.0 - f);
+  float a = hash(i), b = hash(i + vec2(1,0));
+  float c = hash(i + vec2(0,1)), d = hash(i + vec2(1,1));
+  return vec3(mix(mix(a,b,blend.x), mix(c,d,blend.x), blend.y),
+              mix(b-a,d-c,blend.y) * slope.x,
+              mix(c-a,d-b,blend.x) * slope.y);
 }
-float field(vec2 p) {
+vec3 field(vec2 p) {
+  vec3 ripple = vec3(0.0);
+  for (int i = 0; i < 3; i++) {
+    vec4 wake = u_wakes[i];
+    if (wake.w > 0.0) {
+      vec2 center = wake.xy * u_resolution / min(u_resolution.x, u_resolution.y) * 1.7 * u_scale + u_pointer * 0.35;
+      vec2 offset = p - center;
+      float d = length(offset);
+      float ring = d - wake.z * 1.65;
+      float envelope = exp(-ring * ring * 1.6 - wake.z * 0.72);
+      float phase = d * 8.0 - wake.z * 11.0;
+      float amplitude = envelope * 0.2 * wake.w;
+      float slope = amplitude * (8.0 * cos(phase) - 3.2 * ring * sin(phase));
+      ripple += vec3(sin(phase) * amplitude, slope * offset / max(d,0.001));
+    }
+  }
   float t = u_time * 0.13;
   p += vec2(u_seed * 0.017, u_seed * 0.011);
-  float warp = noise(p * 1.1 + vec2(t, -t * 0.5));
+  vec3 warp = noise(p * 1.1 + vec2(t, -t * 0.5));
+  warp.yz *= 1.1;
+  vec2 dx = vec2(1.0, -0.78 * sin(p.x * 1.2 - t));
+  vec2 dy = vec2(0.845 * cos(p.y * 1.3 + t), 1.0);
   p += vec2(sin(p.y * 1.3 + t), cos(p.x * 1.2 - t)) * 0.65;
-  float folds = sin(p.x * 2.0 + p.y * 0.9 + warp * 3.5 + t);
-  folds += sin(p.y * 2.5 - p.x * 0.7 + warp * 1.5 - t * 0.8) * 0.55;
-  return folds + noise(p * 3.2 + t * 0.3) * 0.12;
+  float first = p.x * 2.0 + p.y * 0.9 + warp.x * 3.5 + t;
+  float second = p.y * 2.5 - p.x * 0.7 + warp.x * 1.5 - t * 0.8;
+  vec2 firstSlope = vec2(dot(vec2(2.0,0.9),dx), dot(vec2(2.0,0.9),dy)) + warp.yz * 3.5;
+  vec2 secondSlope = vec2(dot(vec2(-0.7,2.5),dx), dot(vec2(-0.7,2.5),dy)) + warp.yz * 1.5;
+  vec3 detail = noise(p * 3.2 + t * 0.3);
+  vec2 detailSlope = vec2(dot(detail.yz,dx), dot(detail.yz,dy)) * 3.2;
+  return vec3(sin(first) + sin(second) * 0.55 + detail.x * 0.12,
+              cos(first) * firstSlope + cos(second) * secondSlope * 0.55 + detailSlope * 0.12) + ripple;
 }
 vec3 spectrum(float t) {
   if (u_palette == 1) return mix(vec3(0.018,0.06,0.15), vec3(0.2,0.95,0.77), 0.5 + 0.5 * cos(t * 6.283));
@@ -41,10 +70,9 @@ vec3 spectrum(float t) {
 void main() {
   vec2 uv = (gl_FragCoord.xy - u_resolution * 0.5) / min(u_resolution.x, u_resolution.y);
   vec2 p = uv * 3.4 * u_scale + u_pointer * 0.35;
-  float h = field(p);
-  float e = 0.012;
-  vec3 n = normalize(vec3((h - field(p + vec2(e,0))) / e,
-                          (h - field(p + vec2(0,e))) / e, 0.6));
+  vec3 surface = field(p);
+  float h = surface.x;
+  vec3 n = normalize(vec3(-surface.yz, 0.6));
   vec3 light = normalize(vec3(-0.5,0.8,1.1));
   float diffuse = max(dot(n, light), 0.0);
   float specular = pow(max(dot(reflect(-light,n), vec3(0,0,1)), 0.0), 42.0);
