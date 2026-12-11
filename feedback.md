@@ -25,3 +25,10 @@ Use this structure for new proposals; do not modify this template to submit one.
 ```
 
 ## Entries
+
+## 2026-12-10 - Compact experiment title in the shared header
+
+- Context/evidence: The owner supplied a desktop screenshot where Dice Orchard's large title and scenery push its main controls below the viewport, and suggested reclaiming the title area through the shared navigation row.
+- Proposal: Render an experiment title from metadata in a standardized compact position in the shared header, preserving its accessible heading and allowing the experiment body to start with the working interface.
+- Tradeoffs/scope: Requires reviewing header space on narrow screens, heading semantics, and existing experiments' headings. Keep experiment styling independent. Compact local titles are the immediate alternative and do not require infrastructure changes.
+- Owner input needed: Confirm whether to adopt this shared-header title convention and migrate existing experiments. The owner raised it as a possibility; the viewport and interaction-feedback guidance has been updated independently. Current work is not blocked.

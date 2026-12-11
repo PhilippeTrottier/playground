@@ -13,6 +13,18 @@ An experiment is a finished experience, not a prototype excused by its name. Aim
 
 Do not pad scope with features at the expense of finish. Avoid close duplicates and superficial variations of existing experiments. Choose layout and visual identity for the specific experience; existing experiments are optional references, not templates. Before finishing, critique and refine the actual experience against its purpose. Passing checks alone does not establish quality.
 
+## Viewport layout and interaction feedback
+
+Design the complete primary experience to fit within the available viewport on supported devices, with no page scrolling needed to play or perform the main task. The footer and collapsed About/details section may sit below the fold. Account for the shared header and available height, not only screen width. Keep essential controls, current state, and outcomes visible together throughout normal interaction, including win/loss and restart states. Large documents, lists, and canvases may scroll or pan within their working area; this must not hide essential controls.
+
+Use compact titles and spacing. Reduce decorative scenery and reorganize secondary information before shrinking text or touch targets. Avoid a large title/hero above the working interface. Do not enforce fit by clipping content, disabling page scrolling, or scaling the entire interface into unreadability. Preserve scrolling/reflow for accessibility zoom, enlarged text, and unusually small viewports. On phones, account for changing browser chrome; use dynamic viewport sizing where appropriate. Separate mobile layouts remain welcome.
+
+Verify fit using actual viewport captures or element bounds, not only full-page screenshots. Include a short desktop viewport (for example 1366 by 768) and a representative supported phone (for example 390 by 844), plus smaller sizes when relevant. Check representative interaction/end states. These are reference sizes, not a restriction on supported screens or an excuse to clip at other sizes.
+
+Games and toys should feel responsive and tactile: provide purposeful feedback for hover and keyboard focus, click/tap/keyboard activation, and relevant success, failure, and restart events. Use simple animation and/or short sound effects suited to the experiment's identity; not every event needs both. Hover-only effects must not carry information unavailable to touch or keyboard users. Feedback must not delay input, obscure state, or affect deterministic rules.
+
+Keep sound user-initiated with an obvious mute control; do not play sound on page load or on hover before audio has been enabled by a user gesture. Avoid noisy repeated hover sounds and overlapping effect buildup. Respect reduced-motion preferences with immediate or restrained alternatives, and retain visible feedback when sound is muted. Test event wiring and cleanup in code where practical, then perform a brief browser check of the actual presentation; report any limits on verifying audible output.
+
 ## Game direction
 
 Favor fun, casual, replayable mini-games with the immediate appeal of classic browser games from the Newgrounds and Miniclip era: understandable rules, satisfying interactions, and enough depth or variation to invite another round. Card games, logic puzzles, construction challenges, and original ideas are all welcome.
