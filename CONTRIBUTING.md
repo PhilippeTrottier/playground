@@ -8,6 +8,7 @@ An experiment is a finished experience, not a prototype excused by its name. Aim
 
 - Tools: correct results, clear labels, semantic controls, keyboard usability, useful errors, thoughtful empty states, and convenient copy/export/reset actions where relevant.
 - Games: satisfying controls, coherent challenge or progression, clear feedback, and polished start, pause, restart, and end states where relevant.
+- Games and toys: use colorful, lively palettes with distinct hues and confident accents. Choose colors that express the experiment's own mood; maintain readable contrast and reinforce important states with shapes, labels, or icons as well as color.
 - Art: deliberate composition, color, motion, interaction, and performance. Provide an intentional initial scene rather than an empty canvas requiring discovery.
 - All experiments: an intentional thumbnail, supported-device UX, loading/failure states where needed, legible focus and contrast, and a compact useful explanation. Sound should be user-initiated and controllable. Respect reduced-motion preferences where applicable.
 

@@ -13,6 +13,7 @@ The application scaffold is implemented: a static gallery, generated experiment 
 - One experiment runs at a time. Opening multiple browser windows is the way to use several at once.
 - A small shared top bar contains the site name, the experiment title, basic navigation, and a return to the gallery. Games may hide it during fullscreen play.
 - Fit the complete primary interface within the available viewport on supported devices, excluding the footer and collapsed explanation. Prioritize usable controls and readable text over large titles, decorative space, or secondary panels; preserve accessible scrolling when zoom or unusually small windows require it.
+- Games and toys should be colorful and lively, with palettes suited to their individual identities and clear, accessible contrast.
 - Games and toys provide purposeful hover/focus, activation, and outcome feedback through simple animation and/or sound. Sound is user-initiated and controllable; motion respects reduced-motion preferences.
 - Experiments own their appearance. Utilities prioritize semantic HTML, usability, and accessibility; no shared component library is required.
 - Explanations and instructions live in a compact, initially collapsed details element. They should help people as well as search discovery.
