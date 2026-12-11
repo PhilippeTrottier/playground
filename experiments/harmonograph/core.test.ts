@@ -128,7 +128,7 @@ describe("idealized instrument", () => {
 });
 
 describe("complete drawing, scrubbing, and print", () => {
-  it("replays and scrubs one deterministic production trace without skipping its end", () => {
+  it("returns deterministic trace prefixes at requested times, including its final point", () => {
     const trace = createTrace(defaults);
     expect(createTrace(defaults).path).toBe(trace.path);
     expect(trace.points).toHaveLength(8001);
@@ -152,7 +152,7 @@ describe("complete drawing, scrubbing, and print", () => {
     ).toBe(4);
   });
 
-  it("advances through a complete run, clamps pauses and restarts, and changes only playback speed", () => {
+  it("bounds the elapsed-time arithmetic and applies a speed multiplier", () => {
     let time = 0;
     for (let frame = 0; frame < 450; frame++)
       time = advanceTime(time, 1 / 30, 8);

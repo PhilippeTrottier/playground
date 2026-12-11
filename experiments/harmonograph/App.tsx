@@ -3,7 +3,6 @@ import type { CSSProperties } from "react";
 import { updateQuery, useQueryString } from "../../src/shared/query-state.ts";
 import {
   activeStudy,
-  advanceTime,
   createTrace,
   DURATION,
   inks,
@@ -16,17 +15,16 @@ import {
 } from "./core.ts";
 import type { Settings } from "./core.ts";
 import { download, pngBlob } from "./export.ts";
+import {
+  createPlayback,
+  playbackForQuery,
+  playbackSpeeds,
+  transitionPlayback,
+} from "./playback.ts";
+import type { PlaybackAction } from "./playback.ts";
 import styles from "./styles.module.css";
 
 const previews = studies.map((study) => createTrace(study.settings, 0.08).path);
-const speeds = [1, 4, 8];
-
-interface Transport {
-  source: string;
-  time: number;
-  startedAt: number;
-  playing: boolean;
-}
 
 function Instrument({ settings, time }: { settings: Settings; time: number }) {
   const point = positionAt(settings, time);
@@ -102,18 +100,18 @@ export function App() {
     () => createTrace({ x, y, turn, decay, phase }),
     [x, y, turn, decay, phase],
   );
-  const [transport, setTransport] = useState<Transport>({
-    source: search,
-    time: scene.time,
-    startedAt: 0,
-    playing: false,
-  });
+  const [playback, setPlayback] = useState(() =>
+    createPlayback(search, scene.time),
+  );
+  const current = useMemo(
+    () => playbackForQuery(playback, search, scene.time),
+    [playback, search, scene.time],
+  );
   const [frame, setFrame] = useState({ source: search, time: scene.time });
-  const [speed, setSpeed] = useState(8);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const time = frame.source === search ? frame.time : scene.time;
-  const playing = transport.source === search && transport.playing;
+  const { playing, speed } = current;
   const study = activeStudy(scene.settings);
   const ink = inks.find((item) => item.id === scene.ink) ?? inks[0];
   const pen = positionAt(
@@ -124,8 +122,11 @@ export function App() {
   useEffect(() => {
     const restore = () => {
       const source = window.location.search;
-      setTransport((previous) => ({ ...previous, playing: false }));
-      setFrame({ source, time: readScene(source).time });
+      const time = readScene(source).time;
+      setPlayback((previous) =>
+        transitionPlayback(previous, { type: "restore", source, time }, 0),
+      );
+      setFrame({ source, time });
       setNotice("");
     };
     window.addEventListener("popstate", restore);
@@ -133,21 +134,17 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!playing) return;
+    if (!current.playing) return;
     let animation = 0;
     let lastFrame = 0;
     const tick = (now: number) => {
-      const next = advanceTime(
-        transport.time,
-        (now - transport.startedAt) / 1000,
-        speed,
-      );
-      if (now - lastFrame >= 32 || next === DURATION) {
-        setFrame({ source: search, time: next });
+      const next = transitionPlayback(current, { type: "tick" }, now);
+      if (now - lastFrame >= 32 || !next.playing) {
+        setFrame({ source: current.source, time: next.time });
         lastFrame = now;
       }
-      if (next >= DURATION) {
-        setTransport({ ...transport, time: DURATION, playing: false });
+      if (!next.playing) {
+        setPlayback(next);
         updateQuery({ t: String(DURATION) });
       } else {
         animation = window.requestAnimationFrame(tick);
@@ -155,13 +152,14 @@ export function App() {
     };
     const hide = () => {
       if (document.hidden) {
-        const next = advanceTime(
-          transport.time,
-          (performance.now() - transport.startedAt) / 1000,
-          speed,
+        const next = transitionPlayback(
+          current,
+          { type: "hidden" },
+          performance.now(),
         );
-        setTransport({ ...transport, time: next, playing: false });
-        updateQuery({ t: next.toFixed(3) });
+        setPlayback(next);
+        setFrame({ source: next.source, time: next.time });
+        updateQuery({ t: next.time.toFixed(3) });
       }
     };
     animation = window.requestAnimationFrame(tick);
@@ -170,12 +168,18 @@ export function App() {
       window.cancelAnimationFrame(animation);
       document.removeEventListener("visibilitychange", hide);
     };
-  }, [playing, transport, search, speed]);
+  }, [current]);
+
+  function applyPlayback(action: PlaybackAction, now: number) {
+    const next = transitionPlayback(current, action, now);
+    setPlayback(next);
+    setFrame({ source: next.source, time: next.time });
+    return next;
+  }
 
   function changeSettings(patch: Partial<Settings>, push = false) {
     setNotice("");
-    setTransport({ ...transport, playing: false });
-    setFrame({ source: search, time: DURATION });
+    applyPlayback({ type: "settings" }, 0);
     updateQuery(
       {
         ...settingsQuery({ ...scene.settings, ...patch }),
@@ -186,26 +190,17 @@ export function App() {
   }
 
   function scrub(value: number) {
-    setTransport({ ...transport, playing: false });
-    setFrame({ source: search, time: value });
+    applyPlayback({ type: "scrub", time: value }, 0);
     updateQuery({ t: value.toFixed(1) });
   }
 
   function togglePlayback() {
     setNotice("");
-    if (playing) {
-      setTransport({ ...transport, playing: false });
-      updateQuery({ t: time.toFixed(3) });
-    } else {
-      const start = time >= DURATION ? 0 : time;
-      setFrame({ source: search, time: start });
-      setTransport({
-        source: search,
-        time: start,
-        startedAt: performance.now(),
-        playing: true,
-      });
-    }
+    const next = applyPlayback(
+      { type: playing ? "pause" : "play" },
+      performance.now(),
+    );
+    if (!next.playing) updateQuery({ t: next.time.toFixed(3) });
   }
 
   async function save(format: "svg" | "png") {
@@ -238,11 +233,11 @@ export function App() {
   }
 
   async function share() {
-    setTransport({ ...transport, playing: false });
+    const next = applyPlayback({ type: "pause" }, performance.now());
     updateQuery({
       ...settingsQuery(scene.settings),
       ink: scene.ink,
-      t: time.toFixed(3),
+      t: next.time.toFixed(3),
     });
     try {
       await navigator.clipboard.writeText(window.location.href);
@@ -378,19 +373,15 @@ export function App() {
                 {playing ? "Pause" : time >= DURATION ? "Draw again" : "Play"}
               </button>
               <div className={styles["speed"]} aria-label="Playback speed">
-                {speeds.map((value) => (
+                {playbackSpeeds.map((value) => (
                   <button
                     key={value}
                     aria-pressed={speed === value}
                     onClick={() => {
-                      setSpeed(value);
-                      if (playing)
-                        setTransport({
-                          source: search,
-                          time,
-                          startedAt: performance.now(),
-                          playing: true,
-                        });
+                      applyPlayback(
+                        { type: "speed", speed: value },
+                        performance.now(),
+                      );
                     }}
                   >
                     {value}×
@@ -512,11 +503,15 @@ export function App() {
                 of the two swings.
               </p>
             </div>
-            <label className={styles["control"]}>
+            <div className={styles["control"]}>
               <span>
-                Table rotation <output>{turn.toFixed(3)}</output>
+                <label htmlFor="harmonograph-turn">Table rotation</label>
+                <output htmlFor="harmonograph-turn" aria-live="off">
+                  {turn.toFixed(3)}
+                </output>
               </span>
               <input
+                id="harmonograph-turn"
                 type="range"
                 min="-0.15"
                 max="0.15"
@@ -530,12 +525,16 @@ export function App() {
                 <span>ANTICLOCKWISE</span>
                 <span>CLOCKWISE</span>
               </span>
-            </label>
-            <label className={styles["control"]}>
+            </div>
+            <div className={styles["control"]}>
               <span>
-                Damping <output>{decay.toFixed(3)}</output>
+                <label htmlFor="harmonograph-decay">Damping</label>
+                <output htmlFor="harmonograph-decay" aria-live="off">
+                  {decay.toFixed(3)}
+                </output>
               </span>
               <input
+                id="harmonograph-decay"
                 type="range"
                 min="0"
                 max="0.025"
@@ -549,12 +548,16 @@ export function App() {
                 <span>KEEP SWINGING</span>
                 <span>SETTLE INWARD</span>
               </span>
-            </label>
-            <label className={styles["control"]}>
+            </div>
+            <div className={styles["control"]}>
               <span>
-                Starting phase <output>{phase}°</output>
+                <label htmlFor="harmonograph-phase">Starting phase</label>
+                <output htmlFor="harmonograph-phase" aria-live="off">
+                  {phase}°
+                </output>
               </span>
               <input
+                id="harmonograph-phase"
                 type="range"
                 min="0"
                 max="180"
@@ -564,7 +567,7 @@ export function App() {
                   changeSettings({ phase: Number(event.target.value) })
                 }
               />
-            </label>
+            </div>
             <div className={styles["inkChoice"]}>
               <span>INK</span>
               <div>
@@ -575,8 +578,11 @@ export function App() {
                     aria-pressed={scene.ink === item.id}
                     style={{ "--ink": item.color } as CSSProperties}
                     onClick={() => {
-                      setTransport({ ...transport, playing: false });
-                      updateQuery({ ink: item.id, t: time.toFixed(3) });
+                      const next = applyPlayback(
+                        { type: "pause" },
+                        performance.now(),
+                      );
+                      updateQuery({ ink: item.id, t: next.time.toFixed(3) });
                     }}
                   >
                     <span />
