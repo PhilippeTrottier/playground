@@ -183,6 +183,20 @@ describe('Cargo line production rules', () => {
     expect(parcelCount(jammed)).toBe(0);
   });
 
+  it('keeps unaccepted dock arrivals visible when another parcel jams the same beat', () => {
+    const concurrent = fixture(6, 1, [
+      { kind: 'source', direction: 'E', label: '1', dispatches: [{ cargo: 'A', beat: 1 }] },
+      { kind: 'dock', cargo: 'A' }, null,
+      { kind: 'source', direction: 'E', label: '2', dispatches: [{ cargo: 'B', beat: 1 }] },
+      { kind: 'dock', cargo: 'A' }, null,
+    ]);
+    const result = simulate(concurrent, {});
+    expect(result.status).toBe('jammed');
+    expect(result.delivered).toEqual({ A: 0, B: 0, C: 0 });
+    expect(result.transports.find((item) => item.id === '0-0')?.outcome).toBe('travel');
+    expect(result.transports.every((item) => item.outcome !== 'deliver')).toBe(true);
+  });
+
   it('stops infinite recirculation in bounded simulated time', () => {
     const loop = fixture(3, 2, [
       { kind: 'source', direction: 'E', label: '1', dispatches: [{ cargo: 'A', beat: 1 }] },

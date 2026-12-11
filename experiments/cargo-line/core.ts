@@ -19,6 +19,7 @@ export interface Level {
   maxBeats: number;
 }
 export interface Parcel { id: string; cargo: Cargo; cell: number; previous: number }
+export interface Transport extends Parcel { outcome: 'load' | 'travel' | 'deliver' | 'fault' }
 export interface Game {
   level: Level;
   settings: Readonly<Record<number, number>>;
@@ -26,6 +27,7 @@ export interface Game {
   status: Status;
   beat: number;
   parcels: readonly Parcel[];
+  transports: readonly Transport[];
   delivered: Readonly<Record<Cargo, number>>;
   fault: readonly number[];
   message: string;
@@ -71,7 +73,7 @@ export function createGame(level: Level, settings?: Readonly<Record<number, numb
   });
   return {
     level, settings: validated, visits: {}, status: 'ready', beat: 0,
-    parcels: [], delivered: { A: 0, B: 0, C: 0 }, fault: [], message: '',
+    parcels: [], transports: [], delivered: { A: 0, B: 0, C: 0 }, fault: [], message: '',
   };
 }
 
@@ -135,14 +137,19 @@ function advance(game: Game): Game {
       }
     }
   }
-  if (message) return { ...game, beat, visits, parcels: moves, status: 'jammed', fault: [...fault], message };
+  const transports: Transport[] = moves.map((parcel) => ({
+    ...parcel, outcome: fault.has(parcel.cell) || fault.has(parcel.previous) ? 'fault'
+      : game.level.tiles[parcel.cell]?.kind === 'dock' && !message ? 'deliver'
+        : parcel.cell === parcel.previous ? 'load' : 'travel',
+  }));
+  if (message) return { ...game, beat, visits, transports, parcels: moves, status: 'jammed', fault: [...fault], message };
   const delivered = { ...game.delivered };
   const parcels = moves.filter((parcel) => {
     if (game.level.tiles[parcel.cell]?.kind !== 'dock') return true;
     delivered[parcel.cargo]++;
     return false;
   });
-  const next: Game = { ...game, beat, visits, delivered, parcels };
+  const next: Game = { ...game, beat, visits, delivered, parcels, transports };
   if (parcelCount(next) === totalParcels(game.level)) {
     return { ...next, status: 'won', message: `All ${parcelCount(next)} parcels delivered in ${beat} beats. A clear line!` };
   }

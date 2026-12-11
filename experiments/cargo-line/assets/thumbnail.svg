@@ -10,7 +10,7 @@
   <circle cx="592" cy="-5" r="126" fill="#e2dfc6"/>
   <text x="35" y="43" font-family="system-ui,sans-serif" font-weight="900" letter-spacing="3" font-size="12" fill="#183744">TURN. SORT. DELIVER.</text>
   <rect x="500" y="23" width="104" height="29" rx="14" fill="#234652"/>
-  <text x="552" y="42" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" font-weight="800" letter-spacing="1" fill="#fff8e9">6 SHIFTS</text>
+  <text x="552" y="42" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" font-weight="800" letter-spacing="1" fill="#fff8e9">CONTRACTS</text>
   <rect x="30" y="72" width="432" height="300" rx="16" fill="#bbc4b4"/>
   <rect x="30" y="66" width="432" height="300" rx="16" fill="#f9f5e9" stroke="#183744" stroke-width="2"/>
   <text x="48" y="88" font-family="system-ui,sans-serif" font-size="9" letter-spacing="2" font-weight="800" fill="#537368">ROUTING FLOOR</text>
@@ -39,5 +39,5 @@
   <use href="#A" x="503" y="225"/><use href="#B" x="549" y="225"/><use href="#A" x="595" y="225"/>
   <rect x="484" y="268" width="124" height="43" rx="9" fill="#224f59"/>
   <text x="546" y="294" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="800" fill="#fff9e9">DISPATCH →</text>
-  <text x="488" y="341" font-family="system-ui,sans-serif" font-size="11" fill="#506b6b">A little route logic.</text>
+  <text x="488" y="341" font-family="system-ui,sans-serif" font-size="11" fill="#506b6b">New dispatches to solve.</text>
 </svg>
