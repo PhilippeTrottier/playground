@@ -1,282 +1,288 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
-import { BALL, LAUNCH, clampAngle, createGame, fire, guidePoints, positionAt, traceShot, usefulAngle } from './core.ts';
-import type { Game, Point, Shot } from './core.ts';
-import { rooms } from './rooms.ts';
+import { updateQuery, useQueryString } from '../../src/shared/query-state.ts';
+import { storageKey } from '../../src/shared/storage.ts';
+import { BALL, LAUNCH, clampAngle, createGame, fire, positionAt } from './core.ts';
+import type { Game, Point, Room, Shot, Waypoint } from './core.ts';
+import { advanceFlight, flightTail, newFlight } from './flight.ts';
+import { difficulties, difficultyNames, parseChallenge } from './rooms.ts';
+import type { Challenge, Difficulty } from './rooms.ts';
+import { WorkshopSound } from './sound.ts';
 import styles from './styles.module.css';
 
-const ringColors = ['#f9e65c', '#fb819c', '#7ff1cf', '#d8b8ff', '#ffaf6b', '#8edfff'];
-function line(points: readonly Point[]): string {
-  return points.map((point) => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ');
-}
-function bearing(angle: number): string {
-  const offset = angle + 90;
-  return `${offset > 0 ? '+' : ''}${offset.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}°`;
+const colors = ['#ffe660', '#ff8dad', '#7ff1cf', '#d6b7ff', '#ffb16b', '#8edfff'];
+const line = (points: readonly Point[]): string => points.map((point) => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ');
+const bearing = (angle: number): string => `${angle + 90 > 0 ? '+' : ''}${Number((angle + 90).toFixed(2))}°`;
+const muteKey = storageKey('ricochet-workshop', 'muted');
+
+function savedMute(): boolean {
+  try { return localStorage.getItem(muteKey) === 'true'; } catch { return false; }
 }
 
-export function App() {
-  const [roomIndex, setRoomIndex] = useState(0);
-  const [revision, setRevision] = useState(0);
-  const [game, setGame] = useState(() => createGame(rooms[0]!));
-  const [angle, setAngle] = useState(-115);
-  const [history, setHistory] = useState<Game[]>([]);
-  const [shot, setShot] = useState<Shot | null>(null);
-  const [travel, setTravel] = useState(0);
-  const [completed, setCompleted] = useState<number[]>([]);
-  const [message, setMessage] = useState('Clear every ring. You have two shots.');
-  const [hinted, setHinted] = useState(false);
-  const aimControl = useRef<HTMLInputElement>(null);
-  const room = game.room;
-  const busy = shot !== null;
-  const previous = history.at(-1);
-  const preview = useMemo(() => guidePoints(traceShot(room, angle, [])), [room, angle]);
-  const ball = shot ? positionAt(shot, travel) : LAUNCH;
-  const final = !busy && game.status !== 'ready';
-  const cleared = final && game.status === 'cleared';
-  const lastHitCount = game.lastShot?.hits.length ?? 0;
-  const contactRings = shot?.points.filter((point) =>
-    point.distance <= travel && travel - point.distance < 110 && point.kind !== 'launch',
-  ) ?? [];
-  const eyebrow = busy ? lastHitCount + ' RING CHAIN'
-    : cleared ? (roomIndex === rooms.length - 1 ? 'FINALE COMPLETE' : 'BEAUTIFUL BANK SHOT')
-      : final ? 'NO SHOTS LEFT' : 'A LITTLE GEOMETRY. A BIG PAYOFF.';
-  const status = busy ? 'Watch the chain…' : cleared ? 'Room cleared!' : final ? 'One more try?' : 'Line up a chain';
-  const shownRemaining = busy && previous
-    ? previous.remaining.filter((id) => !shot.points.some((point) => point.target === id && point.distance <= travel))
-    : game.remaining;
+function Flight({ shot, paused, onContact, onComplete }: { shot: Shot; paused: boolean; onContact: (event: Waypoint) => void; onComplete: () => void }) {
+  const group = useRef<SVGGElement>(null);
+  const ball = useRef<SVGGElement>(null);
+  const trail = useRef<SVGPolylineElement>(null);
+  const effects = useRef<SVGGElement>(null);
+  const clock = useRef(newFlight());
+  const ending = useRef(0);
+  const contact = useEffectEvent(onContact);
+  const complete = useEffectEvent(onComplete);
 
   useEffect(() => {
-    if (!shot) return;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const started = performance.now();
+    if (paused) return;
     let frame = 0;
-    const finish = () => {
-      setTravel(shot.distance);
-      setShot(null);
-    };
+    let previous = performance.now();
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const animate = (now: number) => {
-      const distance = reduced ? shot.distance : Math.min(shot.distance, (now - started) * 1.3);
-      setTravel(distance);
-      if (distance >= shot.distance) finish();
-      else frame = requestAnimationFrame(animate);
-    };
-    const hidden = () => {
-      if (document.hidden) finish();
+      const delta = Math.max(0, Math.min(64, now - previous));
+      previous = now;
+      const next = advanceFlight(shot, clock.current, delta);
+      clock.current = next.clock;
+      next.events.forEach(contact);
+      const point = positionAt(shot, clock.current.distance);
+      ball.current?.setAttribute('transform', `translate(${point.x} ${point.y})`);
+      group.current?.setAttribute('data-distance', String(clock.current.distance));
+      if (!reduced) trail.current?.setAttribute('points', line(flightTail(shot, clock.current.distance)));
+      const recent = shot.points.filter((item) => item.kind !== 'launch' && item.kind !== 'end' && item.distance <= clock.current.distance && clock.current.distance - item.distance < 120).slice(-8);
+      [...(effects.current?.children ?? [])].forEach((element, index) => {
+        const hit = recent[index];
+        const age = hit ? (clock.current.distance - hit.distance) / 120 : 1;
+        element.setAttribute('opacity', reduced ? '0' : String(1 - age));
+        if (!hit) return;
+        element.setAttribute('cx', String(hit.x));
+        element.setAttribute('cy', String(hit.y));
+        element.setAttribute('r', String(8 + age * 25));
+        element.setAttribute('stroke', hit.kind === 'target' ? '#ffe660' : hit.kind === 'bumper' ? '#ff96b4' : '#c4e4ff');
+      });
+      if (clock.current.done) {
+        ending.current += delta;
+        group.current?.setAttribute('opacity', String(Math.max(0, 1 - ending.current / 180)));
+        if (ending.current >= 180) { complete(); return; }
+      }
+      frame = requestAnimationFrame(animate);
     };
     frame = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(frame);
+  }, [shot, paused]);
+
+  return <g ref={group} data-flight="active" data-distance="0" pointerEvents="none">
+    <polyline ref={trail} fill="none" stroke="#fff0a3" strokeWidth="4" strokeLinecap="round" opacity=".65" />
+    <g ref={effects} fill="none" strokeWidth="2.5">{Array.from({ length: 8 }, (_, index) => <circle key={index} opacity="0" />)}</g>
+    <g ref={ball} transform={`translate(${LAUNCH.x} ${LAUNCH.y})`} data-ball="flight"><circle r="13" fill="#fff6b6" opacity=".24" /><circle r={BALL} fill="#fffde8" stroke="#fff" strokeWidth="1.5" /></g>
+  </g>;
+}
+
+function Session({ challenge, room }: { challenge: Challenge; room: Room }) {
+  const [game, setGame] = useState(() => createGame(room));
+  const [angle, setAngle] = useState(-115);
+  const [history, setHistory] = useState<Game[]>([]);
+  const [flight, setFlight] = useState<{ next: Game; shot: Shot; id: number } | null>(null);
+  const [hits, setHits] = useState<string[]>([]);
+  const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(savedMute);
+  const [expanded, setExpanded] = useState(false);
+  const [message, setMessage] = useState('Clear every ring. Drag the field to aim.');
+  const root = useRef<HTMLDivElement>(null);
+  const sound = useRef<WorkshopSound | null>(null);
+  const shotNumber = useRef(0);
+  const busy = flight !== null;
+  const final = !busy && game.status !== 'ready';
+  const remaining = busy ? game.remaining.filter((id) => !hits.includes(id)) : game.remaining;
+  const shotsLeft = Math.max(0, room.shots - game.shotsUsed - (busy ? 1 : 0));
+
+  useEffect(() => {
+    const audio = new WorkshopSound();
+    sound.current = audio;
+    const hidden = () => { if (document.hidden) { setPaused(true); audio.stop(); } };
+    const fullscreen = () => { if (document.fullscreenElement === root.current) setExpanded(true); else setExpanded(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !document.fullscreenElement) setExpanded(false); };
     document.addEventListener('visibilitychange', hidden);
+    document.addEventListener('fullscreenchange', fullscreen);
+    document.addEventListener('keydown', escape);
     return () => {
-      cancelAnimationFrame(frame);
+      audio.dispose();
+      sound.current = null;
       document.removeEventListener('visibilitychange', hidden);
+      document.removeEventListener('fullscreenchange', fullscreen);
+      document.removeEventListener('keydown', escape);
     };
-  }, [shot]);
+  }, []);
+  useEffect(() => { sound.current?.setMuted(muted); }, [muted]);
 
-  function changeAngle(next: number) {
-    setAngle(Math.round(clampAngle(next) * 4) / 4);
-    setHinted(false);
-  }
-
+  function activate() { sound.current?.activate(); }
+  function changeAngle(next: number) { setAngle(Math.round(clampAngle(next) * 4) / 4); }
   function launch() {
     if (busy || game.status !== 'ready') return;
+    activate();
     const next = fire(game, angle);
+    if (!next.lastShot) return;
     setHistory([...history, game]);
+    setHits([]);
+    setPaused(false);
+    setFlight({ next, shot: next.lastShot, id: ++shotNumber.current });
+    setMessage('Ball in flight');
+    sound.current?.play('launch');
+  }
+  function contact(event: Waypoint) {
+    if (event.kind === 'target' && event.target) {
+      const id = event.target;
+      const chain = flight?.shot.hits.indexOf(id) ?? 0;
+      setHits((old) => [...old, id]);
+      sound.current?.play('target', chain);
+    } else if (event.kind === 'wall' || event.kind === 'bumper') sound.current?.play(event.kind);
+  }
+  function finish() {
+    if (!flight) return;
+    const next = flight.next;
+    const count = flight.shot.hits.length;
     setGame(next);
-    setTravel(0);
-    setShot(next.lastShot);
-    const count = next.lastShot?.hits.length ?? 0;
-    setMessage(next.status === 'cleared'
-      ? `${room.name} cleared in ${next.shotsUsed} ${next.shotsUsed === 1 ? 'shot' : 'shots'}!`
-      : next.status === 'failed'
-        ? `${next.remaining.length} ${next.remaining.length === 1 ? 'ring' : 'rings'} left. Undo a shot or try a new line.`
-        : count > 0
-          ? `${count} ${count === 1 ? 'ring' : 'rings'} collected. ${room.shots - next.shotsUsed} shot left.`
-          : 'A near miss. Undo and adjust the angle, or try another line.');
-    if (next.status === 'cleared') {
-      setCompleted((old) => old.includes(roomIndex) ? old : [...old, roomIndex]);
+    setFlight(null);
+    setMessage(next.status === 'cleared' ? `All rings in ${next.shotsUsed} shots. Try a fresh room.`
+      : next.status === 'failed' ? `${next.remaining.length} ${next.remaining.length === 1 ? 'ring' : 'rings'} left. Undo or restart to try another line.`
+        : count === 0 ? 'No rings this time. Adjust your angle or undo.' : `${count} collected. ${next.remaining.length} to go.`);
+    if (next.status === 'cleared') sound.current?.play('success');
+    else if (next.status === 'failed') sound.current?.play('failure');
+    else if (count === 0) sound.current?.play('miss');
+  }
+  function reset() {
+    activate();
+    sound.current?.stop();
+    sound.current?.play('reset');
+    setFlight(null); setPaused(false); setHits([]); setHistory([]); setGame(createGame(room));
+    setMessage('Room restarted. Aim for a chain.');
+  }
+  function undo() {
+    const previous = history.at(-1);
+    if (!previous) return;
+    activate(); sound.current?.stop(); sound.current?.play('reset');
+    setFlight(null); setPaused(false); setHits([]); setGame(previous); setHistory(history.slice(0, -1));
+    setMessage('Shot taken back. Try a different angle.');
+  }
+  function pause() {
+    activate(); sound.current?.stop(); setPaused(!paused);
+  }
+  function toggleSound() {
+    activate(); sound.current?.setMuted(!muted); setMuted(!muted);
+    try { localStorage.setItem(muteKey, String(!muted)); } catch { /* Sound still works without storage. */ }
+    if (muted) sound.current?.play('reset');
+  }
+  async function immerse() {
+    activate();
+    if (expanded) {
+      if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined);
+      setExpanded(false);
+    } else {
+      setExpanded(true);
+      await root.current?.requestFullscreen?.().catch(() => undefined);
     }
   }
-
-  function selectRoom(index: number) {
-    setRoomIndex(index);
-    setRevision((value) => value + 1);
-    setGame(createGame(rooms[index]!));
-    setHistory([]);
-    setShot(null);
-    setTravel(0);
-    setAngle(-115);
-    setHinted(false);
-    setMessage(`Clear every ring. You have ${rooms[index]!.shots} shots.`);
+  function newRoom(difficulty: Difficulty = challenge.difficulty) {
+    updateQuery({ seed: String(challenge.seed % 999999999 + 1), level: difficulty }, 'push');
   }
-
-  function undo() {
-    if (!previous) return;
-    setShot(null);
-    setGame(previous);
-    setHistory(history.slice(0, -1));
-    setTravel(0);
-    setMessage('Shot taken back. Try a different angle.');
-    setHinted(false);
-  }
-
-  function hint() {
-    const best = usefulAngle(game);
-    setAngle(best.angle);
-    setHinted(true);
-    setMessage(`A useful angle is lined up for ${best.hits} ${best.hits === 1 ? 'ring' : 'rings'}. Fire when ready.`);
-    aimControl.current?.focus();
-  }
-
   function pointAim(event: PointerEvent<SVGSVGElement>) {
     if (busy || final) return;
     const bounds = event.currentTarget.getBoundingClientRect();
     const x = (event.clientX - bounds.left) / bounds.width * 600;
     const y = (event.clientY - bounds.top) / bounds.height * 600;
-    const next = y >= LAUNCH.y ? (x < LAUNCH.x ? -165 : -15) : Math.atan2(y - LAUNCH.y, x - LAUNCH.x) * 180 / Math.PI;
-    changeAngle(next);
+    changeAngle(y >= LAUNCH.y ? (x < LAUNCH.x ? -165 : -15) : Math.atan2(y - LAUNCH.y, x - LAUNCH.x) * 180 / Math.PI);
   }
 
-  return (
-    <div className={styles['root']}>
-      <div className={styles['workshop']}>
-        <div className={styles['roomBar']}>
-          <div className={styles['roomName']}>
-            <span>ROOM {String(roomIndex + 1).padStart(2, '0')} / 06</span>
-            <h2>{room.name}</h2>
-          </div>
-          <nav className={styles['rooms']} aria-label="Choose a room">
-            {rooms.map((item, index) => (
-              <button key={item.name} aria-label={`Room ${index + 1}: ${item.name}${completed.includes(index) ? ', cleared' : ''}`}
-                aria-current={index === roomIndex ? 'step' : undefined}
-                onClick={() => selectRoom(index)}>
-                {completed.includes(index) ? <span aria-hidden="true">✓</span> : index + 1}
-              </button>
-            ))}
-          </nav>
+  return <div ref={root} className={`${styles['root']} ${expanded ? styles['expanded'] : ''}`}>
+    <div className={styles['workshop']}>
+      <div className={styles['toolbar']}>
+        <div><h2>{room.name}</h2><span>ROOM #{challenge.seed}</span></div>
+        <div className={styles['tools']}>
+          <button onClick={toggleSound} aria-label={muted ? 'Unmute sound' : 'Mute sound'}>{muted ? 'Sound off' : 'Sound on'}</button>
+          <button onClick={() => { void immerse(); }} aria-label={expanded ? 'Exit expanded view' : 'Expand game'}>{expanded ? 'Exit ↙' : 'Expand ↗'}</button>
         </div>
-
-        <div className={styles['playArea']}>
-          <section key={revision} className={styles['cabinet']} aria-label="Ricochet room">
-            <div className={styles['boardTop']}>
-              <span><i />{busy ? 'BALL IN PLAY' : final ? 'ROUND COMPLETE' : 'READY TO RICOCHET'}</span>
-              <span>{room.targets.length - shownRemaining.length} / {room.targets.length} RINGS</span>
+      </div>
+      <div className={styles['playArea']}>
+        <section className={styles['cabinet']} aria-label="Ricochet room">
+          <div className={styles['boardTop']}><span>{busy ? paused ? 'PAUSED' : 'BALL IN PLAY' : game.status === 'cleared' ? 'ROOM CLEAR' : 'AIM & FIRE'}</span><span>{room.targets.length - remaining.length} / {room.targets.length} RINGS</span></div>
+          <div className={styles['boardWrap']}>
+            <svg className={styles['board']} viewBox="0 0 600 600" role="img" aria-label={`${remaining.length} ${remaining.length === 1 ? 'ring' : 'rings'} left. ${room.bumpers.length} round bumpers. Drag to aim, or use the Aim slider.`}
+              onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); activate(); pointAim(event); }}
+              onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) pointAim(event); }}>
+              <defs><pattern id="ricochet-dots" width="30" height="30" patternUnits="userSpaceOnUse"><circle cx="15" cy="15" r="1" fill="#9bbaed" opacity=".24" /></pattern><linearGradient id="ricochet-field" x2=".8" y2="1"><stop stopColor="#2058ad" /><stop offset="1" stopColor="#243780" /></linearGradient></defs>
+              <rect width="600" height="600" rx="24" fill="#152862" />
+              <rect x="19" y="19" width="562" height="562" fill="url(#ricochet-field)" stroke="#91b8ef" strokeWidth="2" />
+              <rect x="26" y="26" width="548" height="548" fill="url(#ricochet-dots)" />
+              <path d="M35 80V35H80M520 35H565V80M35 520V565H80M520 565H565V520" stroke="#83e1d2" strokeWidth="3" fill="none" opacity=".55" />
+              {room.bumpers.map((bumper, index) => <g key={index}>
+                <circle cx={bumper.x} cy={bumper.y + 6} r={bumper.r + 2} fill="#14265b" />
+                <circle cx={bumper.x} cy={bumper.y} r={bumper.r - 2} fill="#e36e99" stroke="#ffc5dc" strokeWidth="4" />
+                <circle cx={bumper.x} cy={bumper.y} r={bumper.r - 9} fill="#c75683" stroke="#f8a9c8" strokeWidth="1.5" strokeDasharray="3 6" />
+                <path d={`M${bumper.x - 9} ${bumper.y}h18M${bumper.x} ${bumper.y - 9}v18`} stroke="#ffcfdf" strokeWidth="3" />
+              </g>)}
+              {room.targets.map((target, index) => <g key={target.id} data-ring={target.id} data-live={remaining.includes(target.id)} className={remaining.includes(target.id) ? styles['ring'] : styles['collected']}>
+                {remaining.includes(target.id) ? <><circle cx={target.x} cy={target.y + 4} r="18" fill="#142a65" /><circle cx={target.x} cy={target.y} r="14" fill="none" stroke={colors[index]} strokeWidth="6" /><path d={`M${target.x - 7} ${target.y - 11}a13 13 0 0 1 13 0`} stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" /></> : <path d={`m${target.x - 7} ${target.y} 5 5 10-11`} fill="none" stroke={colors[index]} strokeWidth="3" />}
+              </g>)}
+              <circle cx="300" cy="550" r="27" fill="#142964" stroke="#86b6d9" strokeWidth="2" />
+              <g transform={`translate(300 550) rotate(${angle + 90})`} opacity={busy ? 0.4 : 1}>
+                <rect x="-10" y="-35" width="20" height="33" rx="5" fill="#7ce6c4" stroke="#d0fff0" strokeWidth="2" /><rect x="-13" y="-39" width="26" height="9" rx="3" fill="#c9ffee" />
+                {!busy && !final && <path d="M0-48V-70m-5 5 5-5 5 5" stroke="#f9f5cc" strokeWidth="2" fill="none" />}
+              </g>
+              {!busy && <circle cx="300" cy="550" r={BALL} fill="#fffbd6" />}
+              {flight && <Flight key={flight.id} shot={flight.shot} paused={paused} onContact={contact} onComplete={finish} />}
+            </svg>
+            {busy && paused && <div className={styles['pauseOverlay']}><strong>Flight paused</strong><button onClick={pause}>Resume flight</button></div>}
+            {final && <div className={`${styles['outcome']} ${game.status === 'cleared' ? styles['win'] : ''}`}><span>{game.status === 'cleared' ? '✦ Room clear' : 'Try another line'}</span></div>}
+          </div>
+          <div className={styles['boardBottom']}><span>◌ COLLECT RINGS</span><span>✚ BUMPERS REFLECT</span></div>
+        </section>
+        <div className={styles['controls']}>
+          <div className={styles['roundInfo']}><span>{difficultyNames[challenge.difficulty]}</span><span><strong>{shotsLeft}</strong> {shotsLeft === 1 ? 'shot' : 'shots'} left</span></div>
+          <div className={styles['status']} role="status" aria-live="polite"><p>{busy ? paused ? 'Resume when you’re ready.' : `${hits.length} collected this shot…` : message}</p></div>
+          <div className={styles['aimArea']}><div className={styles['aimLabel']}><label htmlFor="ricochet-aim">Aim</label><output htmlFor="ricochet-aim">{bearing(angle)}</output></div>
+            <div className={styles['sliderRow']}>
+              <button aria-label="Aim left a quarter degree" disabled={busy || final || angle <= -165} onClick={() => changeAngle(angle - 0.25)}>−</button>
+              <input id="ricochet-aim" type="range" min="-165" max="-15" step="0.25" value={angle}
+                aria-valuetext={`${bearing(angle)} from straight up`} disabled={busy || final}
+                onChange={(event) => changeAngle(Number(event.target.value))} />
+              <button aria-label="Aim right a quarter degree" disabled={busy || final || angle >= -15} onClick={() => changeAngle(angle + 0.25)}>+</button>
             </div>
-            <div className={styles['boardWrap']}>
-              <svg className={styles['board']} viewBox="0 0 600 600" role="img"
-                aria-label={`${room.name}. ${shownRemaining.length} rings left. ${room.bumpers.length} round bumpers. Use the aim slider, or drag on the board to aim.`}
-                onPointerDown={(event) => {
-                  event.currentTarget.setPointerCapture(event.pointerId);
-                  pointAim(event);
-                }}
-                onPointerMove={(event) => {
-                  if (event.currentTarget.hasPointerCapture(event.pointerId)) pointAim(event);
-                }}>
-                <defs>
-                  <pattern id="ricochet-dots" width="30" height="30" patternUnits="userSpaceOnUse"><circle cx="15" cy="15" r="1.1" fill="#9aa9f0" opacity=".22" /></pattern>
-                  <linearGradient id="ricochet-field" x2=".8" y2="1"><stop stopColor="#294dc0" /><stop offset="1" stopColor="#243c9b" /></linearGradient>
-                </defs>
-                <rect width="600" height="600" rx="25" fill="#172c74" />
-                <rect x="18" y="18" width="564" height="564" rx="12" fill="url(#ricochet-field)" stroke="#758ce2" strokeWidth="3" />
-                <rect x="28" y="28" width="544" height="544" fill="url(#ricochet-dots)" />
-                <path d="M42 90V42H90M510 42H558V90M42 510V558H90M510 558H558V510" stroke="#aec5ff" fill="none" opacity=".45" strokeWidth="2" />
-                <g fill="#b1c8ff" opacity=".3" fontSize="11" fontFamily="monospace" letterSpacing="3">
-                  <text x="300" y="49" textAnchor="middle">EQUAL ANGLES. ENDLESS POSSIBILITIES.</text>
-                  <text x="45" y="303" transform="rotate(-90 45 303)" textAnchor="middle">BOUNCE / COLLECT / REPEAT</text>
-                </g>
-                {room.bumpers.map((bumper, index) => {
-                  const active = shot?.points.some((point) =>
-                    point.kind === 'bumper'
-                    && Math.abs(Math.hypot(point.x - bumper.x, point.y - bumper.y) - bumper.r - BALL) < 0.1
-                    && travel >= point.distance
-                    && travel - point.distance < 120,
-                  );
-                  return <g key={index} className={active ? styles['bumpHit'] : undefined}>
-                    <circle cx={bumper.x} cy={bumper.y + 6} r={bumper.r + 3} fill="#13296a" />
-                    <circle cx={bumper.x} cy={bumper.y} r={bumper.r} fill={active ? '#fff1ab' : '#fc8ca8'} stroke="#ffcbdd" strokeWidth="4" />
-                    <circle cx={bumper.x} cy={bumper.y} r={bumper.r - 9} fill="none" stroke="#ac365e" strokeWidth="2" strokeDasharray="3 5" />
-                    <path d={`M${bumper.x - 10} ${bumper.y}h20M${bumper.x} ${bumper.y - 10}v20`} stroke="#902b50" strokeWidth="3" />
-                  </g>;
-                })}
-                {room.targets.map((target, index) => {
-                  const live = shownRemaining.includes(target.id);
-                  return <g key={target.id} opacity={live ? 1 : 0.2} className={live ? styles['ring'] : styles['collected']}>
-                    {live ? <>
-                      <circle cx={target.x} cy={target.y + 4} r="20" fill="#14296b" />
-                      <circle cx={target.x} cy={target.y} r="17" fill="none" stroke={ringColors[index]} strokeWidth="9" />
-                      <path d={`M${target.x - 7} ${target.y - 11}a13 13 0 0 1 13 0`} stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" />
-                    </> : <path d={`m${target.x - 7} ${target.y} 5 5 10-11`} fill="none" stroke={ringColors[index]} strokeWidth="3" />}
-                  </g>;
-                })}
-                {!busy && game.lastShot && <polyline points={line(game.lastShot.points)} fill="none" stroke="#b9d0ff" strokeWidth="2" strokeDasharray="3 7" opacity=".25" />}
-                {!busy && !final && <g>
-                  <polyline points={line(preview)} fill="none" stroke={hinted ? '#f9e65c' : '#e5efff'} strokeWidth="2.5" strokeDasharray="5 8" opacity=".8" />
-                  <circle cx={preview.at(-1)!.x} cy={preview.at(-1)!.y} r="5" fill="#fff4ad" />
-                </g>}
-                {shot && <>
-                  <polyline points={line([...shot.points.filter((point) => point.distance < travel), ball])} fill="none" stroke="#fff0a3" strokeWidth="3" opacity=".75" />
-                  {contactRings.map((point, index) => (
-                    <circle
-                      key={index}
-                      cx={point.x}
-                      cy={point.y}
-                      r={7 + (travel - point.distance) * 0.16}
-                      fill="none"
-                      stroke={point.kind === 'target' ? '#f9e65c' : '#fff'}
-                      strokeWidth="2"
-                      opacity={1 - (travel - point.distance) / 110}
-                    />
-                  ))}
-                </>}
-                <circle cx="300" cy="550" r="26" fill="#142964" stroke="#8aa1ef" strokeWidth="2" />
-                <g transform={`translate(300 550) rotate(${angle + 90})`}>
-                  <rect x="-10" y="-35" width="20" height="33" rx="5" fill="#9af3d4" stroke="#dafcef" strokeWidth="3" />
-                  <rect x="-13" y="-39" width="26" height="10" rx="3" fill="#dafcef" />
-                </g>
-                <circle cx="300" cy="550" r="13" fill="#f9e65c" stroke="#fff5b2" strokeWidth="3" />
-                {busy && <><circle cx={ball.x} cy={ball.y} r="12" fill="#fff8cd" opacity=".18" /><circle cx={ball.x} cy={ball.y} r={BALL} fill="#fffbe6" /></>}
-              </svg>
-              {cleared && <div className={styles['winStamp']} aria-hidden="true"><span>✦</span> CLEAN SWEEP <span>✦</span></div>}
-            </div>
-            <div className={styles['boardBottom']}><span>◌ RINGS COLLECT</span><span>✚ BUMPERS BOUNCE</span></div>
-          </section>
-
-          <aside className={styles['console']} aria-label="Aim and fire">
-            <div className={styles['scoreRow']}>
-              <div><span>SHOTS LEFT</span><strong>{Math.max(0, room.shots - game.shotsUsed)}<small> / {room.shots}</small></strong></div>
-              <div className={styles['ammo']} aria-label={`${room.shots - game.shotsUsed} shots left`}>
-                {Array.from({ length: room.shots }, (_, index) => <i key={index} className={index < game.shotsUsed ? styles['used'] : undefined} />)}
-              </div>
-            </div>
-            <div className={`${styles['status']} ${cleared ? styles['success'] : final ? styles['failure'] : ''}`} role="status" aria-live="polite">
-              <span className={styles['eyebrow']}>{eyebrow}</span>
-              <h3>{status}</h3>
-              <p>{busy ? 'Every bounce follows the same rules. Watch where your line goes.' : message}</p>
-            </div>
-            <div className={styles['aimArea']}>
-              <div className={styles['aimLabel']}><label htmlFor="ricochet-aim">Aim</label><output htmlFor="ricochet-aim">{bearing(angle)}</output></div>
-              <div className={styles['sliderRow']}>
-                <button aria-label="Aim left one degree" disabled={busy || final || angle <= -165} onClick={() => changeAngle(angle - 1)}>−</button>
-                <input ref={aimControl} id="ricochet-aim" type="range" min="-165" max="-15" step="0.25" value={angle}
-                  aria-valuetext={`${bearing(angle)} from straight up`} disabled={busy || final}
-                  onChange={(event) => changeAngle(Number(event.target.value))} />
-                <button aria-label="Aim right one degree" disabled={busy || final || angle >= -15} onClick={() => changeAngle(angle + 1)}>+</button>
-              </div>
-              <div className={styles['aimEnds']}><span>↖ LEFT</span><span>STRAIGHT ↑</span><span>RIGHT ↗</span></div>
-            </div>
-            {final ? <button className={styles['fire']}
-              aria-label={cleared ? roomIndex === rooms.length - 1 ? 'Play from the top' : 'Next room' : 'Try room again'}
-              onClick={() => selectRoom(cleared ? (roomIndex + 1) % rooms.length : roomIndex)}>
-              {cleared ? roomIndex === rooms.length - 1 ? 'Replay rooms' : 'Next room' : 'Try again'} <span aria-hidden="true">↗</span>
-            </button> : <button className={styles['fire']} onClick={launch} disabled={busy}> {busy ? 'In flight…' : 'Fire shot'} <span aria-hidden="true">↗</span></button>}
+          </div>
+          <div className={styles['fireRow']}>
+            <button className={styles['fire']} disabled={busy} onClick={final ? game.status === 'cleared' ? () => newRoom() : reset : launch}>
+              {final ? game.status === 'cleared' ? 'Next room ↗' : 'Try again ↻' : busy ? 'In flight…' : 'Fire shot ↗'}
+            </button>
+            <button disabled={!busy} onClick={pause} aria-label={paused && busy ? 'Resume flight' : 'Pause flight'}>{paused && busy ? '▶' : 'Ⅱ'}</button>
+          </div>
+          <div className={styles['secondary']}>
             <div className={styles['smallActions']}>
               <button onClick={undo} disabled={history.length === 0}>↶ Undo shot</button>
-              <button onClick={hint} disabled={busy || final}>✧ Useful angle</button>
-              <button onClick={() => selectRoom(roomIndex)}>↻ Reset</button>
+              <button onClick={reset}>↻ Restart</button>
             </div>
-            <div className={styles['fieldNote']}><span>THE WORKSHOP NOTE</span><p>{room.note}</p><small>Drag on the board or use the slider. The dotted guide shows your first bounce.</small></div>
-          </aside>
+            <div className={styles['roomControls']}>
+              <label><span>Challenge</span>
+                <select aria-label="Challenge difficulty" value={challenge.difficulty} onChange={(event) => newRoom(event.target.value as Difficulty)}>
+                  {difficulties.map((value) => <option key={value} value={value}>{difficultyNames[value]}</option>)}
+                </select>
+              </label>
+              <button onClick={() => newRoom()}>New room</button>
+            </div>
+          </div>
+          <p className={styles['tip']}>{challenge.difficulty === 'casual' ? 'Four rings, three shots. Undo freely while you learn the banks.' : challenge.difficulty === 'standard' ? 'Five rings, two shots. Build chains on both sides of the field.' : 'Six rings, two shots. Plan two complementary chains.'}</p>
         </div>
-        <footer className={styles['footer']}><span>NO CLOCK. NO RUSH.</span><span>Six small rooms for the joy of a good angle.</span><span>{completed.length} / 6 CLEARED</span></footer>
       </div>
     </div>
-  );
+  </div>;
+}
+
+export function App() {
+  const query = useQueryString();
+  const challenge = useMemo(() => parseChallenge(query), [query]);
+  const key = `${challenge.seed}-${challenge.difficulty}`;
+  const [built, setBuilt] = useState<{ key: string; room?: Room; error?: string } | null>(null);
+  useEffect(() => {
+    const worker = new Worker(new URL('./room.worker.ts', import.meta.url), { type: 'module' });
+    let active = true;
+    worker.onmessage = (event: MessageEvent<{ room?: Room; error?: string }>) => { if (active) setBuilt({ key, ...event.data }); };
+    worker.onerror = (event) => { event.preventDefault(); if (active) setBuilt({ key, error: 'The room builder stopped. Try a new room.' }); };
+    worker.postMessage(challenge);
+    return () => { active = false; worker.terminate(); };
+  }, [key, challenge]);
+  if (built?.key === key && built.room) return <Session key={key} challenge={challenge} room={built.room} />;
+  return <div className={styles['root']}><div className={styles['loading']} role="status"><p>{built?.key === key && built.error ? built.error : 'Building your room…'}</p><button onClick={() => updateQuery({ seed: String(challenge.seed % 999999999 + 1), level: challenge.difficulty }, 'push')}>New room</button></div></div>;
 }

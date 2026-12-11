@@ -1,7 +1,7 @@
 {
   "slug": "ricochet-workshop",
   "title": "Ricochet workshop",
-  "description": "Find the perfect bank shot in six colorful pinball puzzles. Aim, bounce, and collect every ring before your shots run out.",
+  "description": "Aim bank shots through colorful seeded rooms. Watch each ricochet, build ring chains, and find new challenges in three difficulty levels.",
   "added": "2026-12-10",
   "tags": ["games", "puzzle", "physics", "casual"],
   "thumbnail": "assets/thumbnail.svg",

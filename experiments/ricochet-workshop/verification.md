@@ -1,38 +1,28 @@
-# Ricochet workshop verification
+# Ricochet verification
 
-## Production rules
+`core.ts` owns the exact ray/circle physics and immutable `createGame`, `fire`, `traceShot`, `positionAt`, and `snapshot` APIs. Quarter-degree input, live target sets, reflection limits, and all outcomes are production rules. A shot ends at its last collected ring, 1,800 field units, or 12 reflections. The walls, ring outlines, bumper borders, and five-unit ball use matching visible collision boundaries.
 
-`core.ts` exposes `createGame(room)`, `fire(game, angle)`, `traceShot(room, angle, remaining)`, `positionAt(shot, distance)`, `usefulAngle(game)`, and `snapshot(game)`. Fire normalizes legal aim inputs to the UI's quarter-degree grid. No clock or randomness affects a shot. Targets collect without changing the ball's direction. Exact ray/circle intersections and reflected vectors produce both the rule outcomes and displayed flight. Travel is bounded at 2,500 logical pixels or 12 reflections.
+`flight.ts` exposes the independent `advanceFlight` clock. The view uses its distance for the ball, a short traveled tail, contact effects, collections, and sound. A requestAnimationFrame loop changes only the small projectile/effects layer; React updates on meaningful events. Pause retains distance and the event cursor. Restart, undo, room changes, hidden-page pause, and unmount cancel or stop the relevant work. Reduced motion keeps travel visible while removing the trail and expanding impacts.
 
-Run the focused checks with:
+`rooms.ts` rejects uninteresting or brittle candidates using exhaustive production traces at all 601 player-selectable angles. Every room requires two shots, has separated targets spanning both axes, and offers complementary shot patterns with at least three adjacent quarter-degree choices per shot. Every ring is reachable from at least 28 angles. Standard and Expert also require partial chains of two or more rings that cannot be complemented in one shot: collecting something is not always enough. These alternatives must also have usable aim windows. Expert rooms spread six rings across left/right and upper/lower regions, cap the largest chain at four, and require at least three such stranded chain patterns. Six bumper arrangements have seeded position/radius variation; ring placement changes independently. A bounded search tries alternative arrangements when the preferred family cannot satisfy the checks. It never accepts an unchecked fallback. Generation runs in a disposable local worker, with a useful retry state on failure.
 
+`sound.ts` supplies synthesized launch, wall, bumper, collection, miss, failure, success, and restart sounds. AudioContext is gesture-created; mute is stored under the experiment's storage namespace. Voices are bounded and stopped on pause, hidden, reset, mute, and unmount. The optional browser helper samples actual output through an analyser as well as observing scheduled pitches. These checks establish event wiring and nonzero samples, not the quality of a listening experience.
+
+Run the complete release gate and visual checks:
+
+```sh
+npm run check
+npm run visual -- ricochet-workshop
+node --import tsx experiments/ricochet-workshop/verify-ui.ts
 ```
-npm run test -- experiments/ricochet-workshop/core.test.ts
+
+The browser helper owns a dynamic loopback preview and fresh headless Chromium contexts. It closes all owned resources even on failures. It covers 1366×768, 390×844, and 360×740; normal and reduced motion; intermediate projectile transforms; contact collections; pause/resume and a simulated hidden-page event; complete Standard and Expert clears; miss/failure/retry; keyboard/pointer aim; undo; restart in flight; mute across rooms; URL/back restoration; expanded view; and builder-error recovery. Images stay in ignored `.visual-checks/ricochet-workshop/`. The optional hosting-path argument supports `/playground/`.
+
+For reproducible challenge review, run both seed sets:
+
+```sh
+node --import tsx experiments/ricochet-workshop/calibrate.ts
+node --import tsx experiments/ricochet-workshop/calibrate.ts validation
 ```
 
-The tests complete all six rooms, play a complete visit with optional assistance, exercise failure and restart states, preserve undo snapshots, check reflection symmetry and direct impacts, reject invalid actions, check animation interpolation, and scan all UI aim angles for finite bounded trajectories.
-
-## Puzzle calibration
-
-Each room has 601 selectable angles, from -165 to -15 degrees in quarter-degree increments. An exhaustive scan yields the following distinct target-collection sets. A set-cover search over these sets verifies minimum shot counts on that exact aim grid. Targets do not deflect the ball, so a shot's coverage can be combined with other shots without introducing a separate physics approximation.
-
-| Room | Rings | Budget | Distinct coverage sets | Minimum shots | Reference angles |
-| --- | ---: | ---: | ---: | ---: | --- |
-| Bank on it | 3 | 2 | 8 | 1 | -154.5 |
-| Roundabout | 4 | 2 | 16 | 1 | -113 |
-| Twin engines | 4 | 2 | 16 | 1 | -140.5 |
-| Side pocket | 5 | 2 | 29 | 2 | -165, -157.5 |
-| Pinball bouquet | 5 | 2 | 30 | 2 | -164.5, -58 |
-| The grand ricochet | 6 | 3 | 58 | 2 | -164.5, -57.5 |
-
-The first three rooms allow an imperfect two-shot finish and optional one-shot mastery. Rooms four and five require combining chains. The finale has more geometry and a spare shot. Optional Useful angle greedily maximizes remaining rings using the same visible board and production trace; this policy clears all six current rooms in nine total shots. Undo is unlimited and carries no penalty.
-
-An exact comparison policy chooses each shot independently and uniformly from the same 601 angles. Dynamic enumeration of coverage unions gives completion probabilities of 12.14%, 6.58%, 8.73%, 2.48%, 1.62%, and 6.18% within the room budgets. These describe untargeted shooting, rather than human difficulty. The guide, deliberate aiming, undo, and optional assistance are central to the intended relaxed loop. There is no claim of novelty for the reflection mechanic or of measured human fun.
-
-## Presentation and limits
-
-The required isolated headless Playwright captures were inspected, followed by targeted checks of the production build: pointer aiming, keyboard quarter-degree adjustment, Useful angle, win, undo, miss/failure, retry, and resetting during normal-motion flight. Reduced motion skips flight while preserving shot trails and outcomes. Hover/focus and pressed controls, bumper flashes, expanding contact rings, a clearance stamp, failure wobble, and a short restart entrance provide visible feedback. There is no audio.
-
-Reference viewport reviews cover 1366×768, 390×844, and 360×740. Normal scrolling remains available for smaller viewports, enlarged text, and zoom. Mobile verification is Chromium touch/viewport emulation, not a physical-device or cross-browser test. Room progress lasts only for the current visit. The six rooms are curated, with no unvalidated generator.
-
-The optional integration checks are retained beside this experiment. After the build and standard captures, run `node --import tsx experiments/ricochet-workshop/verify-ui.ts`. An optional hosting-path argument such as `/playground/` is supported. The check owns a loopback preview and fresh headless browser contexts, then closes both. Screenshots stay in ignored `.visual-checks/ricochet-workshop/`.
+Each set checks 30 fresh rooms per difficulty, exact uniform-angle completion probabilities, geometry families, distinct compositions, useful coverage patterns, usable complementary windows, and complete solution sequences. Comparison policies use only visible geometry: repeat the initial angle; aim directly at the nearest remaining ring; or exhaustively search the current angle grid for the largest chain. The last policy is a solver diagnostic and is unavailable in the UI. These measurements can expose trivial or repetitive structures, but cannot establish human fun or perceived difficulty. Current results, visual critique, proposals, and verification limits are recorded in REVIEW.md.
