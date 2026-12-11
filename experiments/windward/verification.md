@@ -1,53 +1,33 @@
 # Windward verification
 
-Completed 2026-12-11. No dependencies or shared infrastructure changed.
+Reviewed 2026-12-11 in the isolated `review/windward` checkout. No dependency, manifest, shared-code, or root-document changes.
 
-## Behavior and structural design
+## Rules and replay
 
-The final repository gate passed strict TypeScript, zero-warning ESLint, metadata/assets/import/CSS validation, all **195 tests in 30 files**, and production compilation. Windward adds 17 meaningful cases, including parameterized complete scenarios: five winning designs, five unmodified failures, accurate gravity/wind moments and symmetry, reverse-gust risk, heavier eccentric collars, paused time, budget rejection, invalid actions/time, revision/reset, and stepping across a later failing gust. Full winning runs agree between one large production time step and 60 Hz stepping.
+The focused suite has 19 cases, including five complete nontrivial winning designs, 360 generated complete trials using 72 held-out seeds per coast, wind/gravity symmetry, crown weight, shelter, berth and budget rejection, later-gust failure under large and small time steps, pause, revision, reset, invalid input, and locked construction during trials. Motion cases inspect intermediate bends, continuity at fracture, progressive rotation and descent, grounded landing, intact lower floors, reduced motion, and clean revision.
 
-Known solutions (floors listed base first; all unspecified shifts are straight):
+The exhaustive construction study is reproducible with `node --import tsx experiments/windward/explore.ts [seed]`. Default briefs have 148, 1,059, 795, 2,550, and 103 surviving affordable, berth-aligned constructions respectively, covering 19, 30, 45, 126, and 53 lean silhouettes. The last coast requires at least 14 of 15 bolts, while seeds 37 and 811 permit 13 and 12 respectively and materially change feasible material layouts. Details and limits are in README.md. Counts describe the rule space; they do not establish human enjoyment or completion rates.
 
-| Site | Structures | Lean | Cost / budget | Worst load, rounded |
-| --- | --- | --- | ---: | ---: |
-| First light | truss, open, open, open | none | 5 / 6 | 63% |
-| Trade winds | five open | floor 1 left | 5 / 7 | 89% |
-| Crosswind | truss, four open | floor 5 left | 6 / 9 | 93% |
-| Headland | truss, truss, open, collar, open, open | none | 10 / 11 | 96% |
-| Last beacon | collar, collar, truss, truss, open, open, open | none | 13 / 13 | 89% |
+## Browser observations
 
-Design measures were affordable solutions, load reserve, escalation, and whether lean/reinforcement choices behave differently in one-way and reversing winds. The initial first site survived without editing; its gust was strengthened so construction matters immediately. The transparent forecast exposes the weakest floor before testing, keeping the tighter final site approachable through feedback rather than hidden randomness.
+The focused browser command passed a full normal-motion review in fresh headless Chromium contexts with owned dynamic loopback previews. It checked all five coasts, seven-floor construction, and complete final-site wins at 1366×768, 390×844, and 360×740. Primary-interface bottoms were 755, 829.19, and 725.19 px respectively, with no horizontal overflow or out-of-view visible controls. The fullscreen layout fit at 768 px. Sound mute, pause/resume, URL history, new weather, and WebGL context-loss recovery passed.
 
-The optional production-rule sampler uses seed 751, 60,000 uniformly random piece/shift configurations per site, one continuous deterministic PRNG stream, and rejects over-budget configurations. Results:
+Actual rendered crown positions were sampled during bending and after fracture. A representative failure progressed from (0.553, 4.394) to (4.424, 0.942), then settled near (4.540, 0.938). More than 50 distinct displayed poses were sampled across the sequence. Canvas captures were inspected, including intermediate and grounded states; software readback latency motivated additional controlled-browser-time captures so diagnostic screenshots can retain exact fracture/fall phases.
 
-| Site | Affordable samples | Safe samples | Safe / affordable | Lowest cost observed |
-| --- | ---: | ---: | ---: | ---: |
-| First light | 11,303 | 6,270 | 55.47% | 4 |
-| Trade winds | 5,168 | 1,939 | 37.52% | 5 |
-| Crosswind | 23,729 | 4,312 | 18.17% | 6 |
-| Headland | 24,133 | 507 | 2.10% | 9 |
-| Last beacon | 24,841 | 6 | 0.02% | 13 |
+The browser instrumented the real master GainNode with an AnalyserNode. Measured output peaks included construction 0.024, trial/launch 0.176, fracture 0.083, impact 0.135, and beacon success 0.077. Muted output stayed below 0.0001. AudioContext did not exist before interaction, and pause suspended it. These are actual output-signal checks rather than assertions about a mute toggle. They do not establish audible timbre or listening comfort: no human listening review was available.
 
-These are samples of construction space, not human completion rates or optimality proofs. The last site deliberately has a narrow design space, but a simple straight solution with 11% load reserve exists and is verified. The sampler and known recipes are evidence about the rules; they do not establish fun or human difficulty.
+## Rendering and limits
 
-## Browser presentation and integration
+A 1366×768, DPR 1 normal-motion sample used ANGLE Vulkan **SwiftShader Device (Subzero)** software rendering. Before the shadow-work reduction, a 2,606.1 ms sample contained 43 rendered frames and 43 distinct crown poses: median interval 60.5 ms, p95 68.9 ms, maximum 91.9 ms. The final renderer avoids scenery shadow casting, starts at a 512 px shadow map, and can reduce to 256 px plus 0.9 pixel ratio after 30 slow trial frames.
 
-`npm run visual -- windward` completed with no browser/runtime errors. Inspected desktop and mobile PNGs, accessibility snapshots, the hand-composed SVG gallery thumbnail, and focused initial/win/failure/GPU captures. Refinements included larger phone structure labels and floor targets, a smaller narrow-screen site heading, a live weakest-floor readout, explicit loading/error handling, and accessible wind direction/strength text. An empty Three.js brace-list addition found in the first capture was corrected before final verification.
+Post-refinement software-GPU samples varied substantially during concurrent isolated experiment work. One 2,621.6 ms sample had 69 frames and 66 distinct poses, median 36.1 ms, p95 53.5 ms, max 54.9 ms. The last 2,615.7 ms sample had 36 frames and 36 distinct poses, median 65.5 ms, p95 113.4 ms, max 121.7 ms. Both used a 928×561 adaptive drawing buffer. These runs are roughly 14–26 fps, **not verified hardware 60 fps or physical-device vsync**. They establish continuous rendered changes and expose the software/concurrency limitation; they do not establish performance on capable supported hardware.
 
-The focused `verify-ui.ts` command passed in fresh headless Chromium contexts:
+Phone checks emulate viewport and touch; physical devices and device vsync were not tested. WebGL is required. Sound depends on Web Audio and browser audio policy. There is no external audio asset or network processing. Briefs and retries are deterministic, while exact debris and sound texture are presentation. The final brief remains demanding, and there is no saved blueprint or long-term progression. The existing shared 3D bundle emits Vite's size advisory.
 
-- 1366 × 768: primary interface bottom 753 px; construction, failure/revision, first win, seven-floor build and final win all fit. No horizontal overflow or out-of-viewport controls.
-- 390 × 844: primary bottom 830.19 px; initial, seven-floor blueprint, and final win fit.
-- 360 × 740: primary bottom 726.19 px; the same states fit.
-- Tested piece/lean controls, budget/readout wiring, floor selection by buttons and 3D raycast, keyboard view controls, pause/resume, restart/revision, session beacon progression, context loss, and initial WebGL failure. The fallback is useful and visible.
-- Pause reached the explicit paused state and produced identical canvas screenshots 150 ms apart. The timing diagnostic intentionally starts a fresh trial for this check: otherwise a locator could target a primary button just as its trial/outcome action changes.
+## Final gate
 
-The default captures request reduced motion; the desktop animation diagnostic requests normal motion. Phone support is viewport/touch emulation, not a physical-device claim. Unusually short windows and zoom retain natural page scrolling instead of clipping the controls.
+`npm.cmd ci` completed with zero reported vulnerabilities. The final `npm.cmd run check` passed strict TypeScript, zero-warning ESLint, 25 experiment metadata/assets/boundary checks, all **274 tests in 39 files**, and production compilation. `npm.cmd run visual -- windward` captured desktop/mobile layouts with no console/runtime errors or horizontal overflow. Its images and accessibility snapshots were inspected. `git diff --check` passed.
 
-## Animation diagnostic and limitations
+The final `node --import tsx experiments/windward/verify-ui.ts` passed on that build, including the final sound-toggle semantics, mute persistence across briefs, 44 px phone controls, full normal-motion/audio checks, controlled captures, raycast/keyboard input, higher-floor failure, and graphics fallbacks. All preview servers and browser contexts were closed. The optional 300,000-design random sampler also completed; the exhaustive study remains the stronger design-space evidence.
 
-A warmed-up seven-floor trial at 1366 × 768, device pixel ratio 1, drawing buffer 974 × 614, used headless Chromium with **ANGLE Vulkan SwiftShader Device (Subzero)** software rendering. One 121-frame sample lasted 4149.8 ms, with 242 WebGL clears (shadow plus scene), median render interval 33.0 ms, p95 43.7 ms, max 47.1 ms, 120 intervals above 25 ms, and 133 estimated missed 60 Hz intervals. Render completion stamps were collected after actual Three.js rendering; screenshots separated by 180 ms had different pixels.
-
-The loop follows requestAnimationFrame with elapsed-time interpolation and no artificial frame cap. This software-GPU run was roughly 30 fps, **not a verified hardware 60 fps result**. It cannot establish physical display presentation or device vsync. The renderer caps pixel ratio and reduces shadow resolution under slow rendering. No desktop takeover was used.
-
-WebGL is required. The physics are a simplified puzzle model; progress lasts for the current visit. Sound is intentionally absent. The existing shared Three.js/OrbitControls production chunk still emits Vite's size advisory; runtime dependencies remain locally bundled and isolated from non-3D experiment entry graphs.
+Earlier checks found and fixed a disallowed Node filesystem import in the optional browser harness; the boundary rule was preserved. A raycast diagnostic initially targeted empty space between posts; it was corrected to click the actual visible lower deck, then passed. Controlled browser time produced distinct wobble, fracture, mid-fall, and landed crown positions: (0.234, 4.420), (0.327, 4.418), (1.684, 3.975), and (4.501, 0.939). A higher-floor fixture fractured at connection 2 while its collar-reinforced base stayed standing; both initial break and mid-fall captures were inspected. Initial WebGL failure and invalid URL fallback also passed.
