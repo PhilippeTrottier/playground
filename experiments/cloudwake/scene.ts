@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gateCenter } from './core.ts';
 import type { Game } from './core.ts';
 
 interface Options {
@@ -13,7 +14,7 @@ export function createFlightScene(host: HTMLDivElement, options: Options): Fligh
   scene.background = new THREE.Color('#99dfe5');
   scene.fog = new THREE.Fog('#bce9e5', 58, 170);
   const camera = new THREE.PerspectiveCamera(58, 1, .1, 260);
-  const resources = new Set<THREE.BufferGeometry | THREE.Material>();
+  const resources = new Set<THREE.BufferGeometry | THREE.Material | THREE.Texture>();
   let renderer: THREE.WebGLRenderer | undefined;
   let observer: ResizeObserver | undefined;
   let frame = 0;
@@ -24,9 +25,12 @@ export function createFlightScene(host: HTMLDivElement, options: Options): Fligh
   let currentSeed = NaN;
   let frameCount = 0;
   let feedbackTime = 4;
+  const burstOrigin = new THREE.Vector3();
   let lastEvent = 0;
   let sampleTime = 0;
   let sampleCount = 0;
+  let needsRender = true;
+  let lastRenderKey = '';
   const media = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reduced = media.matches;
   const world = new THREE.Group();
@@ -36,7 +40,7 @@ export function createFlightScene(host: HTMLDivElement, options: Options): Fligh
   let hoops: { group: THREE.Group; ring: THREE.Mesh; spark: THREE.Mesh; halo: THREE.Mesh }[] = [];
   const ownedCourse = new Set<THREE.BufferGeometry>();
   const instances = new Set<THREE.InstancedMesh>();
-  function own<T extends THREE.BufferGeometry | THREE.Material>(resource: T): T { resources.add(resource); return resource; }
+  function own<T extends THREE.BufferGeometry | THREE.Material | THREE.Texture>(resource: T): T { resources.add(resource); return resource; }
   function material(color: string, emissive = '#000000') {
     return own(new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: .3, roughness: .65, metalness: .05 }));
   }
@@ -67,6 +71,32 @@ export function createFlightScene(host: HTMLDivElement, options: Options): Fligh
   sea.rotation.x = -Math.PI / 2;
   const horizonSun = mesh(sphere, own(new THREE.MeshBasicMaterial({ color: '#fff0a6', fog: false, toneMapped: false })), -47, 39, -150);
   horizonSun.scale.setScalar(9);
+
+  // Soft cloud layers make the flight limits visible without filling the route
+  // with opaque geometry. Their inner surfaces meet the hull at y=1 and y=13.
+  const bankCanvas = document.createElement('canvas');
+  bankCanvas.width = bankCanvas.height = 256;
+  const bankPaint = bankCanvas.getContext('2d');
+  if (bankPaint) {
+    for (let i = 0; i < 18; i++) {
+      const x = (Math.sin(i * 91) * .5 + .5) * 256;
+      const y = (Math.sin(i * 37 + 5) * .5 + .5) * 256;
+      const size = 28 + (i % 4) * 9;
+      for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) {
+        const gradient = bankPaint.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, size);
+        gradient.addColorStop(0, '#fff8e8b0'); gradient.addColorStop(1, '#fff8e800');
+        bankPaint.fillStyle = gradient; bankPaint.fillRect(x + dx - size, y + dy - size, size * 2, size * 2);
+      }
+    }
+    const texture = own(new THREE.CanvasTexture(bankCanvas));
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.repeat.set(10, 42);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const layerGeometry = own(new THREE.PlaneGeometry(180, 800));
+    for (const [height, color] of [[.5, '#fff8e8'], [13.5, '#d9e7ed']] as const) {
+      const layer = mesh(layerGeometry, own(new THREE.MeshBasicMaterial({ color, map: texture, transparent: true, opacity: .8, depthWrite: false, side: THREE.DoubleSide })), 0, height, -300);
+      layer.rotation.x = -Math.PI / 2;
+    }
+  }
 
   const glider = new THREE.Group();
   world.add(glider);
@@ -140,14 +170,14 @@ export function createFlightScene(host: HTMLDivElement, options: Options): Fligh
         return new THREE.Vector3(Math.cos(angle) * 3.6, Math.sin(angle) * (gate.half + .16), 0);
       });
       const curve = new THREE.CatmullRomCurve3(points, true);
-      const geometry = new THREE.TubeGeometry(curve, 64, .16, 7, true);
+      const geometry = new THREE.TubeGeometry(curve, 48, .16, 6, true);
       ownedCourse.add(geometry);
       const ring = mesh(geometry, palette[index % 4]!, 0, 0, 0, group);
-      const trim = new THREE.TubeGeometry(curve, 64, .028, 5, true);
+      const trim = new THREE.TubeGeometry(curve, 48, .028, 4, true);
       ownedCourse.add(trim);
       const halo = mesh(trim, cream, 0, 0, .17, group);
       halo.scale.set(.986, .978, 1);
-      const spark = mesh(gem, gold, 0, gate.spark - gate.center, 0, group);
+      const spark = mesh(gem, gold, 0, gate.spark, 0, group);
       for (const sign of [-1, 1]) {
         const flag = mesh(box, palette[index % 4]!, sign * 3.95, 0, 0, group);
         flag.scale.set(.55, .18, .08); flag.rotation.z = sign * -.2;
@@ -164,7 +194,7 @@ export function createFlightScene(host: HTMLDivElement, options: Options): Fligh
       }
     }
     // Cloud banks sit beside the flight corridor, leaving the next hoop readable.
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < 64; i++) {
       const x = (i % 2 ? 1 : -1) * (8 + (Math.sin(i * 23 + seed) + 1) * 12);
       const y = 2 + (Math.sin(i * 11) + 1) * 5;
       const z = 12 - i * 8;
@@ -181,11 +211,12 @@ export function createFlightScene(host: HTMLDivElement, options: Options): Fligh
   const treeGeometry = own(new THREE.ConeGeometry(1, 2, 6));
   function resize() {
     if (!renderer || !host.clientWidth || !host.clientHeight) return;
+    needsRender = true;
     camera.aspect = host.clientWidth / host.clientHeight;
     camera.updateProjectionMatrix(); renderer.setSize(host.clientWidth, host.clientHeight, false);
   }
   function visibility() { previous = 0; }
-  function reduce(event: MediaQueryListEvent) { reduced = event.matches; }
+  function reduce(event: MediaQueryListEvent) { reduced = event.matches; needsRender = true; }
   function contextLost(event: Event) {
     event.preventDefault(); lost = true; cancelAnimationFrame(frame);
     options.fail('The graphics context was interrupted. Reload to rebuild your sky.');
@@ -202,23 +233,34 @@ export function createFlightScene(host: HTMLDivElement, options: Options): Fligh
     const playing = game.phase === 'flying' && !game.paused;
     const animated = !game.paused && (game.phase === 'ready' || playing || feedbackTime < 2);
     if (animated) { time += dt; feedbackTime += dt; }
-    if (game.eventSerial !== lastEvent) { lastEvent = game.eventSerial; feedbackTime = 0; }
+    const renderKey = [game.seed, game.phase, game.paused, game.eventSerial, game.distance, game.altitude].join(':');
+    const visibleMotion = !game.paused && (playing || !reduced && animated);
+    if (!visibleMotion && !needsRender && lastRenderKey === renderKey) return;
+    lastRenderKey = renderKey; needsRender = false;
+    if (game.eventSerial !== lastEvent) {
+      lastEvent = game.eventSerial; feedbackTime = 0;
+      burstOrigin.set(0, game.altitude, -game.distance);
+    }
     const alpha = playing ? interpolation : 1;
     const distance = THREE.MathUtils.lerp(game.previousDistance, game.distance, alpha);
     const altitude = THREE.MathUtils.lerp(game.previousAltitude, game.altitude, alpha);
     const idle = game.phase === 'ready' && !reduced ? Math.sin(time * 1.8) * .12 : 0;
     glider.position.set(0, altitude + idle, -distance);
+    host.dataset['renderDistance'] = distance.toFixed(4);
+    host.dataset['renderAltitude'] = altitude.toFixed(4);
     glider.rotation.x = reduced ? 0 : game.velocity * .035;
     glider.rotation.z = reduced ? 0 : Math.sin(time * 1.7) * .025;
-    glider.visible = game.cooldown <= 0 || reduced || Math.floor(time * 12) % 2 === 0;
+    glider.visible = true;
+    nose.material = game.cooldown > 0 ? gold : coral;
     if (animated && !reduced) propeller.rotation.z += dt * (game.held ? 52 : 32);
-    camera.position.set(0, 7.2 + altitude * .35, -distance + 11);
-    camera.lookAt(0, 4.8 + altitude * .3, -distance - 22);
+    camera.position.set(0, 6.7 + altitude * .3, -distance + 11);
+    camera.lookAt(0, 6.1 + altitude * .18, -distance - 26);
     sea.position.z = -distance - 150;
     horizonSun.position.z = -distance - 150;
     for (const [i, hoop] of hoops.entries()) {
       const gate = game.gates[i]!;
-      hoop.group.visible = gate.distance > distance - 18;
+      hoop.group.position.y = gateCenter(gate, game.time);
+      hoop.group.visible = gate.distance > distance - 18 && gate.distance < distance + 105;
       hoop.ring.material = gate.result === 'clear' ? tealLight : gate.result === 'hit' ? coral : palette[i % 4]!;
       hoop.spark.visible = !gate.collected && gate.result === 'waiting';
       hoop.spark.rotation.set(0, reduced ? .5 : time * 1.3, Math.PI / 4);
@@ -235,10 +277,12 @@ export function createFlightScene(host: HTMLDivElement, options: Options): Fligh
     }
     trails.instanceMatrix.needsUpdate = true;
     for (const [i, burst] of bursts.entries()) {
-      const celebrate = game.event === 'spark' || game.event === 'won';
+      const celebrate = game.event === 'spark' || game.event === 'won' || game.event === 'hit' || game.event === 'lost';
+      const impact = game.event === 'hit' || game.event === 'lost';
+      burst.material = impact ? i % 2 ? coral : cream : game.event === 'spark' ? gold : palette[i % 4]!;
       burst.visible = !reduced && celebrate && feedbackTime < 1.1;
       const t = feedbackTime; const angle = i * 2.4;
-      burst.position.set(Math.cos(angle) * t * 4, altitude + Math.sin(i * 8) * t * 2 + 1 - t * t, -distance - 2 + Math.sin(angle) * t * 4);
+      burst.position.set(burstOrigin.x + Math.cos(angle) * t * 4, burstOrigin.y + Math.sin(i * 8) * t * 2 + 1 - t * t * 2, burstOrigin.z - 2 + Math.sin(angle) * t * 4);
       burst.scale.setScalar(.15 * Math.max(0, 1 - t));
       burst.rotation.set(t, t * 2, angle);
     }

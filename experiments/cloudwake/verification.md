@@ -1,38 +1,42 @@
-# Cloudwake verification — 2026-12-11
+# Cloudwake verification — improvement run, 2026-12-11
 
-## Production rules
+## Production rules and challenge
 
-`npm run test -- experiments/cloudwake/core.test.ts` is also part of the full repository gate. Seven tests cover deterministic/bounded generation, exact hoop crossings, spark rewards, damage recovery, complete win/loss, pause, repeated launch rejection, fresh replay state, and controlled simulation time. Generation bounds are checked on 1,000 seeds; complete center and spark routes run through the production controls on 200 fresh seeds (400 complete voyages, seeds 4000–4199).
+The production rules run at 120 Hz through `act` and `tick`. Seven focused tests cover deterministic generation, moving-hoop crossings, scoring chains, damage/recovery, pause, complete outcomes, reset, elapsed time, progression, and contrasting policies. The generator is evaluated on 1,000 seeds: all have at least six climbs and six dives, over 40 world units of base-height changes, varied spacing, bounded openings, and unique sampled route signatures. Hoops get tighter and later hoops sway. The glider's half-unit hull margin matches its tail fin, and the ring's inner surface matches the crossing rule.
 
-`node --import tsx experiments/cloudwake/simulate.ts` compared 200 reproducible skies (1000–1199) per policy. Policies observe the next hoop/spark, current height, and current velocity. They use no future-course information or privileged actions.
+Fresh seeds 4000–4199 are reserved for regression validation. All 200 anticipatory center runs finish with 18 clear hoops. Level holding and a fixed repeating pulse lose every fresh sky. A complete default-seed test records more than 40 units of actual vertical travel and more than 50 input changes; reaching the end no longer amounts to nearly straight flight. Seed 1013 also retains an exact perfect-bonus regression: 18 sparks, three hull hearts, and 5000 points. Optional spark routes may require choosing which bonuses to skip.
 
-| Policy | Input interval | Landfalls | Mean score | Mean hearts | Mean sparks |
+`node --import tsx experiments/cloudwake/simulate.ts` compares tuning seeds 1000–1199. Controllers read the next visible hoop/spark, current height, and velocity; no future random choices or special actions are used.
+
+| Policy | Reaction interval | Finishes / 200 | Mean score | Mean hull | Mean sparks |
 | --- | --- | --- | --- | --- | --- |
-| Anticipate center | 0.1 s | 200 / 200 | 1500 | 3 | 0 |
-| Anticipate spark | 0.1 s | 200 / 200 | 2100 | 3 | 12 |
-| React to height without velocity anticipation | 0.3 s | 187 / 200 | 1436 | 1.915 | 3.23 |
-| Anticipate center, slower input | 0.4 s | 200 / 200 | 1541.5 | 3 | 0.83 |
-| Anticipate spark, slower input | 0.4 s | 88 / 200 | 1128.5 | 0.705 | 6.23 |
-| Never lift / always lift | 0.1 s | 0 / 200 each | 0 | 0 | 0 |
+| Anticipatory center | 0.14 s | 200 | 3753.50 | 3.00 | 1.38 |
+| Anticipatory edge spark | 0.14 s | 193 | 4532.13 | 2.21 | 16.32 |
+| Anticipatory center | 0.35 s | 189 | 3530.88 | 2.14 | 3.52 |
+| Anticipatory edge spark | 0.35 s | 10 | 1346.38 | 0.06 | 4.08 |
+| Height reaction without velocity anticipation | 0.25 s | 1 | 1196.63 | 0.01 | 1.65 |
+| Hold altitude seven | 0.14 s | 0 | 301.13 | 0 | 0.01 |
+| Fixed lift/release pulse | 0.14 s | 0 | 300.75 | 0 | 0.35 |
+| Never lift / always lift | 0.14 s | 0 each | 0 | 0 | 0 |
 
-Complete flights take 31.225 simulated seconds. Unbroken lift loses in 4.417 s; no lift loses in 4.858 s. The center is deliberately forgiving, while the optional edge rewards punish large delayed corrections. These controllers establish reachability and a measurable risk/reward distinction, not human difficulty or fun. Generated-course solvability is tested over these seeds rather than claimed as a formal exhaustive proof.
+Completed flights average about 37 seconds. These results support reachable courses, sustained movement, a useful difficulty curve, and risk/reward separation. A perfect controller's 100% success is not treated as proof of balance: the trivial-policy comparison was added specifically to reject the previous near-level behavior. Simulations do not prove human fun, perceived difficulty, or exhaustive solvability of all possible seeds.
 
-## Headless UI and composition
+## Production browser checks
 
-`npm run visual -- cloudwake` captures reduced-motion desktop and phone first-use screens. The images and accessibility snapshots were inspected. `node --import tsx experiments/cloudwake/verify-ui.ts` additionally verifies keyboard/pointer holds, exact frozen canvas pixels while paused, restart, user-enabled/muted sound, a no-input loss, a complete 12-clean-hoop/3-heart victory through DOM keyboard input, a new course, focus-loss pause, interrupted WebGL, and unsupported WebGL.
+Commands: `npm.cmd run browser:install`, `npm.cmd run visual -- cloudwake`, and `node --import tsx experiments/cloudwake/verify-ui.ts`. The helper owns its dynamic loopback preview, launches headless Chromium with fresh contexts, and closes its browser and server in `finally`, including startup failures after server creation. No personal browser or desktop control is used.
 
-The primary UI stays inside the viewport with no horizontal overflow at 1366×768, 390×844, and 360×740. Primary root bottoms are 763, 838.19, and 734.19 px respectively. Ready, paused, and relaunched states are checked at each size; loss and victory are additionally checked at short desktop and phone sizes. The footer/About can scroll below. Phone tests are touch-viewport emulation, not a physical device test.
+Checks include keyboard/pointer holds, pause from toolbar focus, frozen paused pixels and stopped WebGL draws, same-sky reset, complete no-input loss, all 18 hoops cleared with three hull hearts through DOM keyboard events, a new sky, window-blur and hidden-document pause, graphics interruption, unsupported WebGL, fullscreen exit, and an expanded-view fallback when fullscreen rejects. Early flight and the moving-hoop straits are captured, as are outcomes.
 
-Visual refinement made the hoop trim thin enough to retain saturated course colors, kept the sun warm through fog, and gave held-climb feedback constant light text against dark backgrounds. Focus moves to the enabled climb control after launch. The diagnostic uses an ordinary pointer click for newly entering absolute cards because Playwright's automatic scroll-into-view could itself scroll the document; direct pointer activation preserves scrollY=0.
+Primary controls, status, and outcomes fit within 1366×768, 390×844, and 360×740 without horizontal overflow. Normal primary root bottoms are 763, 838.19, and 734.19 px. Expanded roots fill their viewport exactly. Ready, paused, relaunched, loss, victory, and GPU fallback states are covered; phone checks are viewport/touch emulation, not physical-device tests. Desktop, phone, intermediate flight, straits, and outcome screenshots are inspected for composition and occlusion.
 
-## Rendered motion
+## Sound and rendered movement
 
-The scene uses requestAnimationFrame, 120 Hz deterministic physics with interpolated visual positions, bounded catch-up, elapsed-time animation, automatic focus/tab pause, and reduced decorative motion. Repeated clouds, islands, trees, ocean marks, and trails use instancing. Pixel ratio is capped at 1.5 and reduces to 1 or 0.8 when the first 120 active frames average over 26 ms. No frame-rate cap is imposed.
+WebAudio instrumentation verifies no AudioContext before activation, engine plus air sources during flight, and actual launch (330/440 Hz), lift (240 Hz), release (170 Hz), clean passage (660 Hz), spark (988/1319 Hz), strike (100/65 Hz), restart (392/523 Hz), loss (220/165/110 Hz), and victory (ending at 1046 Hz) calls. Loop sources stop while paused, muted, hidden, and after both outcomes, then resume correctly. Rapid mute/re-enable leaves one running context with two flight-loop sources. Control cues are limited to five per second; effect voices are bounded and released. Audible output and speaker mix quality cannot be established by this headless instrumentation.
 
-The final warmed-up representative flight sample records actual WebGL clear calls, not just RAF callbacks; two separated canvas captures also have different pixels. At 1366×768, requested device ratio 1, adaptive drawing buffer 1047×396 (0.8×), Chromium reported **ANGLE / Vulkan SwiftShader Device (Subzero)**, a software GPU. Over 2963 ms it rendered 121 frames: median interval **24.4 ms**, p95 **27.7 ms**, maximum **29.5 ms**, with 37 intervals over 25 ms and 41 estimated missed 60 Hz intervals using per-interval rounding. The earlier 1× buffer measured 29.6 ms median / 33.8 ms p95; reduced resolution improved this software diagnostic.
+The scene interpolates actual distance and altitude at display refresh. Thirty sampled rendered positions all differ, travel advances continuously, altitude rises and falls between gates, and separated canvas captures have different pixels. Impact/collection particles are anchored to their world event positions. Reduced motion retains necessary forward/hoop movement while removing decorative effects. Paused and settled scenes stop unchanged GPU draws; resize and preference changes invalidate the frame.
 
-This is roughly 41 frames/s in that software environment. It verifies animated pixels and records rendering cadence; it does not establish physical-display presentation, hardware acceleration, or 60 fps on a real device. Audible output and physical touch/control feel remain unverified; event wiring, sound opt-in/muting, and visual feedback were checked.
+The warmed-up diagnostic samples actual WebGL clear calls, not RAF callbacks alone. Chromium reports ANGLE / Vulkan SwiftShader Device (Subzero), a software GPU. Requested viewport 1366×768, device ratio 1; adaptive buffer 1047×449 (0.8×). The latest representative 121-frame sample spans 4920.8 ms, median 39.9 ms, p95 52.0 ms, maximum 82.5 ms, with 120 intervals over 25 ms and 154 estimated missed 60 Hz intervals. This is below 60 fps. Concurrent independent review processes may affect the diagnostic; it does not establish physical-display presentation or hardware smoothness. Repeated geometry is instanced, hoop meshes have bounded detail/range, and pixel ratio adapts, but a hardware frame-rate guarantee is not claimed.
 
-## Release gate
+## Release checks and scope
 
-`npm run check` runs strict types, zero-warning lint, metadata/assets/import boundaries, all repository tests, and production compilation. The integrated collection has 18 experiments and 211 tests across 32 test files. No dependency or shared-infrastructure changes are needed. The existing large Three.js chunk notice remains a build advisory.
+The full `npm.cmd run check` runs strict TypeScript, zero-warning lint, metadata/assets/import-boundary checks, all 272 tests across 39 files, and the production build. The collection contains 25 experiments. The existing large-chunk advisory remains; checks are not weakened. `git diff --check` and final branch/diff/scope review are also required before the review-branch push. No dependency or shared-infrastructure changes are proposed; see `REVIEW.md` for the final critique and remaining limits.

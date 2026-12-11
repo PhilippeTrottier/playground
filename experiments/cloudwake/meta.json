@@ -1,7 +1,7 @@
 {
   "slug": "cloudwake",
   "title": "Cloudwake",
-  "description": "Pilot a golden glider across a colorful 3D cloud sea. Hold to climb, release to glide, and chase sun sparks through twelve sky hoops.",
+  "description": "Pilot a golden glider across a colorful 3D cloud sea. Climb and dive through 18 seeded sky hoops that get faster, tighter, and start to sway. Chase edge sparks for a higher score.",
   "added": "2026-12-11",
   "tags": ["games", "3d", "flight", "one-button"],
   "thumbnail": "assets/thumbnail.svg",

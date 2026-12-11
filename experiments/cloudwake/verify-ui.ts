@@ -3,6 +3,7 @@
 import { chromium } from 'playwright';
 import type { Browser, Page } from 'playwright';
 import { preview } from 'vite';
+import type { PreviewServer } from 'vite';
 
 function check(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
 async function clickVisible(page: Page, name: string) {
@@ -26,11 +27,45 @@ async function bounds(page: Page, label: string) {
   console.log('Bounds', JSON.stringify(result));
   check(!result.outside.length && !result.overflow && result.rootTop >= 0 && result.rootBottom <= result.viewport[1]! + 1, `${label}: primary UI outside viewport`);
 }
+const audioProbe = `(() => {
+  const stats = { contexts: [], tones: [], sources: [] };
+  window.cloudwakeAudio = stats;
+  const Original = window.AudioContext;
+  window.AudioContext = class extends Original {
+    constructor() { super(); stats.contexts.push(this); }
+    createOscillator() {
+      const node = super.createOscillator();
+      const source = { node, active: false }; stats.sources.push(source);
+      const set = node.frequency.setValueAtTime.bind(node.frequency);
+      node.frequency.setValueAtTime = (value, time) => { stats.tones.push(value); return set(value, time); };
+      const start = node.start.bind(node), stop = node.stop.bind(node);
+      node.start = (...args) => { source.active = true; return start(...args); };
+      node.stop = (...args) => { source.active = false; return stop(...args); };
+      return node;
+    }
+    createBufferSource() {
+      const node = super.createBufferSource();
+      const source = { node, active: false }; stats.sources.push(source);
+      const start = node.start.bind(node), stop = node.stop.bind(node);
+      node.start = (...args) => { source.active = true; return start(...args); };
+      node.stop = (...args) => { source.active = false; return stop(...args); };
+      return node;
+    }
+  };
+})()`;
+async function audioState(page: Page) {
+  return await page.evaluate(() => {
+    const stats = (window as Window & { cloudwakeAudio?: { contexts: AudioContext[]; tones: number[]; sources: { node: OscillatorNode | AudioBufferSourceNode; active: boolean }[] } }).cloudwakeAudio!;
+    return { contexts: stats.contexts.length, running: stats.contexts.filter(context => context.state === 'running').length,
+      tones: [...new Set(stats.tones)], loops: stats.sources.filter(source => source.active && (source.node instanceof AudioBufferSourceNode || source.node.type === 'triangle')).length };
+  });
+}
 const output = '.visual-checks/cloudwake';
-const server = await preview({ configFile: false, root: process.cwd(), base: '/', logLevel: 'silent', build: { outDir: 'dist' }, preview: { host: '127.0.0.1', port: 0, open: false } });
+let server: PreviewServer | undefined;
 let browser: Browser | undefined;
 const errors: string[] = [];
 try {
+  server = await preview({ configFile: false, root: process.cwd(), base: '/', logLevel: 'silent', build: { outDir: 'dist' }, preview: { host: '127.0.0.1', port: 0, open: false } });
   const address = server.httpServer.address();
   check(address && typeof address !== 'string', 'No preview port');
   const url = `http://127.0.0.1:${address.port}/experiments/cloudwake/`;
@@ -42,6 +77,7 @@ try {
   ]) {
     const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, isMobile: size.touch, hasTouch: size.touch, reducedMotion: size.touch ? 'reduce' : 'no-preference' });
     try {
+      await context.addInitScript({ content: audioProbe });
       await context.addInitScript(() => {
         const state = window as Window & { cloudwakeClears?: number[] };
         state.cloudwakeClears = [];
@@ -56,21 +92,34 @@ try {
       page.on('pageerror', (error) => errors.push(error.message));
       page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
       await page.goto(url, { waitUntil: 'networkidle' });
-      await page.waitForFunction(() => Number(document.querySelector('[data-render-frame]')?.getAttribute('data-render-frame')) > 3);
+      await page.waitForFunction(() => Number(document.querySelector('[data-render-frame]')?.getAttribute('data-render-frame')) > 0);
       await bounds(page, `${size.name} ready`);
       await page.screenshot({ path: `${output}/${size.name}-ready.png` });
+      await page.getByRole('button', { name: 'Expand flight view' }).click();
+      await page.getByRole('button', { name: 'Exit expanded view' }).waitFor();
+      await bounds(page, size.name + ' expanded');
+      await page.getByRole('button', { name: 'Exit expanded view' }).click();
+      await page.getByRole('button', { name: 'Expand flight view' }).waitFor();
+      check((await audioState(page)).contexts === 0, 'Audio created before user activation');
       await page.getByRole('button', { name: 'Launch glider' }).click();
+      await page.waitForFunction(() => Number((window as Window & { cloudwakeAudio?: { contexts: unknown[] } }).cloudwakeAudio?.contexts.length) > 0);
       await page.keyboard.down('Space');
       await page.waitForTimeout(250);
       check((await page.locator('[data-snapshot]').getAttribute('data-snapshot'))?.includes('"held":true'), 'Keyboard hold did not reach flight rules');
       await page.keyboard.up('Space');
-      await page.getByRole('button', { name: 'Pause flight', exact: true }).click();
-      await page.getByRole('heading', { name: 'A moment in the clouds.' }).waitFor();
+      await page.getByRole('button', { name: 'Mute sound' }).focus();
+      await page.keyboard.press('p');
+      await page.getByRole('heading', { name: 'Flight paused.' }).waitFor();
+      check((await audioState(page)).loops === 0, 'Flight loops continued while paused');
       await bounds(page, `${size.name} paused`);
-      await page.waitForTimeout(100);
-      const frozen = await page.locator('canvas').screenshot();
+      // Element screenshots include the pause card composited over the canvas.
+      // Let its 300 ms entry transition settle before comparing frozen pixels.
+      await page.waitForTimeout(350);
+      const frozen = await page.locator('canvas').screenshot({ path: `${output}/${size.name}-paused.png` });
+      const frozenFrame = await page.locator('[data-render-frame]').getAttribute('data-render-frame');
       await page.waitForTimeout(180);
       check(frozen.equals(await page.locator('canvas').screenshot()), 'Paused scene pixels changed');
+      check(frozenFrame === await page.locator('[data-render-frame]').getAttribute('data-render-frame'), 'Paused flight kept rendering unchanged frames');
       await page.getByRole('button', { name: 'Start over', exact: true }).click();
       check((await page.locator('[data-snapshot]').getAttribute('data-snapshot'))?.includes('"distance":0'), 'Restart did not reset flight');
       await clickVisible(page, 'Launch glider');
@@ -84,11 +133,18 @@ try {
         await page.mouse.up();
         await page.getByRole('button', { name: 'Pause flight', exact: true }).click();
       } else {
-        await page.getByRole('button', { name: 'Sound off' }).click();
-        check(await page.getByRole('button', { name: 'Sound on' }).getAttribute('aria-pressed') === 'true', 'Sound toggle failed');
-        await page.getByRole('button', { name: 'Sound on' }).click();
+        await page.getByRole('button', { name: 'Mute sound' }).evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+        await page.waitForFunction(() => {
+          const stats = (window as Window & { cloudwakeAudio?: { contexts: AudioContext[]; sources: { node: OscillatorNode | AudioBufferSourceNode; active: boolean }[] } }).cloudwakeAudio!;
+          return stats.contexts.filter(context => context.state === 'running').length === 1 && stats.sources.filter(source => source.active && (source.node instanceof AudioBufferSourceNode || source.node.type === 'triangle')).length === 2;
+        });
+        await page.getByRole('button', { name: 'Mute sound' }).click();
+        check(await page.getByRole('button', { name: 'Enable sound' }).getAttribute('aria-pressed') === 'false', 'Sound toggle failed');
+        check((await audioState(page)).loops === 0, 'Muted flight kept its loops');
+        await page.getByRole('button', { name: 'Enable sound' }).click();
         // A bounded representative failure uses real rules and no flight input.
-        await page.getByRole('heading', { name: 'Another breeze awaits.' }).waitFor({ timeout: 20_000 });
+        await page.getByRole('heading', { name: 'Hull lost.' }).waitFor({ timeout: 20_000 });
+        check((await audioState(page)).loops === 0, 'Flight loops continued after loss');
         await bounds(page, 'desktop loss'); await page.screenshot({ path: `${output}/loss.png` });
         await page.setViewportSize({ width: 390, height: 844 });
         await bounds(page, 'phone loss');
@@ -104,8 +160,9 @@ try {
             if (game.phase !== 'flying') return;
             if (now - last >= 100 && !game.paused) {
               last = now;
-              const target = (game.gates[game.passed] ?? game.gates.at(-1)).center;
-              const held = game.altitude + game.velocity * .52 < target;
+              const gate = game.gates[game.passed] ?? game.gates.at(-1);
+              const target = game.passed === 0 ? gate.spark : gate.center;
+              const held = game.altitude + game.velocity * .44 < target;
               if (held !== previous) document.dispatchEvent(new KeyboardEvent(held ? 'keydown' : 'keyup', { key: ' ', bubbles: true }));
               previous = held;
             }
@@ -117,6 +174,18 @@ try {
         const before = await page.locator('canvas').screenshot();
         await page.waitForTimeout(180);
         check(!before.equals(await page.locator('canvas').screenshot()), 'Animated canvas pixels did not change');
+        const movement = await page.evaluate(async () => {
+          const host = document.querySelector<HTMLElement>('[data-render-frame]')!;
+          const poses: number[][] = [];
+          for (let frame = 0; frame < 30; frame++) {
+            await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+            poses.push([Number(host.dataset['renderDistance']), Number(host.dataset['renderAltitude'])]);
+          }
+          return { poses, distinct: new Set(poses.map(pose => pose[0])).size };
+        });
+        check(movement.distinct > 20, 'Rendered intermediate travel did not change across frames');
+        check(movement.poses.every((pose, i) => !i || pose[0]! > movement.poses[i - 1]![0]!), 'Rendered flight travel stepped backward');
+        console.log('Intermediate rendered motion', JSON.stringify(movement));
         const metrics = await page.evaluate(async () => {
           const canvas = document.querySelector('canvas')!;
           const gl = canvas.getContext('webgl2')!;
@@ -134,18 +203,39 @@ try {
         check(metrics.renderedFrames > 80, 'WebGL rendering sample incomplete');
         console.log('Animation', JSON.stringify(metrics));
         await bounds(page, 'desktop flying'); await page.screenshot({ path: `${output}/flying.png` });
-        await page.getByRole('heading', { name: 'Hello, horizon.' }).waitFor({ timeout: 90_000 });
+        await page.waitForFunction(() => {
+          const raw = document.querySelector('[data-snapshot]')?.getAttribute('data-snapshot');
+          if (!raw) return false;
+          const state = JSON.parse(raw) as { passed: number; phase: string };
+          return state.passed >= 12 || state.phase !== 'flying';
+        }, undefined, { timeout: 60_000 });
+        await bounds(page, 'desktop moving-hoop straits');
+        await page.screenshot({ path: `${output}/straits.png` });
+        await page.getByRole('heading', { name: 'Landfall!' }).waitFor({ timeout: 90_000 });
         await bounds(page, 'desktop victory'); await page.screenshot({ path: `${output}/victory.png` });
         const outcome = JSON.parse((await page.locator('[data-snapshot]').getAttribute('data-snapshot'))!) as { cleared: number; hearts: number; score: number };
         console.log('UI complete voyage', JSON.stringify(outcome));
-        check(outcome.cleared === 12 && outcome.hearts === 3, 'UI steering could not complete a safe route');
+        check(outcome.cleared === 18 && outcome.hearts === 3, 'UI steering could not complete a safe route');
+        const audio = await audioState(page);
+        console.log('Audio wiring', JSON.stringify(audio));
+        for (const frequency of [330, 240, 170, 100, 220, 392, 660, 988, 1046]) check(audio.tones.includes(frequency), 'Missing flight/action/outcome audio frequency ' + frequency);
+        check(audio.loops === 0, 'Flight loops continued after victory');
         await page.setViewportSize({ width: 390, height: 844 });
         await bounds(page, 'phone victory'); await page.screenshot({ path: `${output}/phone-victory.png` });
         await page.getByRole('button', { name: 'Find a new sky' }).click();
         check(!(await page.locator('[data-snapshot]').getAttribute('data-snapshot'))?.includes('"seed":731,'), 'New sky did not replace the course');
         await clickVisible(page, 'Launch glider');
         await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-        await page.getByRole('heading', { name: 'A moment in the clouds.' }).waitFor();
+        await page.getByRole('heading', { name: 'Flight paused.' }).waitFor();
+        check((await audioState(page)).loops === 0, 'Flight loops continued on focus loss');
+        await page.keyboard.press('p');
+        await page.waitForFunction(() => document.querySelector('[data-snapshot]')?.getAttribute('data-snapshot')?.includes('"paused":false'));
+        check((await audioState(page)).loops === 2, 'Flight loops did not resume');
+        await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, value: true }); document.dispatchEvent(new Event('visibilitychange')); });
+        await page.getByRole('heading', { name: 'Flight paused.' }).waitFor();
+        check((await audioState(page)).loops === 0, 'Flight loops continued while hidden');
+        await page.evaluate(() => { Reflect.deleteProperty(document, 'hidden'); });
+      check((await audioState(page)).loops === 0, 'Flight loops continued while paused');
       }
       await page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext());
       await page.getByRole('alert').filter({ hasText: 'interrupted' }).waitFor();
@@ -154,6 +244,7 @@ try {
   const unsupported = await browser.newContext({ viewport: { width: 390, height: 844 } });
   try {
     await unsupported.addInitScript(() => {
+      HTMLElement.prototype.requestFullscreen = () => Promise.reject(new Error('Fullscreen unavailable in this fixture'));
       const original = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'getContext')!.value as HTMLCanvasElement['getContext'];
       HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: Parameters<typeof original>) {
         if (String(args[0]).startsWith('webgl')) return null;
@@ -162,12 +253,20 @@ try {
     });
     const page = await unsupported.newPage(); await page.goto(url, { waitUntil: 'networkidle' });
     await page.getByRole('alert').filter({ hasText: 'needs WebGL 2' }).waitFor();
+    await page.getByRole('button', { name: 'Expand flight view' }).click();
+    await page.getByRole('button', { name: 'Exit expanded view' }).waitFor();
+    await bounds(page, 'phone expanded fallback');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Expand flight view' }).waitFor();
     await bounds(page, 'phone unsupported'); await page.screenshot({ path: `${output}/unsupported.png` });
   } finally { await unsupported.close(); }
   check(errors.filter((error) => !error.includes('Error creating WebGL context')).length === 0, errors.join('\n'));
   console.log('Viewport, keyboard/pointer hold, pause, restart, sound, complete win/loss, new sky, focus-loss pause, animation, and GPU fallback checks passed.');
 } finally {
   await browser?.close();
-  if ('closeAllConnections' in server.httpServer) server.httpServer.closeAllConnections();
-  await new Promise<void>((resolve, reject) => server.httpServer.close((error) => error ? reject(error) : resolve()));
+  const http = server?.httpServer;
+  if (http) {
+    if ('closeAllConnections' in http) http.closeAllConnections();
+    await new Promise<void>((resolve, reject) => http.close((error) => error ? reject(error) : resolve()));
+  }
 }
