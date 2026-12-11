@@ -85,22 +85,34 @@ export function nextPosition(game: Game, direction: Direction) {
 }
 
 /** Shortest drilled route to the surface; auto-return consumes the same 1 fuel per tunnel step. */
-export function returnDistance(game: Game): number {
-  const queue = [{ x: game.x, y: game.y, distance: 0 }];
+export function returnRoute(game: Game): { x: number; y: number }[] {
+  const queue = [{ x: game.x, y: game.y, parent: -1 }];
   const seen = new Set([game.y * width + game.x]);
   for (let i = 0; i < queue.length; i++) {
     const current = queue[i]!;
-    if (current.y === 0) return current.distance;
+    if (current.y === 0) {
+      const route: { x: number; y: number }[] = [];
+      for (let index = i; index >= 0; index = queue[index]!.parent) {
+        const point = queue[index]!;
+        route.unshift({ x: point.x, y: point.y });
+      }
+      return route;
+    }
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const x = current.x + dx!;
       const y = current.y + dy!;
       const key = y * width + x;
       if (x < 0 || x >= width || y < 0 || y > depth || seen.has(key) || tileAt(game, x, y) !== 'air') continue;
       seen.add(key);
-      queue.push({ x, y, distance: current.distance + 1 });
+      queue.push({ x, y, parent: i });
     }
   }
-  return Infinity;
+  return [];
+}
+
+export function returnDistance(game: Game): number {
+  const route = returnRoute(game);
+  return route.length ? route.length - 1 : Infinity;
 }
 
 function feedback(game: Game, event: Game['event'], message: string) {

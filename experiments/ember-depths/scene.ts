@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { depth, dockX, tileAt, width } from './core.ts';
 import type { Direction, Game, Tile } from './core.ts';
+import { sampleSequence } from './presentation.ts';
+import type { Sequence, Sound } from './presentation.ts';
 
 interface Options {
   host: HTMLElement;
@@ -8,7 +10,12 @@ interface Options {
   onMove: (direction: Direction) => void;
   onError: () => void;
 }
-export interface MineScene { dispose: () => void; survey: (depth: number | null) => void }
+export interface MineScene {
+  dispose: () => void;
+  survey: (depth: number | null) => void;
+  play: (value: Sequence, onCue: (sound: Sound) => void, complete: () => void) => void;
+  cancel: () => void;
+}
 
 const colors: Record<Tile, number> = {
   air: 0x152a3c, soil: 0xb76d45, basalt: 0x445976, copper: 0xc27d4f,
@@ -23,6 +30,7 @@ export function createMineScene({ host, getGame, onMove, onError }: Options): Mi
   let disposed = false;
   let requestedDepth: number | null = null;
   let needsRender = true;
+  let action: { value: Sequence; time: number; cue: number; impacted: boolean; onCue: (sound: Sound) => void; complete: () => void } | undefined;
   const geometry = <T extends THREE.BufferGeometry>(value: T) => { geometries.add(value); return value; };
   const material = (color: number, emissive = 0x000000) => {
     const value = new THREE.MeshStandardMaterial({ color, roughness: .68, metalness: .12, emissive, emissiveIntensity: .35 });
@@ -176,6 +184,11 @@ export function createMineScene({ host, getGame, onMove, onError }: Options): Mi
     const rigHalo = mesh(geometry(new THREE.TorusGeometry(.6, .018, 4, 24)), material(0x92ecdc, 0x2bcbae), rig);
     rigHalo.position.z = -.25;
     const dustMat = material(0xffd28c, 0x65361d);
+    const transfer = Array.from({ length: 6 }, () => {
+      const value = mesh(geometry(new THREE.OctahedronGeometry(.1)), sunMat);
+      value.visible = false;
+      return value;
+    });
     const dust = Array.from({ length: 10 }, () => {
       const value = mesh(geometry(new THREE.TetrahedronGeometry(.06)), dustMat);
       value.visible = false;
@@ -270,31 +283,65 @@ export function createMineScene({ host, getGame, onMove, onError }: Options): Mi
       if (!game.paused) elapsed += dt;
       if (serial !== game.serial || previousGame !== game) {
         needsRender = true;
-        if (serial !== -1 && (game.event === 'dig' || game.event === 'ore' || game.event === 'cool' || game.event === 'relic')) {
-          burst = elapsed;
-          burstPosition.set(game.x - dockX, -game.y, 1.1);
-        }
         serial = game.serial;
         previousGame = game;
-        updateTerrain(game);
+        updateTerrain(action?.impacted ? action.value.after : game);
       }
-      if (still && wasStill && !needsRender) return;
+      if (still && wasStill && !needsRender && (!action || game.paused)) return;
       wasStill = still;
-      target.set(game.x - dockX, -game.y, 1.3);
-      rig.position.lerp(target, still ? 1 : 1 - Math.exp(-dt * 18));
-      const destination = -Math.max(2.6, Math.min(20, requestedDepth ?? game.y));
-      focus += (destination - focus) * (still ? 1 : 1 - Math.exp(-dt * 5));
+      let shipX = game.x;
+      let shipY = game.y;
+      const current = action;
+      if (current) {
+        if (!game.paused) current.time += dt;
+        const sample = sampleSequence(current.value, current.time);
+        shipX = sample.x; shipY = sample.y;
+        if (sample.moving) rig.rotation.z = Math.atan2(-sample.dy, sample.dx) + Math.PI / 2;
+        while (!game.paused && current.cue < current.value.cues.length && current.value.cues[current.cue]!.time <= current.time) {
+          current.onCue(current.value.cues[current.cue++]!.sound);
+        }
+        if (!current.impacted && current.value.impactAt >= 0 && current.time >= current.value.impactAt) {
+          current.impacted = true;
+          updateTerrain(current.value.after);
+          burst = elapsed;
+          const impact = current.value.points[1]!;
+          burstPosition.set(impact.x - dockX, -impact.y, 1.1);
+        }
+        if (current.value.after.event === 'cool' && current.time < .06) {
+          burst = elapsed; burstPosition.copy(rig.position);
+        }
+        transfer.forEach((particle, i) => {
+          const age = current.value.depositAt < 0 ? -1 : (current.time - current.value.depositAt - i * .035) / .4;
+          particle.visible = age >= 0 && age <= 1;
+          if (particle.visible) {
+            particle.position.set(-3.6 * age, .2 + Math.sin(age * Math.PI) * 1.5 + age, 1.6);
+            particle.rotation.z = age * 5;
+          }
+        });
+        host.dataset['motion'] = JSON.stringify({ x: shipX, y: shipY, time: current.time, duration: current.value.duration, transfer: transfer.some((particle) => particle.visible) });
+        if (sample.done) { action = undefined; current.complete(); needsRender = true; }
+      } else {
+        transfer.forEach((particle) => { particle.visible = false; });
+        host.dataset['motion'] = JSON.stringify({ x: shipX, y: shipY, time: 0, duration: 0, transfer: false });
+      }
+      target.set(shipX - dockX, -shipY, 1.3);
+      rig.position.copy(target);
+      const destination = -Math.max(2.6, Math.min(20, requestedDepth ?? shipY));
+      if (!game.paused) focus += (destination - focus) * (still ? 1 : 1 - Math.exp(-dt * 5));
       camera.position.set(8, focus + 5.5, 28);
       camera.lookAt(0, focus, 0);
       const animate = !still && game.phase !== 'lost';
-      drill.rotation.y = animate ? elapsed * 13 : 0;
-      thruster.scale.y = animate ? .8 + Math.sin(elapsed * 16) * .2 : 1;
-      rigHalo.rotation.z = animate ? elapsed * .3 : 0;
-      halo.rotation.y = animate ? elapsed * .8 : 0;
-      beacon.scale.setScalar(animate ? .9 + Math.sin(elapsed * 3) * .15 : 1);
+      if (!game.paused) {
+        drill.rotation.y = animate ? elapsed * 13 : 0;
+        thruster.scale.y = animate && current ? 1.6 + Math.sin(elapsed * 24) * .25 : .65;
+        rigHalo.rotation.z = animate ? elapsed * .3 : 0;
+        halo.rotation.y = animate ? elapsed * .8 : 0;
+        beacon.scale.setScalar(animate ? .9 + Math.sin(elapsed * 3) * .15 : 1);
+      }
+      rigHalo.material = current?.value.tow ? roofMat : cableMat;
       const age = elapsed - burst;
       dust.forEach((particle, i) => {
-        particle.visible = animate && age >= 0 && age < .45;
+        particle.visible = !reduced.matches && age >= 0 && age < .45;
         if (!particle.visible) return;
         const angle = i * Math.PI * 2 / dust.length;
         particle.position.copy(burstPosition).add(new THREE.Vector3(Math.cos(angle) * age * 2, Math.sin(angle) * age * 2 - age * age, .3));
@@ -307,7 +354,12 @@ export function createMineScene({ host, getGame, onMove, onError }: Options): Mi
     visibility = () => { last = 0; };
     document.addEventListener('visibilitychange', visibility);
     renderer.setAnimationLoop(frame);
-    return { dispose, survey: (value) => { requestedDepth = value; needsRender = true; } };
+    return {
+      dispose,
+      survey: (value) => { requestedDepth = value; needsRender = true; },
+      play: (value, onCue, complete) => { action = { value, time: 0, cue: 0, impacted: false, onCue, complete }; requestedDepth = null; needsRender = true; },
+      cancel: () => { action = undefined; previousGame = undefined; rig.rotation.z = 0; burst = -2; transfer.forEach((particle) => { particle.visible = false; }); needsRender = true; },
+    };
   } catch (error) {
     dispose();
     throw error;
