@@ -1,0 +1,19 @@
+# Verification — 2026-12-11
+
+The seven focused tests in `core.test.ts` ran as part of `npm run check`. They cover all three complete winning sessions, bare and cheap-design failures, dangling joints, symmetry and support constraints, revision/undo/restart, full refunds, budget enforcement, pause, invalid actions, and controlled-time progression. The repository gate passed 218 tests in 33 files, strict TypeScript, zero-warning ESLint, metadata/import/CSS boundary validation, and production compilation.
+
+`node --experimental-strip-types experiments/canyon-span/simulate.ts` compared four explicit designs on all three fixed contracts, with all 81 production load positions per trial. These are reproducible scenario comparisons, not statistical estimates or an exhaustive optimization search.
+
+| Contract | Budget | Cheap triangle cost / peak load | Mixed solution cost / peak load | All-steel cost / peak load |
+| --- | ---: | --- | --- | --- |
+| Juniper creek | 72 | 42 / 112.0% — failed | 64 / 82.4% — crossed | 122 / 50.4% — over budget |
+| Copper gorge | 110 | 66 / 171.0% — failed | 104 / 97.3% — crossed | 190 / 80.0% — over budget |
+| Sunset pass | 164 | 90 / 271.5% — failed | 158 / 95.0% — crossed | 258 / 116.6% — over budget and overstressed |
+
+Bare roads also failed in all three cases. The mixed solutions save 8, 6, and 6 credits. Adding every possible member is intentionally not a guaranteed solution: extra stiffness changes load distribution, and the all-steel final design still exceeds a compressed member's capacity. This suggested keeping the grid constrained, the failure message specific, the cost refund complete, and revision immediate. The model is linear elastic, omits dynamic impact, and represents a game rather than real bridge engineering. These measurements do not prove human difficulty or fun.
+
+The repository headless Playwright workflow (`npm run visual -- canyon-span`) captured desktop and phone initial states. Images and accessibility snapshots were inspected. The local `verify-ui.ts` integration script then checked initial, built, failure, and winning states at 1366×768; initial, built, and winning states at 390×844 and 360×740. The complete primary interface ended at y=761, y=828.2, and y=724.2 respectively, with no horizontal overflow or essential controls outside the viewport. It also exercised direct 3D member picking, native construction buttons, undo, full revision, clear, pause/resume, view changes, unsupported WebGL, and context loss. Runtime/console errors: zero. The thumbnail and representative failure/win screenshots were inspected. This is viewport/touch emulation, not a physical phone test.
+
+A warmed-up representative crossing at 1366×768, device pixel ratio 1, used Chromium's ANGLE/Vulkan SwiftShader software renderer. After adaptive resolution, its drawing buffer was 777×473 (ratio 0.8). The final 3.494-second diagnostic sample recorded 121 rendered frames and 121 real WebGL clears. Median render interval was 29.5 ms, p95 32.0 ms, maximum 33.9 ms; 112 intervals exceeded 25 ms, with an estimated 112 missed 60-Hz slots. Separate canvas screenshots confirmed changing pixels; pause froze those pixels. An earlier optimized sample had a 24.4 ms median over 3.05 seconds, versus 33.7 ms in the initial unoptimized sample. The variation reinforces the limits of this software-renderer diagnostic: it does not demonstrate 60 fps, physical-device presentation, or hardware-GPU behavior. No desktop takeover was used.
+
+The first-use review led to larger mobile outcome text, a smaller-phone layout, a legible backing for the in-scene brief, hidden unused construction nodes during trials, and automatic selection of a failed truss member for revision. No dependencies, shared infrastructure, schedules, or existing experiments were changed.
