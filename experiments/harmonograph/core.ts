@@ -17,6 +17,7 @@ export const inks = [
   { id: "blue", label: "Prussian blue", color: "#214e68" },
   { id: "green", label: "Forest", color: "#35614d" },
   { id: "plum", label: "Plum", color: "#70425f" },
+  { id: "prism", label: "Prism", color: "#a62e93" },
 ] as const;
 export type Ink = (typeof inks)[number]["id"];
 
@@ -85,7 +86,7 @@ export function readScene(search: string): Scene {
       decay: numberIn(params, "decay", defaults.decay, 0, 0.025, 0.001),
       phase: numberIn(params, "phase", defaults.phase, 0, 180, 1),
     },
-    ink: inks.find((ink) => ink.id === params.get("ink"))?.id ?? "copper",
+    ink: inks.find((ink) => ink.id === params.get("ink"))?.id ?? "prism",
     time: numberIn(params, "t", DURATION, 0, DURATION, 0.001),
   };
 }
@@ -182,9 +183,48 @@ export function activeStudy(
   );
 }
 
+const prismColors = Array.from({ length: DURATION + 1 }, (_, second) => {
+  const hue = ((195 + second * 2.6) % 360) / 60;
+  const chroma = 0.544;
+  const secondary = chroma * (1 - Math.abs(hue % 2 - 1));
+  const channels = [
+    [chroma, secondary, 0], [secondary, chroma, 0], [0, chroma, secondary],
+    [0, secondary, chroma], [secondary, 0, chroma], [chroma, 0, secondary],
+  ][Math.floor(hue)]!;
+  return `#${channels.map((channel) => Math.round((channel + 0.128) * 255).toString(16).padStart(2, "0")).join("")}`;
+});
+
+/** Color follows simulated drawing time; hex colors also work in common SVG editors. */
+export function inkColor(ink: Ink, time: number): string {
+  return ink === "prism" ? prismColors[Math.floor(boundedTime(time))]!
+    : inks.find((item) => item.id === ink)!.color;
+}
+
+export function paintedPaths(trace: Trace, time: number, ink: Ink): { path: string; color: string }[] {
+  if (ink !== "prism") return [{ path: pathAt(trace, time), color: inkColor(ink, 0) }];
+  const last = traceIndex(trace, time);
+  const first = trace.points[0]!;
+  const paths: { path: string; color: string }[] = [];
+  let path = `M${first.x.toFixed(2)},${first.y.toFixed(2)}`;
+  let color = inkColor(ink, trace.step);
+  for (let i = 1; i <= last; i++) {
+    const nextColor = inkColor(ink, i * trace.step);
+    if (nextColor !== color) {
+      paths.push({ path, color });
+      const previous = trace.points[i - 1]!;
+      path = `M${previous.x.toFixed(2)},${previous.y.toFixed(2)}`;
+      color = nextColor;
+    }
+    const point = trace.points[i]!;
+    path += `L${point.x.toFixed(2)},${point.y.toFixed(2)}`;
+  }
+  paths.push({ path, color });
+  return paths;
+}
+
 export function svgDocument(scene: Scene, trace: Trace): string {
-  const ink = inks.find((item) => item.id === scene.ink) ?? inks[0];
   const title = activeStudy(scene.settings)?.name ?? "Custom study";
   const caption = `${scene.settings.x}:${scene.settings.y} / turn ${scene.settings.turn.toFixed(3)} / decay ${scene.settings.decay.toFixed(3)} / phase ${scene.settings.phase}° / ${boundedTime(scene.time).toFixed(1)} s`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1800" viewBox="0 0 800 800"><title>Harmonograph — ${title}</title><rect width="800" height="800" fill="#fffdf5"/><rect x="25" y="25" width="750" height="750" fill="none" stroke="#d9d3c4"/><text x="48" y="59" fill="#3a4945" font-family="Georgia,serif" font-size="16">Harmonograph / ${title}</text><text x="752" y="59" text-anchor="end" fill="#657169" font-family="monospace" font-size="10">A STUDY IN MOTION</text><path d="${pathAt(trace, scene.time)}" fill="none" stroke="${ink.color}" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/><text x="48" y="750" fill="#657169" font-family="monospace" font-size="9">${caption}</text></svg>`;
+  const paths = paintedPaths(trace, scene.time, scene.ink).map(({ path, color }) => `<path d="${path}" fill="none" stroke="${color}" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round"/>`).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1800" viewBox="0 0 800 800"><title>Harmonograph — ${title}</title><rect width="800" height="800" fill="#fffdf5"/><rect x="25" y="25" width="750" height="750" fill="none" stroke="#d9d3c4"/><text x="48" y="59" fill="#3a4945" font-family="Georgia,serif" font-size="16">Harmonograph / ${title}</text>${paths}<text x="48" y="750" fill="#657169" font-family="monospace" font-size="9">${caption}</text></svg>`;
 }

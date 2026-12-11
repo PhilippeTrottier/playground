@@ -1,41 +1,28 @@
-import { useEffect, useMemo, useState } from "react";
-import type { CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, RefObject } from "react";
 import { updateQuery, useQueryString } from "../../src/shared/query-state.ts";
-import {
-  activeStudy,
-  createTrace,
-  DURATION,
-  inks,
-  pathAt,
-  positionAt,
-  readScene,
-  settingsQuery,
-  studies,
-  svgDocument,
-} from "./core.ts";
-import type { Settings } from "./core.ts";
+import { activeStudy, createTrace, DURATION, inks, positionAt, readScene, settingsQuery, studies, svgDocument } from "./core.ts";
+import type { Ink, Settings } from "./core.ts";
 import { download, pngBlob } from "./export.ts";
-import {
-  createPlayback,
-  playbackForQuery,
-  playbackSpeeds,
-  transitionPlayback,
-} from "./playback.ts";
+import { createPlayback, playbackForQuery, playbackSpeeds, transitionPlayback } from "./playback.ts";
 import type { PlaybackAction } from "./playback.ts";
+import { createDrawingRenderer, updateInstrument } from "./renderer.ts";
+import { PendulumSound } from "./sound.ts";
 import styles from "./styles.module.css";
 
 const previews = studies.map((study) => createTrace(study.settings, 0.08).path);
 
-function Instrument({ settings, time }: { settings: Settings; time: number }) {
+function Instrument({ settings, time, diagramRef }: { settings: Settings; time: number; diagramRef: RefObject<SVGSVGElement | null> }) {
   const point = positionAt(settings, time);
   const rotation = (point.angle * 180) / Math.PI;
   return (
     <div className={styles["mechanism"]}>
       <div className={styles["sectionHeading"]}>
         <h2>The instrument</h2>
-        <span>THREE SIMPLE MOTIONS</span>
+
       </div>
       <svg
+        ref={diagramRef}
         viewBox="0 0 300 126"
         role="img"
         aria-label="Two pendulum gauges and a rotating table show the motions making this drawing."
@@ -48,12 +35,12 @@ function Instrument({ settings, time }: { settings: Settings; time: number }) {
             opacity=".4"
           />
           <path d="M48 12V84M144 12V84" strokeDasharray="2 4" opacity=".2" />
-          <line x1="48" y1="18" x2={48 + point.across * 29} y2="65" />
-          <line x1="144" y1="18" x2={144 + point.along * 29} y2="65" />
+          <line data-motion="across-line" x1="48" y1="18" x2={48 + point.across * 29} y2="65" />
+          <line data-motion="along-line" x1="144" y1="18" x2={144 + point.along * 29} y2="65" />
           <circle cx="48" cy="18" r="3" />
           <circle cx="144" cy="18" r="3" />
           <circle cx="244" cy="51" r="36" opacity=".35" />
-          <g transform={`rotate(${rotation} 244 51)`}>
+          <g data-motion="table" transform={`rotate(${rotation} 244 51)`}>
             <rect x="220" y="27" width="48" height="48" rx="1" />
             <path d="M244 15V25M244 77V87M208 51H218M270 51H280" />
             <path d="M244 51L244 27" opacity=".4" />
@@ -61,9 +48,10 @@ function Instrument({ settings, time }: { settings: Settings; time: number }) {
           <circle cx="244" cy="51" r="3" />
         </g>
         <g fill="#e7b277">
-          <circle cx={48 + point.across * 29} cy="65" r="6" />
-          <circle cx={144 + point.along * 29} cy="65" r="6" />
+          <circle data-motion="across-bob" cx={48 + point.across * 29} cy="65" r="6" />
+          <circle data-motion="along-bob" cx={144 + point.along * 29} cy="65" r="6" />
           <circle
+            data-motion="table-pen"
             cx={244 + (point.x - 400) / 13}
             cy={51 + (point.y - 400) / 13}
             r="3.5"
@@ -87,46 +75,49 @@ function Instrument({ settings, time }: { settings: Settings; time: number }) {
           </text>
         </g>
       </svg>
-      <p>Two swings. A turning sheet. One continuous line.</p>
+
     </div>
   );
 }
+
 
 export function App() {
   const search = useQueryString();
   const scene = useMemo(() => readScene(search), [search]);
   const { x, y, turn, decay, phase } = scene.settings;
-  const trace = useMemo(
-    () => createTrace({ x, y, turn, decay, phase }),
-    [x, y, turn, decay, phase],
-  );
-  const [playback, setPlayback] = useState(() =>
-    createPlayback(search, scene.time),
-  );
-  const current = useMemo(
-    () => playbackForQuery(playback, search, scene.time),
-    [playback, search, scene.time],
-  );
+  const trace = useMemo(() => createTrace({ x, y, turn, decay, phase }), [x, y, turn, decay, phase]);
+  const [playback, setPlayback] = useState(() => createPlayback(search, scene.time));
+  const current = useMemo(() => playbackForQuery(playback, search, scene.time), [playback, search, scene.time]);
   const [frame, setFrame] = useState({ source: search, time: scene.time });
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
+  const [adjustment, setAdjustment] = useState<"ratio" | "turn" | "decay" | "phase">("turn");
+  const [panel, setPanel] = useState<"tune" | "save" | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [sound, setSound] = useState(false);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const transitionRef = useRef<HTMLCanvasElement>(null);
+  const previousDrawingRef = useRef<{ trace: typeof trace; ink: Ink } | null>(null);
+  const penRef = useRef<SVGGElement>(null);
+  const instrumentRef = useRef<SVGSVGElement>(null);
+  const tailRef = useRef<SVGLineElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const tuneRef = useRef<HTMLButtonElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
+  const audioRef = useRef<PendulumSound | null>(null);
   const time = frame.source === search ? frame.time : scene.time;
   const { playing, speed } = current;
   const study = activeStudy(scene.settings);
   const ink = inks.find((item) => item.id === scene.ink) ?? inks[0];
-  const pen = positionAt(
-    scene.settings,
-    Math.floor(time / trace.step) * trace.step,
-  );
 
   useEffect(() => {
     const restore = () => {
       const source = window.location.search;
-      const time = readScene(source).time;
-      setPlayback((previous) =>
-        transitionPlayback(previous, { type: "restore", source, time }, 0),
-      );
-      setFrame({ source, time });
+      const restoredTime = readScene(source).time;
+      setPlayback((previous) => transitionPlayback(previous, { type: "restore", source, time: restoredTime }, 0));
+      setFrame({ source, time: restoredTime });
       setNotice("");
     };
     window.addEventListener("popstate", restore);
@@ -134,41 +125,108 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!current.playing) return;
+    const canvas = canvasRef.current;
+    const pen = penRef.current;
+    const tail = tailRef.current;
+    if (!canvas || !pen || !tail) return;
+    const settings = { x, y, turn, decay, phase };
+    const previous = previousDrawingRef.current;
+    const changing = previous && (previous.trace !== trace || previous.ink !== scene.ink);
+    const snapshot = transitionRef.current;
+    if (changing && snapshot) {
+      snapshot.width = canvas.width;
+      snapshot.height = canvas.height;
+      snapshot.getContext("2d")?.drawImage(canvas, 0, 0);
+    }
+    previousDrawingRef.current = { trace, ink: scene.ink };
+    let renderer: ReturnType<typeof createDrawingRenderer>;
+    try {
+      renderer = createDrawingRenderer(canvas, pen, tail, trace, settings, scene.ink);
+    } catch (failure) {
+      if (errorRef.current) {
+        errorRef.current.hidden = false;
+        errorRef.current.textContent = failure instanceof Error ? failure.message : "Drawing is unavailable. Try SVG export.";
+      }
+      return;
+    }
     let animation = 0;
-    let lastFrame = 0;
+    let lastReadout = 0;
+    const present = (nextTime: number, moving: boolean) => {
+      renderer.render(nextTime);
+      if (instrumentRef.current) updateInstrument(instrumentRef.current, settings, nextTime);
+      audioRef.current?.update(settings, nextTime, moving);
+    };
+    present(current.time, current.playing);
+    const fade = changing && snapshot && !matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? snapshot.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180 }) : null;
     const tick = (now: number) => {
       const next = transitionPlayback(current, { type: "tick" }, now);
-      if (now - lastFrame >= 32 || !next.playing) {
+      present(next.time, next.playing);
+      // The drawing follows every display frame; only the clock uses a slower readout.
+      if (now - lastReadout >= 100 || !next.playing) {
         setFrame({ source: current.source, time: next.time });
-        lastFrame = now;
+        lastReadout = now;
       }
-      if (!next.playing) {
+      if (next.playing) animation = requestAnimationFrame(tick);
+      else {
         setPlayback(next);
         updateQuery({ t: String(DURATION) });
-      } else {
-        animation = window.requestAnimationFrame(tick);
       }
     };
     const hide = () => {
-      if (document.hidden) {
-        const next = transitionPlayback(
-          current,
-          { type: "hidden" },
-          performance.now(),
-        );
-        setPlayback(next);
-        setFrame({ source: next.source, time: next.time });
-        updateQuery({ t: next.time.toFixed(3) });
-      }
+      if (!document.hidden) return;
+      audioRef.current?.silence();
+      const next = transitionPlayback(current, { type: "hidden" }, performance.now());
+      setPlayback(next);
+      setFrame({ source: next.source, time: next.time });
+      updateQuery({ t: next.time.toFixed(3) });
     };
-    animation = window.requestAnimationFrame(tick);
+    if (current.playing) animation = requestAnimationFrame(tick);
     document.addEventListener("visibilitychange", hide);
     return () => {
-      window.cancelAnimationFrame(animation);
+      cancelAnimationFrame(animation);
       document.removeEventListener("visibilitychange", hide);
+      fade?.cancel();
+      renderer.dispose();
+      audioRef.current?.silence();
     };
-  }, [current]);
+  }, [current, trace, scene.ink, x, y, turn, decay, phase]);
+
+  useEffect(() => () => audioRef.current?.dispose(), []);
+
+  useEffect(() => {
+    const fullscreen = () => setExpanded(document.fullscreenElement === rootRef.current);
+    const escape = (event: KeyboardEvent) => {
+      if (expanded && event.key === "Tab") {
+        const controls = Array.from(rootRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled), input, select, summary") ?? [])
+          .filter((element) => element.getClientRects().length > 0);
+        const first = controls[0];
+        const last = controls.at(-1);
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault(); last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault(); first?.focus();
+        }
+      }
+      if (event.key !== "Escape") return;
+      if (panel) {
+        setPanel(null);
+        (panel === "tune" ? tuneRef : saveRef).current?.focus();
+      } else if (document.fullscreenElement === rootRef.current) {
+        void document.exitFullscreen().catch(() => undefined);
+      } else setExpanded(false);
+    };
+    document.addEventListener("fullscreenchange", fullscreen);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("fullscreenchange", fullscreen);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [panel, expanded]);
+
+  useEffect(() => {
+    if (panel) panelRef.current?.focus();
+  }, [panel]);
 
   function applyPlayback(action: PlaybackAction, now: number) {
     const next = transitionPlayback(current, action, now);
@@ -180,443 +238,190 @@ export function App() {
   function changeSettings(patch: Partial<Settings>, push = false) {
     setNotice("");
     applyPlayback({ type: "settings" }, 0);
-    updateQuery(
-      {
-        ...settingsQuery({ ...scene.settings, ...patch }),
-        t: String(DURATION),
-      },
-      push ? "push" : "replace",
-    );
+    updateQuery({ ...settingsQuery({ ...scene.settings, ...patch }), t: String(DURATION) }, push ? "push" : "replace");
   }
 
-  function scrub(value: number) {
-    applyPlayback({ type: "scrub", time: value }, 0);
-    updateQuery({ t: value.toFixed(1) });
+  function changeInk(value: Ink, now: number) {
+    const next = applyPlayback({ type: "pause" }, now);
+    updateQuery({ ink: value, t: next.time.toFixed(3) });
   }
 
   function togglePlayback() {
     setNotice("");
-    const next = applyPlayback(
-      { type: playing ? "pause" : "play" },
-      performance.now(),
-    );
+    const next = applyPlayback({ type: playing ? "pause" : "play" }, performance.now());
     if (!next.playing) updateQuery({ t: next.time.toFixed(3) });
+    else if (sound) {
+      void audioRef.current?.enable().catch(() => {
+        setSound(false);
+        setNotice("Sound could not resume. Try enabling it again.");
+      });
+    }
+  }
+
+  async function toggleSound() {
+    if (sound) {
+      audioRef.current?.mute();
+      setSound(false);
+      return;
+    }
+    try {
+      audioRef.current ??= new PendulumSound();
+      await audioRef.current.enable();
+      const next = transitionPlayback(current, { type: "tick" }, performance.now());
+      audioRef.current.update(scene.settings, next.time, next.playing);
+      setSound(true);
+      setNotice("");
+    } catch {
+      setNotice("Sound is unavailable. Try enabling it again.");
+    }
+  }
+
+  async function toggleExpanded() {
+    if (expanded) {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      setExpanded(false);
+    } else {
+      setExpanded(true);
+      try { await rootRef.current?.requestFullscreen(); }
+      catch { /* The expanded layout remains available when fullscreen is unsupported. */ }
+    }
   }
 
   async function save(format: "svg" | "png") {
     setSaving(true);
     setNotice("");
-    const captured = { ...scene, time };
+    const capturedTime = transitionPlayback(current, { type: "tick" }, performance.now()).time;
+    const captured = { ...scene, time: capturedTime };
     try {
-      const blob =
-        format === "svg"
-          ? new Blob([svgDocument(captured, trace)], {
-              type: "image/svg+xml;charset=utf-8",
-            })
-          : await pngBlob(captured, trace);
-      download(
-        blob,
-        `harmonograph-${study?.id ?? "custom"}-${time.toFixed(1)}s.${format}`,
-      );
-      setNotice(
-        `${format.toUpperCase()} print saved at ${time.toFixed(1)} seconds.`,
-      );
+      const blob = format === "svg"
+        ? new Blob([svgDocument(captured, trace)], { type: "image/svg+xml;charset=utf-8" })
+        : await pngBlob(captured, trace);
+      download(blob, `harmonograph-${study?.id ?? "custom"}-${capturedTime.toFixed(1)}s.${format}`);
+      setNotice(`${format.toUpperCase()} saved at ${capturedTime.toFixed(1)} seconds.`);
     } catch (failure) {
-      setNotice(
-        failure instanceof Error
-          ? failure.message
-          : "Could not save this print. Try again.",
-      );
-    } finally {
-      setSaving(false);
-    }
+      setNotice(failure instanceof Error ? failure.message : "Could not save this print. Try again.");
+    } finally { setSaving(false); }
   }
 
   async function share() {
     const next = applyPlayback({ type: "pause" }, performance.now());
-    updateQuery({
-      ...settingsQuery(scene.settings),
-      ink: scene.ink,
-      t: next.time.toFixed(3),
-    });
+    updateQuery({ ...settingsQuery(scene.settings), ink: scene.ink, t: next.time.toFixed(3) });
     try {
       await navigator.clipboard.writeText(window.location.href);
-      setNotice("Study paused. Link copied with this ink, tuning, and moment.");
-    } catch {
-      setNotice("Study paused. Copy the address bar to share this moment.");
-    }
+      setNotice("Link copied with this ink, tuning, and moment.");
+    } catch { setNotice("Copy the address bar to share this moment."); }
   }
 
   return (
-    <div className={styles["root"]}>
-
-
+    <div ref={rootRef} role={expanded ? "dialog" : undefined} aria-modal={expanded ? true : undefined} aria-label={expanded ? "Harmonograph full view" : undefined} className={`${styles["root"]} ${expanded ? styles["expanded"] : ""}`}>
       <div className={styles["workspace"]}>
-        <section
-          className={styles["drawing"]}
-          aria-label="Drawing and playback"
-        >
+        <section className={styles["stage"]} aria-label="Harmonograph drawing">
           <div className={styles["paper"]}>
             <div className={styles["paperHeading"]}>
-              <span>
-                {study ? `0${studies.indexOf(study) + 1}` : "✳"} /{" "}
-                {study?.name ?? "Custom study"}
-              </span>
-              <span>A STUDY IN MOTION</span>
+              <span>{study?.name ?? "Custom study"}</span><span>{ink.label}</span>
             </div>
-            <svg
-              className={styles["art"]}
-              viewBox="0 0 800 800"
-              role="img"
-              aria-label={`${study?.name ?? "Custom"} harmonograph drawing in ${ink.label.toLowerCase()} ink, ${Math.round((time / DURATION) * 100)} percent complete.`}
-            >
-              <defs>
-                <pattern
-                  id="harmonograph-grid"
-                  width="40"
-                  height="40"
-                  patternUnits="userSpaceOnUse"
-                >
-                  <path
-                    d="M40 0H0V40"
-                    fill="none"
-                    stroke="#c8c1ad"
-                    strokeWidth=".6"
-                  />
-                </pattern>
-              </defs>
-              <rect
-                x="40"
-                y="40"
-                width="720"
-                height="720"
-                fill="url(#harmonograph-grid)"
-                opacity=".18"
-              />
-              <path
-                d="M400 384V416M384 400H416"
-                stroke="#bbb49f"
-                strokeWidth=".8"
-              />
-              <path
-                className={styles["inkLine"]}
-                d={pathAt(trace, time)}
-                fill="none"
-                stroke={ink.color}
-                strokeWidth=".85"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              {time < DURATION && (
-                <g>
-                  <circle
-                    cx={pen.x}
-                    cy={pen.y}
-                    r="7"
-                    fill="#fffdf5"
-                    stroke={ink.color}
-                    strokeWidth="1.5"
-                  />
-                  <circle cx={pen.x} cy={pen.y} r="2" fill={ink.color} />
-                </g>
-              )}
+            <canvas ref={canvasRef} className={styles["art"]} width="800" height="800" role="img"
+              aria-label={`${study?.name ?? "Custom"} harmonograph in ${ink.label.toLowerCase()} ink, ${Math.round(time / DURATION * 100)} percent complete.`} />
+            <canvas ref={transitionRef} className={styles["transitionOverlay"]} aria-hidden="true" />
+            <svg className={styles["penOverlay"]} viewBox="0 0 800 800" aria-hidden="true">
+              <line ref={tailRef} strokeWidth=".85" />
+              <g ref={penRef}>
+                <circle r="8" fill="#fffdf5" stroke="currentColor" strokeWidth="1.5" />
+                <circle r="2.5" fill="currentColor" />
+              </g>
             </svg>
-            <div className={styles["paperFooter"]}>
-              <span>
-                {x} : {y} <i>frequency ratio</i>
-              </span>
-              <span>
-                {ink.label} ink <i>on warm paper</i>
-              </span>
-            </div>
-          </div>
-          <div className={styles["transport"]}>
-            <div className={styles["transportTop"]}>
-              <button
-                className={styles["play"]}
-                onClick={togglePlayback}
-                aria-label={
-                  playing
-                    ? "Pause drawing"
-                    : time >= DURATION
-                      ? "Draw again"
-                      : "Play drawing"
-                }
-              >
-                <svg viewBox="0 0 20 20" aria-hidden="true">
-                  {playing ? (
-                    <path d="M5 4h3v12H5zm7 0h3v12h-3z" />
-                  ) : (
-                    <path d="m6 3 11 7-11 7z" />
-                  )}
-                </svg>
-                {playing ? "Pause" : time >= DURATION ? "Draw again" : "Play"}
-              </button>
-              <div className={styles["speed"]} aria-label="Playback speed">
-                {playbackSpeeds.map((value) => (
-                  <button
-                    key={value}
-                    aria-pressed={speed === value}
-                    onClick={() => {
-                      applyPlayback(
-                        { type: "speed", speed: value },
-                        performance.now(),
-                      );
-                    }}
-                  >
-                    {value}×
-                  </button>
-                ))}
-              </div>
-              <output className={styles["clock"]} aria-live="off">
-                {time.toFixed(1).padStart(5, "0")}
-                <span> / 120 s</span>
-              </output>
-            </div>
-            <label className={styles["timeline"]}>
-              <span className={styles["srOnly"]}>Drawing time</span>
-              <input
-                type="range"
-                min="0"
-                max={DURATION}
-                step="0.1"
-                value={time}
-                onChange={(event) => scrub(Number(event.target.value))}
-                aria-valuetext={`${time.toFixed(1)} of 120 seconds`}
-              />
-            </label>
-            <div className={styles["timelineLabels"]}>
-              <span>FIRST MARK</span>
-              <span>
-                {playing
-                  ? "THE PEN IS MOVING"
-                  : time >= DURATION
-                    ? "STUDY COMPLETE · DRAW IT AGAIN"
-                    : "PAUSED · SCRUB TO EXPLORE"}
-              </span>
-              <span>FINISHED</span>
-            </div>
+            <div className={styles["paperFooter"]}><span>{x} : {y}</span><span>{turn.toFixed(3)} rotation · {decay.toFixed(3)} damping</span></div>
+            <p ref={errorRef} hidden className={styles["drawingError"]} role="alert" />
           </div>
         </section>
 
-        <aside className={styles["desk"]} aria-label="Tune the harmonograph">
-          <section className={styles["studies"]}>
-            <div className={styles["sectionHeading"]}>
-              <h2>Choose a study</h2>
-              <span>01—04</span>
-            </div>
-            <div className={styles["studyGrid"]}>
-              {studies.map((item, index) => (
-                <button
-                  className={styles["study"]}
-                  key={item.id}
-                  aria-pressed={study?.id === item.id}
-                  title={item.note}
-                  onClick={() => changeSettings(item.settings, true)}
-                >
-                  <svg viewBox="0 0 800 800" aria-hidden="true">
-                    <path
-                      d={previews[index]}
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    />
-                  </svg>
-                  <span>
-                    <small>0{index + 1}</small>
-                    {item.name}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </section>
+        <div className={styles["studyRail"]} role="group" aria-label="Choose a study">
+          {studies.map((item, index) => (
+            <button key={item.id} className={styles["study"]} aria-pressed={study?.id === item.id}
+              onClick={() => changeSettings(item.settings, true)}>
+              <svg viewBox="0 0 800 800" aria-hidden="true"><path d={previews[index]} fill="none" stroke="currentColor" strokeWidth="5" /></svg>
+              <span>{item.name}</span>
+            </button>
+          ))}
+        </div>
 
-          <section className={styles["tuning"]}>
-            <div className={styles["sectionHeading"]}>
-              <h2>Fine-tune</h2>
-              <button
-                className={styles["reset"]}
-                onClick={() =>
-                  changeSettings((study ?? studies[0]!).settings, true)
-                }
-              >
-                Reset
-              </button>
+        <section className={styles["transport"]} aria-label="Drawing controls">
+          <div className={styles["transportTop"]}>
+            <button className={styles["play"]} onClick={togglePlayback}
+              aria-label={playing ? "Pause drawing" : time >= DURATION ? "Draw again" : "Play drawing"}>
+              <span aria-hidden="true">{playing ? "Ⅱ" : "▶"}</span>{playing ? "Pause" : time >= DURATION ? "Draw again" : "Play"}
+            </button>
+            <div className={styles["speed"]} role="group" aria-label="Playback speed">
+              {playbackSpeeds.map((value) => <button key={value} aria-pressed={speed === value}
+                onClick={() => applyPlayback({ type: "speed", speed: value }, performance.now())}>{value}×</button>)}
             </div>
-            <div className={styles["ratio"]}>
-              <label>
-                <span>ACROSS</span>
-                <select
-                  aria-label="Across frequency"
-                  value={x}
-                  onChange={(event) =>
-                    changeSettings({ x: Number(event.target.value) })
-                  }
-                >
-                  {[1, 2, 3, 4, 5, 6].map((value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <span className={styles["ratioColon"]}>:</span>
-              <label>
-                <span>ALONG</span>
-                <select
-                  aria-label="Along frequency"
-                  value={y}
-                  onChange={(event) =>
-                    changeSettings({ y: Number(event.target.value) })
-                  }
-                >
-                  {[1, 2, 3, 4, 5, 6].map((value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p>
-                The rhythm
-                <br />
-                of the two swings.
-              </p>
+            <output className={styles["clock"]} aria-live="off">{time.toFixed(1)}<span> / 120 s</span></output>
+            <div className={styles["tools"]}>
+              <button aria-pressed={sound} onClick={() => { void toggleSound(); }}>{sound ? "Sound on" : "Sound off"}</button>
+              <button ref={tuneRef} aria-expanded={panel === "tune"} aria-controls="harmonograph-panel" onClick={() => setPanel(panel === "tune" ? null : "tune")}>Tune</button>
+              <button ref={saveRef} aria-expanded={panel === "save"} aria-controls="harmonograph-panel" onClick={() => setPanel(panel === "save" ? null : "save")}>Save / share</button>
+              <button aria-pressed={expanded} onClick={() => { void toggleExpanded(); }}>{expanded ? "Exit view" : "Full view"}</button>
             </div>
-            <div className={styles["control"]}>
-              <span>
-                <label htmlFor="harmonograph-turn">Table rotation</label>
-                <output htmlFor="harmonograph-turn" aria-live="off">
-                  {turn.toFixed(3)}
-                </output>
-              </span>
-              <input
-                id="harmonograph-turn"
-                type="range"
-                min="-0.15"
-                max="0.15"
-                step="0.001"
-                value={turn}
-                onChange={(event) =>
-                  changeSettings({ turn: Number(event.target.value) })
-                }
-              />
-              <span className={styles["rangeEnds"]}>
-                <span>ANTICLOCKWISE</span>
-                <span>CLOCKWISE</span>
-              </span>
-            </div>
-            <div className={styles["control"]}>
-              <span>
-                <label htmlFor="harmonograph-decay">Damping</label>
-                <output htmlFor="harmonograph-decay" aria-live="off">
-                  {decay.toFixed(3)}
-                </output>
-              </span>
-              <input
-                id="harmonograph-decay"
-                type="range"
-                min="0"
-                max="0.025"
-                step="0.001"
-                value={decay}
-                onChange={(event) =>
-                  changeSettings({ decay: Number(event.target.value) })
-                }
-              />
-              <span className={styles["rangeEnds"]}>
-                <span>KEEP SWINGING</span>
-                <span>SETTLE INWARD</span>
-              </span>
-            </div>
-            <div className={styles["control"]}>
-              <span>
-                <label htmlFor="harmonograph-phase">Starting phase</label>
-                <output htmlFor="harmonograph-phase" aria-live="off">
-                  {phase}°
-                </output>
-              </span>
-              <input
-                id="harmonograph-phase"
-                type="range"
-                min="0"
-                max="180"
-                step="1"
-                value={phase}
-                onChange={(event) =>
-                  changeSettings({ phase: Number(event.target.value) })
-                }
-              />
-            </div>
-            <div className={styles["inkChoice"]}>
-              <span>INK</span>
-              <div>
-                {inks.map((item) => (
-                  <button
-                    key={item.id}
-                    aria-label={`${item.label} ink`}
-                    aria-pressed={scene.ink === item.id}
-                    style={{ "--ink": item.color } as CSSProperties}
-                    onClick={() => {
-                      const next = applyPlayback(
-                        { type: "pause" },
-                        performance.now(),
-                      );
-                      updateQuery({ ink: item.id, t: next.time.toFixed(3) });
-                    }}
-                  >
-                    <span />
-                  </button>
-                ))}
-              </div>
-              <small>{ink.label}</small>
-            </div>
-          </section>
-          <Instrument settings={scene.settings} time={time} />
-        </aside>
+          </div>
+          <label className={styles["timeline"]}>
+            <span className={styles["srOnly"]}>Drawing time</span>
+            <input type="range" min="0" max={DURATION} step="0.1" value={time}
+              onChange={(event) => {
+                const value = Number(event.target.value);
+                applyPlayback({ type: "scrub", time: value }, performance.now());
+                updateQuery({ t: value.toFixed(1) });
+              }} aria-valuetext={`${time.toFixed(1)} of 120 seconds`} />
+          </label>
+          <p className={styles["notice"]} role="status">{notice || (playing ? "Drawing" : time >= DURATION ? "Complete · draw again or tune a study" : "Paused · scrub to explore")}</p>
+        </section>
       </div>
 
-      <footer className={styles["footer"]}>
-        <div>
-          <p className={styles["footerTitle"]}>
-            Keep a little piece of the motion.
-          </p>
-          <p>
-            Save the current drawing as a print, or send someone the instrument.
-          </p>
-        </div>
-        <div className={styles["exportActions"]}>
-          <button
-            onClick={() => {
-              void share();
-            }}
-          >
-            Copy study link <span aria-hidden="true">↗</span>
-          </button>
-          <button
-            disabled={saving}
-            onClick={() => {
-              void save("svg");
-            }}
-          >
-            Save SVG
-          </button>
-          <button
-            disabled={saving}
-            onClick={() => {
-              void save("png");
-            }}
-          >
-            Save PNG <span aria-hidden="true">↓</span>
-          </button>
-        </div>
-        <p className={styles["notice"]} role="status">
-          {notice ||
-            (saving
-              ? "Preparing your print…"
-              : "Made of mathematics. Drawn entirely on your device.")}
-        </p>
-      </footer>
+      {panel && <aside ref={panelRef} id="harmonograph-panel" className={styles["panel"]} tabIndex={-1} aria-label={panel === "tune" ? "Tune the harmonograph" : "Save and share"}>
+        <div className={styles["sectionHeading"]}><h2>{panel === "tune" ? "Tune" : "Save this moment"}</h2>
+          <button onClick={() => { setPanel(null); (panel === "tune" ? tuneRef : saveRef).current?.focus(); }} aria-label="Close panel">×</button></div>
+        {panel === "save" ? <>
+          <p>Exports capture the current drawing on warm paper.</p>
+          <div className={styles["exportActions"]}>
+            <button disabled={saving} onClick={() => { void save("svg"); }}>Save SVG</button>
+            <button disabled={saving} onClick={() => { void save("png"); }}>Save PNG</button>
+            <button onClick={() => { void share(); }}>Copy study link</button>
+          </div>
+          <p className={styles["panelNotice"]} role="status">{saving ? "Preparing print…" : notice}</p>
+        </> : <>
+          <div className={styles["inkChoice"]} role="group" aria-label="Ink">
+            {inks.map((item) => <button key={item.id} aria-label={`${item.label} ink`} aria-pressed={scene.ink === item.id}
+              style={{ "--swatch": item.color } as CSSProperties} onClick={() => changeInk(item.id, performance.now())}>
+              <span className={item.id === "prism" ? styles["prism"] : ""} />
+            </button>)}<span>{ink.label}</span>
+          </div>
+          <label className={styles["adjustment"]}>Adjust
+            <select value={adjustment} onChange={(event) => {
+              const value = event.target.value;
+              if (value === "ratio" || value === "turn" || value === "decay" || value === "phase") setAdjustment(value);
+            }}>
+              <option value="turn">Table rotation</option><option value="ratio">Frequency ratio</option>
+              <option value="decay">Damping</option><option value="phase">Starting phase</option>
+            </select>
+          </label>
+          {adjustment === "ratio" && <div className={styles["ratio"]}>
+            {(["x", "y"] as const).map((axis) => <label key={axis}><span>{axis === "x" ? "Across frequency" : "Along frequency"}</span>
+              <select value={scene.settings[axis]} onChange={(event) => changeSettings({ [axis]: Number(event.target.value) })}>
+                {[1, 2, 3, 4, 5, 6].map((value) => <option key={value}>{value}</option>)}
+              </select></label>)}
+          </div>}
+          {([
+            { key: "turn", label: "Table rotation", min: -0.15, max: 0.15, step: 0.001 },
+            { key: "decay", label: "Damping", min: 0, max: 0.025, step: 0.001 },
+            { key: "phase", label: "Starting phase", min: 0, max: 180, step: 1 },
+          ] as const).filter((control) => control.key === adjustment).map((control) => <label key={control.key} className={styles["control"]}>
+            <span>{control.label}<output htmlFor={`harmonograph-${control.key}`} aria-live="off">{control.key === "phase" ? `${phase}°` : scene.settings[control.key].toFixed(3)}</output></span>
+            <input id={`harmonograph-${control.key}`} aria-label={control.label} type="range" min={control.min} max={control.max} step={control.step} value={scene.settings[control.key]}
+              onChange={(event) => changeSettings({ [control.key]: Number(event.target.value) })} />
+          </label>)}
+          <button className={styles["reset"]} onClick={() => changeSettings((study ?? studies[0]!).settings, true)}>Reset tuning</button>
+          <details className={styles["instrumentDetails"]}><summary>Instrument</summary><Instrument settings={scene.settings} time={current.time} diagramRef={instrumentRef} /></details>
+        </>}
+      </aside>}
     </div>
   );
 }

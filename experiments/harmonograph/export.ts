@@ -1,4 +1,4 @@
-import { activeStudy, boundedTime, inks, traceIndex } from "./core.ts";
+import { activeStudy, boundedTime, paintedPaths } from "./core.ts";
 import type { Scene, Trace } from "./core.ts";
 
 export function pngBlob(scene: Scene, trace: Trace): Promise<Blob> {
@@ -25,24 +25,14 @@ export function pngBlob(scene: Scene, trace: Trace): Promise<Blob> {
     48,
     59,
   );
-  context.fillStyle = "#657169";
-  context.font = "10px monospace";
-  context.textAlign = "right";
-  context.fillText("A STUDY IN MOTION", 752, 59);
-  context.textAlign = "left";
-  context.beginPath();
-  trace.points
-    .slice(0, traceIndex(trace, scene.time) + 1)
-    .forEach((point, index) => {
-      if (index === 0) context.moveTo(point.x, point.y);
-      else context.lineTo(point.x, point.y);
-    });
-  context.strokeStyle =
-    inks.find((ink) => ink.id === scene.ink)?.color ?? inks[0].color;
   context.lineWidth = 0.8;
   context.lineCap = "round";
   context.lineJoin = "round";
-  context.stroke();
+  for (const { path, color } of paintedPaths(trace, scene.time, scene.ink)) {
+    context.strokeStyle = color;
+    context.stroke(new Path2D(path));
+  }
+  context.fillStyle = "#657169";
   context.font = "9px monospace";
   context.fillText(
     `${scene.settings.x}:${scene.settings.y} / turn ${scene.settings.turn.toFixed(3)} / decay ${scene.settings.decay.toFixed(3)} / phase ${scene.settings.phase}° / ${boundedTime(scene.time).toFixed(1)} s`,
