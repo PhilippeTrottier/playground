@@ -5,7 +5,7 @@ import refresh from 'eslint-plugin-react-refresh';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['dist/**', '.generated/**', '.test-tmp/**', 'node_modules/**', 'coverage/**'] },
+  { ignores: ['dist/**', '.generated/**', '.test-tmp/**', 'node_modules/**', 'coverage/**', '.visual-checks/**'] },
   js.configs.recommended,
   {
     files: ['**/*.js'],

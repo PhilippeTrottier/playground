@@ -17,7 +17,9 @@
     "lint": "eslint . --max-warnings 0",
     "validate": "tsx scripts/validate.ts",
     "test": "vitest run",
-    "generate": "tsx scripts/generate.ts"
+    "generate": "tsx scripts/generate.ts",
+    "browser:install": "playwright install chromium",
+    "visual": "tsx scripts/visual-check.ts"
   },
   "dependencies": {
     "diff": "^9.0.0",
@@ -36,6 +38,7 @@
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.0",
     "marked": "^18.4.1",
+    "playwright": "^1.66.0",
     "postcss": "^8.5.34",
     "sanitize-html": "^2.18.2",
     "tsx": "^4.23.15",

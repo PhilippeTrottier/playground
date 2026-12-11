@@ -74,6 +74,8 @@ Metadata includes title, slug, date added, description, tags, thumbnail, and sup
 | npm run preview | Serve the production output locally |
 | npm run check | Run strict type checking, zero-warning linting, tests, metadata/import-boundary checks, and production compilation |
 | npm run test -- <path> | Run focused behavioral tests without a browser |
+| npm run browser:install | Install the pinned Playwright Chromium browser on this machine |
+| npm run visual -- <slug\|gallery> | Capture the last production build headlessly at desktop and mobile sizes |
 
 Both build and check run the complete validation gate. The internal build:compile command performs Vite compilation without recursion; do not use it as the release gate. Development watches experiment metadata, entry points, explanatory text, and assets, so adding or removing folders updates pages without a restart. Use Node 24.11 or newer within Node 24, and npm 11 (.nvmrc pins the reference version). TypeScript stays on 6.0 until the lint tooling supports newer majors.
 
@@ -106,6 +108,18 @@ npm run preview
 ```
 
 The preview serves the last production build. npm run generate regenerates HTML without compiling it. npm run typecheck, npm run lint, npm run validate, and npm run test are also available independently. Focused example: npm run test -- tests/metadata.test.ts.
+
+## Headless visual checks
+
+The owner has explicitly requested Playwright for agent and subagent visual checks. Use the repository-installed Playwright API in headless mode with a fresh browser context. Do not control the laptop, use a personal browser profile, attach to existing Chrome, or fall back to a visible desktop window for these checks.
+
+After `npm ci`, run `npm run browser:install` once per machine or after Playwright updates. On Linux, Playwright may also require system packages (`npx playwright install --with-deps chromium`) during environment provisioning. Browser downloads are machine-local and are not committed. A future scheduled runner must already have its browser/system dependencies and permission to launch subprocesses and bind loopback ports. Do not assume an interactive approval applies to an unattended run.
+
+Run `npm run check`, then `npm run visual -- <slug>` (or `gallery`). To select a reproducible scene with query parameters, use `node --import tsx scripts/visual-check.ts <slug> '?a=1&b=2'`; calling Node directly avoids Windows npm.cmd parsing ampersands as shell separators. The command detects the hosting path from the built HTML, starts its own loopback-only production preview and headless Chromium, captures desktop/mobile screenshots and accessibility snapshots, records console/runtime errors, and closes its browser and server. Results are in ignored `.visual-checks/`. Inspect the images with the available image viewer; a successful command does not prove visual quality or accessibility. Mobile is viewport/touch emulation, not a physical-device test. Reduced motion is requested for these initial captures; explicitly test animation when relevant.
+
+For a few interaction checks, write a temporary script in `.visual-checks/` using the installed `playwright` package. Launch with `chromium.launch({ headless: true })`, use semantic locators and bounded waits, and close the browser in `finally`. Use an owned loopback preview and stop it afterward. Keep valuable experiment-specific checks with their experiment; do not grow a gallery-wide browser suite or duplicate logical tests. This helper is separate from `npm run check` and CI, so normal builds need no browser installation.
+
+If browser installation or launch is blocked by the runner, report that limitation and follow the no-push rule when required visual verification remains incomplete. Do not request laptop takeover as a fallback. No scheduled task is configured by this setup.
 
 ## Add an experiment
 
