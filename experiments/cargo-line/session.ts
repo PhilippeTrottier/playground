@@ -1,65 +1,69 @@
-import { act, createGame, directionNames, output, position } from './core.ts';
+import { act, createGame } from './core.ts';
 import type { Action, Game } from './core.ts';
+import { generateContract } from './contracts.ts';
 import { levels } from './levels.ts';
+import { soundEvents } from './audio.ts';
+import type { SoundEvent } from './audio.ts';
 
 export interface Session {
   game: Game;
   levelIndex: number;
+  contractSeed: number | null;
+  contractsCleared: readonly number[];
   solved: readonly number[];
-  highlight: number | null;
-  notice: string;
   revision: number;
+  lastAction: Action['type'] | 'choose';
+  sounds: readonly SoundEvent[];
 }
 export type SessionAction =
   | { type: 'game'; action: Action }
   | { type: 'choose'; index: number }
-  | { type: 'hint' };
+  | { type: 'contract'; seed: number }
+  | { type: 'location'; query: string };
 
-export function createSession(): Session {
+export function readLocation(query: string): { index: number; seed: number | null } {
+  const params = new URLSearchParams(query);
+  const raw = params.get('contract');
+  const seed = raw !== null && /^\d{1,10}$/.test(raw) && Number(raw) <= 0xffffffff ? Number(raw) : null;
+  const lesson = params.get('lesson');
+  const index = lesson !== null && /^[1-6]$/.test(lesson) ? Number(lesson) - 1 : 0;
+  return { index: seed === null ? index : -1, seed };
+}
+
+export function createSession(query = ''): Session {
+  const { index, seed } = readLocation(query);
   return {
-    game: createGame(levels[0]!), levelIndex: 0, solved: [],
-    highlight: null, notice: '', revision: 0,
+    game: createGame(seed === null ? levels[index]! : generateContract(seed).level), levelIndex: index, contractSeed: seed, contractsCleared: [], solved: [],
+    revision: 0, lastAction: 'choose', sounds: [],
   };
 }
 
 export function reduceSession(state: Session, action: SessionAction): Session {
-  if (action.type === 'choose') {
-    const level = levels[action.index];
-    return level ? {
-      ...state, game: createGame(level), levelIndex: action.index,
-      highlight: null, notice: '', revision: state.revision + 1,
-    } : state;
+  if (action.type === 'location') {
+    const location = readLocation(action.query);
+    if (location.seed === state.contractSeed && location.index === state.levelIndex) return state;
+    return reduceSession(state, location.seed === null ? { type: 'choose', index: location.index } : { type: 'contract', seed: location.seed });
   }
-  if (action.type === 'hint') {
-    if (state.game.status === 'running') return state;
-    const cell = Object.keys(state.game.level.solution).map(Number)
-      .find((cell) => state.game.settings[cell] !== state.game.level.solution[cell]);
-    if (cell === undefined) {
-      return { ...state, notice: 'These arrows make a clear route. Ready to dispatch!', highlight: null };
-    }
-    let game = state.game;
-    do {
-      game = act(game, { type: 'turn', cell });
-    } while (game.settings[cell] !== game.level.solution[cell]);
-    const tile = game.level.tiles[cell];
-    const explanation = tile?.kind === 'junction' && tile.alternating
-      ? 'That is its first direction.' : 'Follow the belt from there.';
-    return {
-      ...state, game, highlight: cell, revision: state.revision + 1,
-      notice: `Hint: ${position(cell, game.level)} now points ${directionNames[output(game, cell)!]}. ${explanation}`,
-    };
+  if (action.type === 'contract' && (!Number.isInteger(action.seed) || action.seed < 0 || action.seed > 0xffffffff)) return state;
+  if (action.type === 'choose' || action.type === 'contract') {
+    const level = action.type === 'contract' ? generateContract(action.seed).level : levels[action.index];
+    return level ? {
+      ...state, game: createGame(level), levelIndex: action.type === 'choose' ? action.index : -1,
+      contractSeed: action.type === 'contract' ? action.seed : null,
+      revision: state.revision + 1, lastAction: 'choose', sounds: ['restart'],
+    } : state;
   }
   const game = act(state.game, action.action);
   if (game === state.game) return state;
   const type = action.action.type;
   const editing = type === 'turn' || type === 'reset' || type === 'revise';
-  const moving = type === 'start' || type === 'step';
-  const solved = game.status === 'won' && !state.solved.includes(state.levelIndex)
-    ? [...state.solved, state.levelIndex] : state.solved;
   return {
-    ...state, game, solved,
-    notice: editing || moving ? '' : state.notice,
-    highlight: type === 'turn' ? action.action.cell : editing || moving ? null : state.highlight,
+    ...state, game,
+    solved: game.status === 'won' && state.contractSeed === null && !state.solved.includes(state.levelIndex)
+      ? [...state.solved, state.levelIndex] : state.solved,
+    contractsCleared: game.status === 'won' && state.contractSeed !== null && !state.contractsCleared.includes(state.contractSeed)
+      ? [...state.contractsCleared, state.contractSeed] : state.contractsCleared,
     revision: editing ? state.revision + 1 : state.revision,
+    lastAction: type, sounds: soundEvents(state.game, game, action.action),
   };
 }
