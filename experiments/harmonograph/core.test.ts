@@ -7,6 +7,8 @@ import {
   defaults,
   DURATION,
   inks,
+  inkColor,
+  paintedPaths,
   pathAt,
   positionAt,
   RADIUS,
@@ -42,14 +44,14 @@ describe("scene and URL restoration", () => {
       ),
     ).toEqual({
       settings: { ...defaults, phase: 180 },
-      ink: "copper",
+      ink: "prism",
       time: DURATION,
     });
     expect(
       readScene("?x=-20&y=99&turn=-9&decay=-1&phase=33.7&t=3.456"),
     ).toEqual({
       settings: { x: 1, y: 6, turn: -0.15, decay: 0, phase: 34 },
-      ink: "copper",
+      ink: "prism",
       time: 3.456,
     });
     expect(readScene("?t=999&decay=1&turn=0.03444").settings).toMatchObject({
@@ -176,5 +178,29 @@ describe("complete drawing, scrubbing, and print", () => {
     expect(svg).toContain("42.5 s");
     expect(svg).toContain(inks[1].color);
     expect(svg).not.toMatch(/script|href=|foreignObject|<image/i);
+  });
+});
+
+
+describe("Prism ink across scrubbing and export", () => {
+  it("keeps every sampled segment and shares boundary points between colors", () => {
+    const trace = createTrace(defaults);
+    const time = 42.5;
+    const sections = paintedPaths(trace, time, "prism");
+    expect(sections.length).toBeGreaterThan(40);
+    for (const section of sections) expect(section.color).toMatch(/^#[a-f0-9]{6}$/);
+    const actual = sections.flatMap(({ path }) => path.match(/L[^ML]+/g) ?? []);
+    const expected = pathAt(trace, time).match(/L[^ML]+/g) ?? [];
+    expect(actual).toEqual(expected);
+    for (let i = 1; i < sections.length; i++) {
+      const previousEnd = sections[i - 1]!.path.match(/L([^ML]+)$/)?.[1];
+      expect(sections[i]!.path.startsWith(`M${previousEnd}`)).toBe(true);
+    }
+    expect(sections.at(-1)!.color).toBe(inkColor("prism", Math.floor(time / trace.step) * trace.step));
+    const svg = svgDocument({ settings: defaults, ink: "prism", time }, trace);
+    expect((svg.match(/<path /g) ?? []).length).toBe(sections.length);
+    expect(svg).not.toMatch(/script|href=|foreignObject|<image/i);
+    expect(readScene("?ink=prism&t=42.5").ink).toBe("prism");
+    expect(paintedPaths(trace, time, "blue")).toEqual([{ path: pathAt(trace, time), color: inks[1].color }]);
   });
 });
