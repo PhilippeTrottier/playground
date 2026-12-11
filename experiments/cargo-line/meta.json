@@ -1,0 +1,9 @@
+{
+  "slug": "cargo-line",
+  "title": "Cargo line",
+  "description": "Turn amber junctions, coordinate alternating switches, and keep colorful parcels moving through six handcrafted conveyor puzzles.",
+  "added": "2026-12-10",
+  "tags": ["games", "puzzles", "strategy"],
+  "thumbnail": "assets/thumbnail.svg",
+  "devices": ["desktop", "mobile"]
+}
