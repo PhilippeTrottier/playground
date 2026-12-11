@@ -2,11 +2,13 @@ import path from 'node:path';
 import react from '@vitejs/plugin-react';
 import type { UserConfig } from 'vite';
 import { generate } from './generator.ts';
+import { normalizeSiteUrl, siteBasePath } from './site-url.ts';
 
 export async function playgroundConfig(root: string, siteUrl?: string): Promise<UserConfig> {
   const input = await generate(root, siteUrl);
   return {
     root: path.join(root, '.generated'),
+    base: siteBasePath(normalizeSiteUrl(siteUrl)),
     envDir: root,
     appType: 'mpa',
     input,

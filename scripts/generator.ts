@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { discoverExperiments } from './catalog.ts';
 import { experimentPage, galleryPage, normalizeSiteUrl, sitemap } from './pages.tsx';
+import { siteBasePath } from './site-url.ts';
 import type { GalleryItem } from '../src/shared/metadata.ts';
 
 async function writeChanged(file: string, content: string | Uint8Array): Promise<void> {
@@ -38,7 +39,7 @@ export async function generate(root: string, rawSiteUrl?: string): Promise<strin
     const hash = createHash('sha256').update(image).digest('hex').slice(0, 12);
     const previewUrl = `/previews/${experiment.meta.slug}-${hash}${path.extname(experiment.thumbnail)}`;
     await emit(`public${previewUrl}`, image);
-    items.push({ meta: experiment.meta, previewUrl });
+    items.push({ meta: experiment.meta, previewUrl: siteBasePath(siteUrl) + previewUrl.slice(1) });
     await emit(`experiments/${experiment.meta.slug}/index.html`, experimentPage(experiment, previewUrl, siteUrl));
     await emit(`experiments/${experiment.meta.slug}/boot.ts`, `import { loadExperiment } from '../../../src/shared/load';\nvoid loadExperiment(() => import('../../../experiments/${experiment.meta.slug}/entry.tsx'));\n`);
   }

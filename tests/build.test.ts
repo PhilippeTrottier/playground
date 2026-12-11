@@ -124,3 +124,29 @@ it('discovers added and removed experiments without restarting the dev server', 
     })
     .toBe(404);
 });
+
+
+it('serves project Pages routes, navigation, assets, and SEO under a hosting path', async () => {
+  root = await fixture();
+  await writeExperiment(root, 'alpha');
+  const config = await playgroundConfig(root, 'https://example.com/playground');
+  await build({ ...config, configFile: false, logLevel: 'silent' });
+  serving = await preview({ ...config, configFile: false, logLevel: 'silent', preview: { host: '127.0.0.1', port: 0 } });
+  const address = serving.httpServer.address();
+  if (!address || typeof address === 'string') throw new Error('No preview port.');
+  const origin = `http://127.0.0.1:${address.port}`;
+  const gallery = await (await fetch(`${origin}/playground/`)).text();
+  expect(gallery).toContain('href="/playground/experiments/alpha/"');
+  const response = await fetch(`${origin}/playground/experiments/alpha/?seed=42`);
+  expect(response.status).toBe(200);
+  const page = await response.text();
+  expect(page).toContain('href="/playground/"');
+  expect(page).toContain('href="https://example.com/playground/experiments/alpha/"');
+  expect(page).toContain('content="https://example.com/playground/previews/');
+  expect(page).not.toContain('noindex');
+  for (const match of (gallery + page).matchAll(/(?:src|href)="(\/playground\/(?:assets|previews)\/[^" ]+)"/g)) {
+    expect((await fetch(origin + match[1])).status).toBe(200);
+  }
+  expect(await (await fetch(`${origin}/playground/sitemap.xml`)).text()).toContain('https://example.com/playground/experiments/alpha/');
+  expect((await fetch(`${origin}/playground/missing/`)).status).toBe(404);
+});

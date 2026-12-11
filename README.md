@@ -4,7 +4,7 @@ A playful public collection of independent, polished tools, games, and interacti
 
 ## Repository status
 
-The application scaffold is implemented: a static gallery, generated experiment pages, shared navigation, metadata and isolation checks, strict TypeScript/React linting, behavioral and integration tests, and a GitHub Actions validation workflow. The initial collection is implemented. Remote hosting, deployment, and automation schedules are not configured.
+The application scaffold is implemented: a static gallery, generated experiment pages, shared navigation, metadata and isolation checks, strict TypeScript/React linting, behavioral and integration tests, and a GitHub Actions validation workflow. The initial collection is implemented. The public repository is https://github.com/PhilippeTrottier/playground. Main deploys to https://philippetrottier.github.io/playground/ through GitHub Pages after validation. Creation and maintenance schedules are not configured.
 
 ## Product requirements
 
@@ -83,15 +83,13 @@ AGENTS.md establishes required reading. CONTRIBUTING.md defines engineering and 
 
 Creation runs may eventually occur about five times daily. Each successful run delivers exactly one complete, distinctive experiment, allowing substantial effort, including an hour when useful. Triggers are opportunities, not a production quota. Quality takes priority over speed; an hour is neither a deadline nor a target to fill. Prefer the backlog, then invent. Do not create duplicates or minor variants. The owner will edit or remove unsatisfying experiments asynchronously; no additional qualitative review or approval stage is required.
 
-Successful runs commit and push to main, triggering deployment. Creation and maintenance runs must be serialized; skip or coalesce overlapping triggers instead of accumulating an unbounded queue. Source isolation does not imply independent builds: dependencies and the validation gate are shared. Failed checks or unfinished work mean no push, including dependency updates; CI is an additional safeguard. CI independently validates before deployment. No remote, deployment provider, or automation schedule is configured by this documentation.
+Successful runs commit and push to main, triggering deployment. Creation and maintenance runs must be serialized; skip or coalesce overlapping triggers instead of accumulating an unbounded queue. Source isolation does not imply independent builds: dependencies and the validation gate are shared. Failed checks or unfinished work mean no push, including dependency updates; CI is an additional safeguard. CI independently validates before deployment. GitHub Pages deployment is configured; creation and maintenance schedules remain separate and are not enabled.
 
 ## Next implementation steps
 
-1. Choose a Git remote and static hosting destination.
-2. Connect the existing validation workflow to deployment; publish only after checks pass.
-3. Use the reviewed and approved BACKLOG.md for experiment selection.
-4. Review the initial collection and refine future briefs from actual use.
-5. Enable serialized creation and dependency-maintenance schedules when requested.
+1. Use the reviewed and approved BACKLOG.md for experiment selection.
+2. Refine future briefs from actual use.
+3. Enable serialized creation and dependency-maintenance schedules when requested.
 
 ## Local setup
 
@@ -152,11 +150,11 @@ src/shared/storage.ts provides storageKey(slug, key) and removeExperimentStorage
 
 scripts/generator.ts creates .generated/index.html, one .generated/experiments/<slug>/index.html and lazy boot module per experiment, and hashed local thumbnails under .generated/public/previews/. Vite bundles these as independent HTML entries into dist/. The gallery is rendered to initial HTML with real links before client hydration. Metadata discovery never imports experiment implementations. Removing an experiment removes its generated entry; the next production build clears stale output.
 
-Set SITE_URL to the real HTTPS origin before deployment, either in the environment or a local .env file (see .env.example). Only root-origin hosting is supported initially; do not deploy under a repository subpath. With SITE_URL configured, pages include canonical and social URLs and the build emits sitemap.xml and robots.txt. Without it, builds intentionally use noindex/nofollow, disallow crawling, and omit canonical URLs and the sitemap. No placeholder domain is published.
+Set SITE_URL to the real HTTPS site URL before deployment, including a hosting path when applicable, either in the environment or a local .env file (see .env.example). Navigation, thumbnails, bundled assets, canonical URLs, and sitemap entries respect this path. The Pages workflow defaults to the repository Pages URL; a repository SITE_URL variable can override it for a configured custom domain. On project Pages sites, robots.txt is served beneath the project path and cannot control crawling for the entire github.io origin. With SITE_URL configured, pages include canonical and social URLs and the build emits sitemap.xml and robots.txt. Without it, builds intentionally use noindex/nofollow, disallow crawling, and omit canonical URLs and the sitemap. No placeholder domain is published.
 
 Serve dist/ with directory-index support, including /experiments/<slug>/index.html. Do not configure an SPA fallback: unknown paths should return 404. Serve HTML with revalidation and hashed assets with long-lived immutable caching. Preserve recently deployed assets where hosting supports it, to reduce failures in already-open pages. A load failure offers a manual reload rather than discarding local state automatically.
 
-.github/workflows/check.yml runs npm ci and npm run check on pull requests and pushes to main. It validates only; no deployment destination or credentials are configured. Its cancellation setting is for validation jobs and does not serialize future creation/maintenance agents. Their scheduler must provide the whole-run mutual exclusion described in CONTRIBUTING.md.
+.github/workflows/check.yml runs npm ci and npm run check on pull requests, pushes to main, and manual runs. Successful main runs upload dist/ and deploy that same artifact to the github-pages environment using the built-in GITHUB_TOKEN; no personal access token is stored. Pull requests only validate. Main workflows are serialized and deployments depend on successful checks. This does not serialize future creation/maintenance agents; their scheduler must provide the whole-run mutual exclusion described in CONTRIBUTING.md.
 
 ## What the scaffold tests cover
 

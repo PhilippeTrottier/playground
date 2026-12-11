@@ -15,7 +15,9 @@ describe('metadata contract', () => {
   it('permits no invented production URL', () => {
     expect(normalizeSiteUrl()).toBeUndefined();
     expect(normalizeSiteUrl('https://example.com/')).toBe('https://example.com');
-    expect(() => normalizeSiteUrl('https://example.com/nested/')).toThrow();
+    expect(normalizeSiteUrl('https://example.com/nested/')).toBe('https://example.com/nested');
+    expect(() => normalizeSiteUrl('https://example.com/?token=secret')).toThrow();
+    expect(() => normalizeSiteUrl('https://user:password@example.com')).toThrow();
     expect(() => normalizeSiteUrl('http://example.com')).toThrow();
   });
 });
