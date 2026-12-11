@@ -1,0 +1,9 @@
+{
+  "slug": "tideline",
+  "title": "Tideline recovery",
+  "description": "Steer a tiny salvage rover through a colorful 3D harbor. Recover glowing cores, boost past sentries, and make it back before the tide.",
+  "added": "2026-12-11",
+  "tags": ["games", "3d", "salvage", "arcade"],
+  "thumbnail": "assets/thumbnail.svg",
+  "devices": ["desktop", "mobile"]
+}
