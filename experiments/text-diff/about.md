@@ -4,7 +4,7 @@ Paste text into Original and Revised, or open two local UTF-8 text files. Change
 
 Choose word highlights for small edits or line highlights for structural changes. Ignore spacing treats runs of spaces/tabs and leading/trailing spaces as equivalent, but preserves line boundaries and final-newline changes. Windows and Unix line endings are normalized for comparison. Narrow screens always use the inline view.
 
-Only display settings are stored in the URL. Pasted text and imported files are never uploaded or saved to browser storage. Refreshing clears them. Share settings copies a link without either document. Export comparison downloads a readable text report, not an application-ready patch.
+Only display settings are stored in the URL. Pasted text and imported files are never uploaded or saved to browser storage. Refreshing clears them. Share settings copies a link without either document. Copy report copies a readable comparison to the clipboard. Export downloads the same report as a text file; it is not an application-ready patch.
 
 Each side supports up to 200,000 characters and 2,000 lines. Comparison runs in a worker and can be cancelled. Very large or radically different documents may exceed the work limit; compare a smaller section in that case. The matching algorithm comes from the BSD-licensed jsdiff library, bundled locally.
 
