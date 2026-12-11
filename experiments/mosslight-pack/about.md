@@ -1,0 +1,9 @@
+Mosslight Pack is a short, turn-based expedition through seven chambers. Defeat the Rootkeeper in the last chamber to bring your amber relics home. There is no timer, and nothing happens while you decide.
+
+**Combat:** the enemy's next move is shown before you act. Strike with your strongest packed weapon, or Guard with your strongest shield. Guard adds two focus, up to four; your next Strike spends it for extra damage. Your action happens first, so a finishing blow prevents retaliation. A tonic restores eight health; a spark jar deals eleven damage through armor. Both use a turn and are consumed. Long fights gradually strengthen enemy attacks.
+
+**Packing:** after each cleared chamber and at each refuge, take one of three finds, or leave them. Choose a find, then tap a backpack square for its top-left corner. Rotate if needed. Taking it immediately enters the next chamber. Tap a packed item to inspect, move, rotate, or leave it behind. Rearranging is free, including during combat. Extra weapons and shields do not stack: only the strongest of each counts. Empty hands still strike for two and guard for one.
+
+The two refuges each restore up to six health. Amber relics occupy two squares and are worth 25 treasure each if you survive. Supplies, safer equipment, and treasure compete for the same twelve squares. Every route offers the same structure but varies enemy order, health, and finds. Retry repeats that route; New route changes it. Runs are not saved after closing or reloading.
+
+All controls work with keyboard focus and Enter/Space. The placement grid is made of labeled buttons; a mouse drag is never required. Motion can be paused independently of the turn-based game and starts paused for reduced-motion preferences. WebGL 2 provides the room; the full game remains playable through the labeled controls if graphics are unavailable. Everything runs locally, with no sound or external assets.
