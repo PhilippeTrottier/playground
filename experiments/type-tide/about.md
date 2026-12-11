@@ -1,7 +1,9 @@
-Set a short phrase in a little kinetic sculpture. Choose **Ripple**, **Bounce**, or **Twist**, then adjust energy and tempo. Zero energy holds the underlying motion still. **Pause** freezes the current composition; **Rewind** resets the wave and camera. **Nudge** sends a small spring through the letters and starts motion.
+Set a short phrase in a kinetic sculpture. Open **Customize** to choose **Ripple**, **Bounce**, or **Twist**, adjust energy and tempo, and select a palette. Zero energy stops the underlying wave. **Pause** freezes the current composition; **Rewind motion & view** resets it.
 
-Use up to 18 characters: A–Z, numbers, spaces, and ! ? & . , - . Longer phrases wrap into two rows. The chunky block alphabet is drawn locally for this experiment. Your text stays in the page; it is not stored, put into the address, or sent to a service. Reloading starts a fresh composition.
+Tap a letter to send a spring out from that point. **Nudge** sends one from the center. Both start motion. Drag the sculpture to turn it, or focus the scene and use the arrow keys, Home to reset the camera, and Space to send a wave. The camera buttons provide the same view controls.
 
-Drag the sculpture to peek around it. Focus the scene and use the left/right arrow keys to turn, or Home to reset the view. The three buttons below the scene offer the same camera controls. **Save PNG** exports the current view at 1920 × 1200 pixels, without the controls.
+**Immerse** fills the screen and keeps the essential controls available. **Exit view** leaves immersion; Escape also closes it. Browsers without fullscreen support use an expanded page view. **Save PNG** exports the current sculpture and camera at 1920 × 1200 pixels, without controls.
 
-The studio needs WebGL 2 and works with touch, pointer, and keyboard. Reduced-motion preferences start it paused; you can press Play when you want motion. There is no sound. Motion pauses while the tab is hidden.
+Use up to 18 characters: A–Z, numbers, spaces, and ! ? & . , - . Longer phrases wrap into two rows. The block alphabet is drawn locally. Your phrase stays in this page; it is not stored, put into the address, or sent to a service. Reloading starts a fresh composition.
+
+**Sound on** enables quiet, pitched notes that follow the wave and respond to a nudge or tap. It starts only after that button is pressed. **Mute**, Pause, and hiding the tab stop sound. The studio needs WebGL 2 and supports touch, pointer, and keyboard. Reduced-motion preferences start it paused; press Play when you want motion. Motion pauses while the tab is hidden.

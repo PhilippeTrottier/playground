@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advanceTime, exportName, glyphContours, glyphMask, initial, layoutPhrase, motions, normalizePhrase, pose, signedArea, supportedCharacters } from './core.ts';
+import { advanceTime, exportName, glyphContours, glyphMask, initial, layoutPhrase, motions, normalizePhrase, pose, signedArea, simplifyContour, springPulse, supportedCharacters } from './core.ts';
 
 describe('local typography and layout', () => {
   it('normalizes supported phrases without silently dropping unsupported characters', () => {
@@ -25,6 +25,20 @@ describe('local typography and layout', () => {
     }
     expect(glyphContours('O').some((points) => signedArea(points) < 0)).toBe(true);
     expect(glyphContours('!').filter((points) => signedArea(points) > 0)).toHaveLength(2);
+  });
+  it('simplifies bevel outlines without changing silhouettes, counters, or perimeter', () => {
+    let before = 0;
+    let after = 0;
+    for (const character of supportedCharacters) for (const contour of glyphContours(character)) {
+      const simple = simplifyContour(contour);
+      expect(signedArea(simple)).toBe(signedArea(contour));
+      expect(simple[0]).toEqual(simple.at(-1));
+      const perimeter = (points: readonly (readonly [number, number])[]) => points.slice(1).reduce((sum, point, i) => sum + Math.hypot(point[0] - points[i]![0], point[1] - points[i]![1]), 0);
+      expect(perimeter(simple)).toBe(perimeter(contour));
+      before += contour.length;
+      after += simple.length;
+    }
+    expect(after).toBeLessThan(before * .65);
   });
   it('wraps long phrases and centers every row without discarding characters', () => {
     for (const text of ['A', 'MAKE WAVES', 'EIGHTEENCHARACTERS', 'I LOVE 3D TYPE', '123456789012345678']) {
@@ -69,6 +83,21 @@ describe('continuous production motion', () => {
     expect(advanceTime(3, .016, true, false)).toBe(3);
     expect(advanceTime(3, NaN, true, true)).toBe(3);
     expect(advanceTime(3, -1, true, true)).toBe(3);
+  });
+  it('propagates a continuous spring from the selected letter and settles after two seconds', () => {
+    const glyphs = layoutPhrase('WAVE').glyphs;
+    const source = glyphs[0]!;
+    const distant = glyphs[3]!;
+    expect(springPulse(source, source, .04)).toBeGreaterThan(0);
+    expect(springPulse(distant, source, .04)).toBe(0);
+    expect(springPulse(distant, source, .3)).toBeGreaterThan(0);
+    for (const glyph of glyphs) {
+      expect(springPulse(glyph, source, -1)).toBe(0);
+      expect(springPulse(glyph, source, 3)).toBe(0);
+      for (let time = 0; time < 2.5; time += .01) {
+        expect(Math.abs(springPulse(glyph, source, time) - springPulse(glyph, source, time + .001))).toBeLessThan(.007);
+      }
+    }
   });
   it('creates safe useful image filenames', () => {
     expect(exportName('MAKE WAVES!')).toBe('type-tide-make-waves.png');

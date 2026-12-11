@@ -89,6 +89,16 @@ export function glyphContours(letter: string): Point[][] {
   }
   return contours;
 }
+// Remove collinear pixel edges before beveling: fewer triangles and no redundant bevel seams.
+export function simplifyContour(points: readonly Point[]): Point[] {
+  const ring = points.slice(0, -1);
+  const corners = ring.filter((point, index) => {
+    const previous = ring[(index + ring.length - 1) % ring.length]!;
+    const next = ring[(index + 1) % ring.length]!;
+    return (point[0] - previous[0]) * (next[1] - point[1]) !== (point[1] - previous[1]) * (next[0] - point[0]);
+  });
+  return corners.length ? [...corners, corners[0]!] : [...points];
+}
 export function signedArea(points: readonly Point[]): number {
   return points.reduce((sum, point, i) => {
     const next = points[(i + 1) % points.length]!;
@@ -117,10 +127,18 @@ export function layoutPhrase(text: string): Layout {
   }
   return { glyphs, width: Math.max(...lines.map((line) => line.length)) * 1.08, height: lines.length * 2.04, lines };
 }
+export function wavePhase(glyph: Glyph, time: number, tempo: number): number {
+  return time * (0.5 + Math.min(100, Math.max(0, tempo)) / 100 * 1.9) + glyph.index * .5;
+}
+export function springPulse(glyph: Glyph, source: Glyph, elapsed: number): number {
+  const delay = Math.hypot(glyph.x - source.x, (glyph.y - source.y) * .6) * .07;
+  const local = elapsed - delay;
+  return local >= 0 && local < 2 ? Math.sin(local * 15) * Math.exp(-local * 3) * .42 : 0;
+}
 export interface Pose { x: number; y: number; z: number; rx: number; ry: number; rz: number; scaleY: number }
 export function pose(glyph: Glyph, time: number, settings: Settings): Pose {
   const energy = Math.min(100, Math.max(0, settings.energy)) / 100;
-  const phase = time * (0.5 + Math.min(100, Math.max(0, settings.tempo)) / 100 * 1.9) + glyph.index * .5;
+  const phase = wavePhase(glyph, time, settings.tempo);
   const wave = Math.sin(phase);
   const base: Pose = { x: glyph.x, y: glyph.y, z: 0, rx: 0, ry: 0, rz: 0, scaleY: 1 };
   if (energy === 0) return base;
