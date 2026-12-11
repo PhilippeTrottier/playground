@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#81bbc4"/><stop offset="1" stop-color="#f4d9a6"/></linearGradient>
+    <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#7abdb8"/><stop offset="1" stop-color="#338b9a"/></linearGradient>
+    <clipPath id="card"><rect x="22" y="19" width="596" height="350" rx="7"/></clipPath>
+  </defs>
+  <rect width="640" height="400" fill="#f6f1e7"/>
+  <rect x="14" y="11" width="612" height="366" rx="12" fill="#e4dac4"/>
+  <g clip-path="url(#card)">
+    <rect x="22" y="19" width="596" height="350" fill="url(#sky)"/>
+    <circle cx="476" cy="101" r="41" fill="#ffe7a9"/>
+    <path d="M0 213Q76 156 145 189T265 180Q315 160 374 192T481 177Q536 165 640 202V270H0" fill="#98aaa9"/>
+    <path d="M0 235Q97 186 183 224T327 218Q371 189 438 225T640 214V275H0" fill="#72929b"/>
+    <path d="M55 96C34 97 33 79 50 75C58 50 82 47 98 61C116 28 156 34 162 60C190 54 207 80 191 90Q222 106 180 107H62Z" fill="#f2ead6"/>
+    <path d="M365 160C343 160 347 143 364 142C372 116 398 112 412 126C433 91 471 101 475 126Q514 119 518 146Q549 164 508 167H375Z" fill="#ede4ce"/>
+    <path d="M0 238H640V400H0Z" fill="url(#sea)"/>
+    <g stroke="#d5e6cf" opacity=".45" stroke-linecap="round"><path d="M401 265h41m53 20h25m44-30h37m-169 59h27m51 24h40m-12-37h18m-36 61h29m-174-37h33m-7-45h20m135 66h36"/></g>
+    <path d="M0 270Q103 250 188 269Q271 242 354 295T489 395H0Z" fill="#d4c6a1"/>
+    <path d="M0 262Q103 242 188 261Q271 234 354 287T479 395H0Z" fill="#95ac73"/>
+    <path d="M0 311Q114 275 232 321T467 398H0Z" fill="#527f68"/>
+    <path d="M238 299Q254 313 227 328T252 357Q278 375 254 400H301Q318 371 278 349T266 320Q272 310 265 299Z" fill="#d8bf99"/>
+    <path d="M154 233H285V306H154Z" fill="#f4d9b3"/>
+    <path d="M285 233L321 215V287L285 306Z" fill="#bfae98"/>
+    <path d="M141 235L172 181H300L329 216L285 241Z" fill="#ad6056"/>
+    <path d="M172 181H300L329 216L285 241L204 218Z" fill="#ca7e63"/>
+    <path d="M249 194V168H266V201Z" fill="#996a5e"/>
+    <g fill="#60888b" stroke="#9d7970" stroke-width="4"><path d="M170 251h28v30h-28Z"/><path d="M225 251h28v30h-28Z"/></g>
+    <g stroke="#f2d6ad" stroke-width="2"><path d="M184 252v29m-14-15h28m41-14v29m-14-15h28"/></g>
+    <path d="M265 272H281V307H265Z" fill="#4a7271"/>
+    <path d="M192 181v-25" stroke="#5b6b60" stroke-width="2"/><path d="M193 156L224 160L217 170L193 166Z" fill="#ecc064"/>
+    <g fill="#357768"><path d="M80 299v-75h5v75Z"/><ellipse cx="71" cy="224" rx="24" ry="30"/><ellipse cx="96" cy="215" rx="28" ry="33"/><ellipse cx="79" cy="194" rx="24" ry="30"/></g>
+    <g fill="#6d995f"><ellipse cx="71" cy="210" rx="22" ry="23"/><ellipse cx="84" cy="187" rx="19" ry="25"/></g>
+    <g fill="#397b68"><path d="M357 328v-65h4v65Z"/><ellipse cx="345" cy="267" rx="23" ry="29"/><ellipse cx="370" cy="260" rx="24" ry="29"/></g><ellipse cx="356" cy="240" rx="22" ry="30" fill="#6b965e"/>
+    <g transform="translate(504 285)"><path d="M0 9V-33" stroke="#52696a" stroke-width="2"/><path d="M-3-31L-23 3H-3Z" fill="#f9e6bb"/><path d="M3-26L19 3H3Z" fill="#e9c182"/><path d="M-24 10H24L17 19H-15Z" fill="#b87563"/></g>
+    <g stroke="#e4f2e8" opacity=".58" stroke-linecap="round"><path d="M41 125l7 17m36 44 6 16m49-72 7 18m95-74 7 18m62 45 7 18m30-39 7 18m96-42 7 18m38 105 7 18m53-131 7 18m38 46 7 18m-479 70 7 18m84-20 7 18m81-100 7 18m97 74 7 18m68-76 7 18m81 40 7 18m-103 51 7 18"/></g>
+    <rect x="41" y="39" width="99" height="38" rx="2" fill="#fff7dfbb"/>
+    <text x="51" y="53" fill="#315459" font-family="sans-serif" font-size="8" letter-spacing="2">N° 10</text>
+    <text x="51" y="66" fill="#315459" font-family="sans-serif" font-size="7" letter-spacing="1">COASTAL STUDY</text>
+  </g>
+  <text x="27" y="391" fill="#4b6a60" font-family="Georgia,serif" font-size="10" font-style="italic">A little world, entirely at your pace.</text>
+  <g fill="#587b68"><circle cx="587" cy="389" r="2"/><circle cx="597" cy="389" r="2"/><circle cx="607" cy="389" r="2"/></g>
+</svg>
