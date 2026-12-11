@@ -1,0 +1,9 @@
+{
+  "slug": "dice-orchard",
+  "title": "Dice orchard",
+  "description": "A warm, six-day push-your-luck harvest. Choose a small or large pick, watch the crows, and bring your basket safely to market.",
+  "added": "2026-12-10",
+  "tags": ["games", "dice", "strategy"],
+  "thumbnail": "assets/thumbnail.svg",
+  "devices": ["desktop", "mobile"]
+}
