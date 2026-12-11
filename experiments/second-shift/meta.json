@@ -1,7 +1,7 @@
 {
   "slug": "second-shift",
   "title": "Second Shift",
-  "description": "Guide a wind-up robot through a colorful 3D factory. Jump conveyors, ride lifts, and reverse the machinery across three handcrafted platforming rooms.",
+  "description": "Jump conveyors and reverse lifts across six seeded factory floors. Deliver the cogs, collect optional aerial stamps, and replay Standard or Overtime shifts for a cleaner run.",
   "added": "2026-12-11",
   "tags": ["games", "3d", "platformer", "keyboard", "touch"],
   "thumbnail": "assets/thumbnail.svg",

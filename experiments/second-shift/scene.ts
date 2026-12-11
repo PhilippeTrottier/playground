@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rooms } from './core.ts';
+import { cogPosition, snapshot } from './core.ts';
 import type { Game } from './core.ts';
 
 interface Options {
@@ -16,13 +16,14 @@ export function createFactoryScene(host: HTMLDivElement, options: Options): Fact
   scene.fog = new THREE.Fog('#193c50', 34, 72);
   const camera = new THREE.OrthographicCamera(-12, 12, 5, -5, .1, 90);
   const resources = new Set<THREE.BufferGeometry | THREE.Material | THREE.Texture>();
+  const roomResources = new Set<THREE.BufferGeometry>();
   let renderer: THREE.WebGLRenderer | undefined;
   let observer: ResizeObserver | undefined;
   let frame = 0;
   let previousTime = 0;
   let disposed = false;
   let lost = false;
-  let currentRoom = -1;
+  let currentRoom = '';
   let previousSerial = -1;
   let feedback = 10;
   let frameCount = 0;
@@ -48,7 +49,6 @@ export function createFactoryScene(host: HTMLDivElement, options: Options): Fact
   const purple = mat('#7876c0');
   const backBrass = mat('#887653');
   const windowMat = mat('#286467');
-  const amberGlow = mat('#ffb848', '#f87813');
   const tealGlow = mat('#53e6dc', '#0a9b9b');
   const lampMat = mat('#fff6c9', '#ffd47b');
   const box = own(new THREE.BoxGeometry(1, 1, 1));
@@ -58,6 +58,7 @@ export function createFactoryScene(host: HTMLDivElement, options: Options): Fact
   const cogGeometry = own(new THREE.CylinderGeometry(.34, .34, .14, 12));
   const haloGeometry = own(new THREE.TorusGeometry(.54, .025, 5, 24));
   const shadeGeometry = own(new THREE.ConeGeometry(.5, .3, 12));
+  const stampGeometry = own(new THREE.OctahedronGeometry(.24));
   // One shared draw per gear, rather than a draw for each tooth and spoke.
   const gearParts: THREE.BufferGeometry[] = [torus.clone().scale(.72, .72, .72), cylinder.clone().rotateX(Math.PI / 2).scale(.22, .22, .25)];
   for (let index = 0; index < 12; index++) {
@@ -72,6 +73,20 @@ export function createFactoryScene(host: HTMLDivElement, options: Options): Fact
   }
   function block(material: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number, parent = roomGroup) {
     const object = mesh(box, material, x, y, z, parent); object.scale.set(sx, sy, sz); return object;
+  }
+  function batchStatic(group: THREE.Group) {
+    const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    for (const child of [...group.children]) {
+      if (!(child instanceof THREE.Mesh) || Array.isArray(child.material)) continue;
+      child.updateMatrix();
+      const material = child.material as THREE.Material;
+      const geometry = (child.geometry as THREE.BufferGeometry).clone().applyMatrix4(child.matrix);
+      const list = parts.get(material) ?? []; list.push(geometry); parts.set(material, list); group.remove(child);
+    }
+    for (const [material, geometries] of parts) {
+      const geometry = own(mergeGeometries(geometries)); roomResources.add(geometry);
+      mesh(geometry, material, 0, 0, 0, group); geometries.forEach((part) => part.dispose());
+    }
   }
   function gear(radius: number, material: THREE.Material, parent = roomGroup) {
     const group = new THREE.Group(); parent.add(group);
@@ -121,56 +136,60 @@ export function createFactoryScene(host: HTMLDivElement, options: Options): Fact
   let liftIndicators: (THREE.Group | null)[] = [];
   let arrows: THREE.Group[][] = [];
   let cogs: THREE.Group[] = [];
+  let stamps: THREE.Mesh[] = [];
   let gears: THREE.Group[] = [];
-  let gates: { bars: THREE.Group; arrow: THREE.Group }[] = [];
   let saws: THREE.Group[] = [];
   let exitLight: THREE.Mesh | undefined;
   let flag: THREE.Mesh | undefined;
   let exitArrow: THREE.Group | undefined;
+  let sockets: THREE.Mesh[] = [];
   const burst = Array.from({ length: 16 }, (_, index) => {
     const particle = mesh(own(new THREE.OctahedronGeometry(.065)), [gold, mint, coral, cream][index % 4]!, 0, 0, 0, dynamic);
     return particle;
   });
   const burstOrigin = new THREE.Vector3();
 
-  function buildRoom(index: number) {
-    roomGroup.clear(); platforms = []; liftIndicators = []; arrows = []; cogs = []; gears = []; gates = []; saws = [];
-    const definition = rooms[index]!;
+  function buildRoom(game: Game) {
+    roomResources.forEach((resource) => { resource.dispose(); resources.delete(resource); }); roomResources.clear();
+    roomGroup.clear(); platforms = []; liftIndicators = []; arrows = []; cogs = []; stamps = []; gears = []; saws = []; sockets = [];
+    const definition = game.course[game.room]!;
+    const backdrop = new THREE.Group(); roomGroup.add(backdrop);
     // Deep wall, glazed windows, brass piping, and giant working gears.
-    block(navy, definition.width / 2, 2, -4.8, definition.width + 30, 20, 1);
-    block(dark, definition.width / 2, -.8, -3.8, definition.width + 12, .18, .2);
+    block(navy, definition.width / 2, 2, -4.8, definition.width + 30, 20, 1, backdrop);
+    block(dark, definition.width / 2, -.8, -3.8, definition.width + 12, .18, .2, backdrop);
     for (let x = -8; x < definition.width + 12; x += 5.5) {
-      block(dark, x, 3.7, -4.05, .22, 10, .45);
-      block(windowMat, x + 2.5, 5.3, -4.2, 3.4, 2.7, .08);
-      block(dark, x + 2.5, 5.3, -4.1, .13, 2.8, .12);
-      block(dark, x + 2.5, 5.3, -4.1, 3.5, .13, .12);
-      block(gold, x, 7.3, -3.2, 5.3, .12, .15);
-      block(gold, x + .3, 4.8, -3.1, .1, 5, .1);
+      block(dark, x, 3.7, -4.05, .22, 10, .45, backdrop);
+      block(windowMat, x + 2.5, 5.3, -4.2, 3.4, 2.7, .08, backdrop);
+      block(dark, x + 2.5, 5.3, -4.1, .13, 2.8, .12, backdrop);
+      block(dark, x + 2.5, 5.3, -4.1, 3.5, .13, .12, backdrop);
+      block(gold, x, 7.3, -3.2, 5.3, .12, .15, backdrop);
+      block(gold, x + .3, 4.8, -3.1, .1, 5, .1, backdrop);
       const backGear = gear(1.5, x % 11 === -8 ? purple : dark);
       backGear.position.set(x + 1.6, 1.8, -3); gears.push(backGear);
       const smallGear = gear(.8, backBrass); smallGear.position.set(x + 3.5, 2.9, -2.9); gears.push(smallGear);
-      block(navy, x + 2, 6.9, -1.7, .04, .8, .04);
-      const lamp = mesh(cylinder, lampMat, x + 2, 6.45, -1.7); lamp.scale.set(.3, .13, .3);
-      const shade = mesh(shadeGeometry, coral, x + 2, 6.65, -1.7); shade.rotation.x = Math.PI;
+      block(navy, x + 2, 6.9, -1.7, .04, .8, .04, backdrop);
+      const lamp = mesh(cylinder, lampMat, x + 2, 6.45, -1.7, backdrop); lamp.scale.set(.3, .13, .3);
+      const shade = mesh(shadeGeometry, coral, x + 2, 6.65, -1.7, backdrop); shade.rotation.x = Math.PI;
     }
+    batchStatic(backdrop);
     for (const [platformIndex, platform] of definition.platforms.entries()) {
       const group = new THREE.Group(); group.position.x = platform.x; roomGroup.add(group);
       const isLift = !!platform.lift;
-      block(isLift ? coral : purple, platform.width / 2, -.32, 0, platform.width, .6, 1.9, group);
-      block(isLift ? gold : teal, platform.width / 2, -.03, 0, platform.width + .08, .14, 2.05, group);
-      block(navy, platform.width / 2, -.36, 1.01, platform.width - .15, .22, .06, group);
+      block(isLift ? coral : purple, platform.width / 2, -.32, 0, platform.width, .6, 1.2, group);
+      block(isLift ? gold : teal, platform.width / 2, -.07, 0, platform.width, .14, 1.25, group);
+      block(navy, platform.width / 2, -.36, .64, platform.width - .15, .22, .06, group);
       for (let x = .3; x < platform.width; x += .65) {
-        const bolt = mesh(sphere, gold, x, -.36, 1.06, group); bolt.scale.setScalar(.045);
+        const bolt = mesh(sphere, gold, x, -.36, .68, group); bolt.scale.setScalar(.045);
       }
       const platformArrows: THREE.Group[] = [];
       let indicator: THREE.Group | null = null;
       if (platform.belt) {
-        block(navy, platform.width / 2, .052, 0, platform.width - .12, .035, 1.4, group);
+        block(navy, platform.width / 2, -.005, 0, platform.width - .12, .015, .9, group);
         for (let x = .65; x < platform.width - .15; x += 1.2) {
-          const a = arrow(gold, 1, x, .083, 0, group); a.rotation.x = -Math.PI / 2; a.scale.setScalar(.65); platformArrows.push(a);
+          const a = arrow(gold, 1, x, -.31, .7, group); a.scale.setScalar(.65); platformArrows.push(a);
         }
         for (const x of [.25, platform.width - .25]) {
-          const roller = mesh(cylinder, coral, x, -.13, 0, group); roller.rotation.x = Math.PI / 2; roller.scale.set(.18, 2.12, .18);
+          const roller = mesh(cylinder, coral, x, -.16, 0, group); roller.rotation.x = Math.PI / 2; roller.scale.set(.14, 1.3, .14);
         }
       }
       if (isLift) {
@@ -179,13 +198,14 @@ export function createFactoryScene(host: HTMLDivElement, options: Options): Fact
           block(gold, x, (lift.low + lift.high) / 2, -.85, .07, lift.high - lift.low + 1.1, .07);
           block(navy, x, (lift.low + lift.high) / 2, -.95, .24, lift.high - lift.low + 1.4, .14);
         }
-        indicator = arrow(cream, 1, platform.width / 2, -.32, 1.08, group);
+        indicator = arrow(cream, 1, platform.width / 2, -.32, .72, group);
         indicator.rotation.z = Math.PI / 2;
       } else {
         block(dark, platform.width / 2, -2.3, -.4, Math.min(1.3, platform.width * .4), 3.6, 1.1, group);
         const brace = block(coral, platform.width * .3, -1, -.3, .16, 1.5, .2, group); brace.rotation.z = -.55;
       }
       group.position.y = platform.lift?.start ?? platform.y;
+      batchStatic(group);
       platforms[platformIndex] = group; arrows.push(platformArrows); liftIndicators.push(indicator);
     }
     for (const cog of definition.cogs) {
@@ -194,39 +214,30 @@ export function createFactoryScene(host: HTMLDivElement, options: Options): Fact
       mesh(haloGeometry, mint, 0, 0, -.1, group);
       cogs.push(group);
     }
-    for (const gate of definition.gates) {
-      const material = gate.open === 1 ? tealGlow : amberGlow;
-      for (const z of [-.75, .75]) {
-        block(dark, gate.x, gate.y + 1.35, z, .18, 2.7, .18);
-        block(gold, gate.x, gate.y + 2.7, z, .3, .16, .3);
-      }
-      const bars = new THREE.Group(); bars.position.set(gate.x, gate.y, 0); roomGroup.add(bars);
-      for (let z = -.6; z <= .6; z += .3) block(material, 0, 1.25, z, .09, 2.5, .09, bars);
-      const a = arrow(material, gate.open, gate.x, gate.y + 2.9, .8); gates.push({ bars, arrow: a });
-    }
+    for (const stamp of definition.stamps) stamps.push(mesh(stampGeometry, mint, stamp.x, stamp.y, .25));
     for (const saw of definition.saws) {
       const group = gear(saw.radius, coral); group.position.set(saw.x, saw.y, .1); saws.push(group);
-      block(dark, saw.x, -2.3, -.1, .15, 4, .2);
+      block(dark, saw.x, (saw.y - 3.3) / 2, -.1, .15, saw.y + 3.3, .2);
     }
     const exit = definition.exit;
     for (const offset of [-.85, .85]) block(gold, exit.x + offset, exit.y + 1.1, -.25, .25, 2.4, .5);
     block(gold, exit.x, exit.y + 2.3, -.25, 1.95, .28, .55);
     exitLight = block(navy, exit.x, exit.y + 1.1, -.45, 1.45, 2.1, .13);
-    exitArrow = arrow(exit.direction === 1 ? tealGlow : amberGlow, exit.direction, exit.x, exit.y + 2.85, .1);
-    for (let index = 0; index < 3; index++) {
-      const rivet = mesh(sphere, cream, exit.x - .45 + index * .45, exit.y + 2.35, .08); rivet.scale.setScalar(.08);
+    exitArrow = arrow(tealGlow, 1, exit.x, exit.y + 2.85, .1);
+    for (let index = 0; index < definition.cogs.length; index++) {
+      const rivet = mesh(sphere, cream, exit.x - .65 + index * 1.3 / (definition.cogs.length - 1), exit.y + 2.35, .08); rivet.scale.setScalar(.075); sockets.push(rivet);
     }
     const point = definition.checkpoint;
     block(cream, point.x, point.y + .9, -.65, .06, 1.8, .06);
     flag = block(coral, point.x + .24, point.y + 1.55, -.65, .45, .36, .055);
-    currentRoom = index;
+    currentRoom = `${game.seed}:${game.difficulty}:${game.room}`;
     cameraX = Math.min(definition.width / 2, visibleWidth / 2 - .4);
   }
   function resize() {
     if (!renderer || disposed) return;
     const width = host.clientWidth, height = host.clientHeight;
     const aspect = width / Math.max(1, height);
-    const viewHeight = aspect < 1.1 ? 8.7 : 8.6;
+    const viewHeight = aspect < 1.1 ? Math.max(9, 6.8 / aspect) : 8.2;
     visibleWidth = viewHeight * aspect;
     camera.left = -visibleWidth / 2; camera.right = visibleWidth / 2;
     camera.top = viewHeight / 2; camera.bottom = -viewHeight / 2; camera.updateProjectionMatrix();
@@ -260,17 +271,19 @@ export function createFactoryScene(host: HTMLDivElement, options: Options): Fact
       if (!document.hidden) {
         options.advance(elapsed);
         const { game, alpha } = options.read();
-        if (game.room !== currentRoom) buildRoom(game.room);
+        if (`${game.seed}:${game.difficulty}:${game.room}` !== currentRoom) buildRoom(game);
         const active = !game.paused && game.phase === 'playing';
         if (active || game.phase === 'ready') clock += elapsed;
         feedback += elapsed;
+        if (game.serial < previousSerial) previousSerial = -1;
         if (game.serial !== previousSerial) {
-          previousSerial = game.serial;
-          if (game.event === 'cog' || game.event === 'clear' || game.event === 'reverse' || game.event === 'retry') {
-            feedback = 0; burstOrigin.set(game.x, game.y + .7, .4);
+          const event = game.events.findLast((event) => event.id > previousSerial && ['cog', 'stamp', 'clear', 'reverse', 'retry', 'checkpoint'].includes(event.type));
+          if (event) {
+            feedback = 0; burstOrigin.set(event.x, event.y + .7, .4);
           }
+          previousSerial = game.serial;
         }
-        const definition = rooms[game.room]!;
+        const definition = game.course[game.room]!;
         const x = THREE.MathUtils.lerp(game.previousX, game.x, alpha);
         const y = THREE.MathUtils.lerp(game.previousY, game.y, alpha);
         robot.position.set(x, y, .15);
@@ -299,19 +312,15 @@ export function createFactoryScene(host: HTMLDivElement, options: Options): Fact
         }
         for (const [index, cog] of cogs.entries()) {
           cog.visible = !game.collected[index];
-          cog.rotation.y = reduced ? .3 : clock * 1.5;
-          cog.position.y = definition.cogs[index]!.y + (reduced ? 0 : Math.sin(clock * 3 + index) * .08);
+          cog.rotation.z = reduced ? .3 : clock * 1.5;
+          cog.position.y = cogPosition(game, definition.cogs[index]!).y + (reduced ? 0 : Math.sin(clock * 3 + index) * .06);
         }
+        stamps.forEach((stamp, index) => { stamp.visible = !game.stamps[index]; stamp.rotation.y = reduced ? .3 : clock; });
         gears.forEach((g, i) => { g.rotation.z = reduced ? .2 : clock * game.direction * (i % 2 ? -.5 : .24); });
         saws.forEach((g) => { g.rotation.z = reduced ? 0 : clock * -4; });
-        for (const [index, gate] of gates.entries()) {
-          const open = definition.gates[index]!.open === game.direction;
-          gate.bars.scale.y = open ? .035 : 1;
-          const size = open ? 1.15 : 1;
-          gate.arrow.scale.set(size * definition.gates[index]!.open, size, size);
-        }
         if (flag) flag.material = game.checkpoint ? mint : coral;
-        const unlocked = game.collected.every(Boolean) && game.direction === definition.exit.direction;
+        const unlocked = game.collected.every(Boolean);
+        sockets.forEach((socket, index) => { socket.material = game.collected[index] ? mint : cream; });
         if (exitLight) exitLight.material = unlocked ? mint : navy;
         if (exitArrow) exitArrow.position.y = definition.exit.y + 2.85 + (!reduced && unlocked ? Math.sin(clock * 4) * .08 : 0);
         burst.forEach((particle, index) => {
@@ -325,11 +334,13 @@ export function createFactoryScene(host: HTMLDivElement, options: Options): Fact
         const half = visibleWidth / 2;
         const targetX = visibleWidth >= definition.width + 1 ? definition.width / 2 : Math.max(half - .6, Math.min(definition.width - half + .6, x + game.facing * 1.6));
         cameraX = reduced ? targetX : THREE.MathUtils.damp(cameraX, targetX, 5, elapsed);
-        camera.position.set(cameraX, 7.8, 20); camera.lookAt(cameraX, 2.3, 0);
+        camera.position.set(cameraX, 5.6, 24); camera.lookAt(cameraX, 2.6, 0);
         renderer!.render(scene, camera);
         frameCount++;
         host.dataset['frame'] = String(frameCount);
         host.dataset['renderPosition'] = `${x.toFixed(4)},${y.toFixed(4)}`;
+        host.dataset['drawCalls'] = String(renderer!.info.render.calls);
+        host.dataset['simulation'] = JSON.stringify({ ...snapshot(game), collected: game.collected, stampsCollected: game.stamps });
       }
       frame = requestAnimationFrame(animate);
     }

@@ -1,140 +1,116 @@
 export const stepSeconds = 1 / 120;
 export const playerWidth = .62;
-export const playerHeight = 1.02;
-
+export const playerHeight = 1.3;
+export type Difficulty = 'standard' | 'overtime';
 export interface Platform {
-  x: number; y: number; width: number;
-  belt?: number;
+  x: number; y: number; width: number; belt?: number;
   lift?: { low: number; high: number; start: number; speed: number };
 }
+export interface Cog { x: number; y: number; platform: number }
 export interface Room {
-  name: string; subtitle: string; tip: string; width: number;
-  platforms: Platform[];
-  cogs: { x: number; y: number }[];
+  name: string; width: number; platforms: Platform[]; cogs: Cog[];
+  stamps: { x: number; y: number }[];
   saws: { x: number; y: number; radius: number }[];
-  gates: { x: number; y: number; open: 1 | -1 }[];
-  checkpoint: { x: number; y: number };
-  exit: { x: number; y: number; direction: 1 | -1 };
+  checkpoint: { x: number; y: number; platform: number };
+  exit: { x: number; y: number };
 }
-
-export const rooms: Room[] = [
-  {
-    name: 'Belt & braces', subtitle: '01 / THE PACKING FLOOR', width: 24,
-    tip: 'Collect three brass cogs. Reverse the belts to open the amber exit.',
-    platforms: [
-      { x: 0, y: 0, width: 6, belt: 1 },
-      { x: 7.3, y: .45, width: 4.2, belt: -1 },
-      { x: 12.8, y: 1.55, width: 3.5, belt: 1 },
-      { x: 17.5, y: 1.05, width: 6.5 },
-    ],
-    cogs: [{ x: 3.8, y: 1.1 }, { x: 9.3, y: 1.55 }, { x: 14.6, y: 2.65 }],
-    saws: [{ x: 6.65, y: -1.1, radius: .5 }, { x: 12.15, y: -1.1, radius: .5 }, { x: 16.9, y: -.8, radius: .5 }],
-    gates: [], checkpoint: { x: 10, y: .45 }, exit: { x: 22.4, y: 1.05, direction: -1 },
-  },
-  {
-    name: 'Elevator pitch', subtitle: '02 / THE LIFT HALL', width: 26,
-    tip: 'Ride a lift before jumping high. Reverse changes its travel direction.',
-    platforms: [
-      { x: 0, y: 0, width: 5.1, belt: 1 },
-      { x: 6.2, y: 0, width: 2.8, lift: { low: 0, high: 2.5, start: .2, speed: 1.05 } },
-      { x: 10.2, y: 3.5, width: 4.7, belt: -1 },
-      { x: 16.1, y: 0, width: 2.8, lift: { low: 1.1, high: 3.5, start: 2.7, speed: .9 } },
-      { x: 20.1, y: 2.1, width: 5.9 },
-    ],
-    cogs: [{ x: 3.3, y: 1.1 }, { x: 12.4, y: 4.6 }, { x: 22.8, y: 3.2 }],
-    saws: [{ x: 9.6, y: .1, radius: .55 }, { x: 15.5, y: .3, radius: .55 }, { x: 19.5, y: -.2, radius: .55 }],
-    gates: [{ x: 10.1, y: 3.5, open: -1 }],
-    checkpoint: { x: 13.2, y: 3.5 }, exit: { x: 24.4, y: 2.1, direction: 1 },
-  },
-  {
-    name: 'The last dispatch', subtitle: '03 / THE ROOFTOP LINE', width: 29,
-    tip: 'Amber gates open in reverse. Teal gates open forwards. Watch the arrows.',
-    platforms: [
-      { x: 0, y: 0, width: 5, belt: 1 },
-      { x: 6.2, y: .9, width: 3.8, belt: -1 },
-      { x: 11.2, y: 1.8, width: 3.8, belt: 1 },
-      { x: 16.2, y: 0, width: 2.8, lift: { low: 1.0, high: 3.3, start: 1.8, speed: 1.15 } },
-      { x: 20.2, y: 3.4, width: 3.4, belt: -1 },
-      { x: 24.7, y: 2.5, width: 4.3 },
-    ],
-    cogs: [{ x: 7.8, y: 2 }, { x: 13.1, y: 2.9 }, { x: 21.7, y: 4.5 }],
-    saws: [{ x: 5.6, y: -.8, radius: .5 }, { x: 10.6, y: -.1, radius: .5 }, { x: 15.6, y: .1, radius: .5 }, { x: 19.6, y: .3, radius: .5 }, { x: 24.15, y: 1, radius: .5 }],
-    gates: [{ x: 9, y: .9, open: -1 }, { x: 14.1, y: 1.8, open: 1 }, { x: 22.7, y: 3.4, open: -1 }],
-    checkpoint: { x: 12.6, y: 1.8 }, exit: { x: 27.5, y: 2.5, direction: 1 },
-  },
-];
-
+const names = ['Packing floor', 'Roller works', 'Lift hall', 'Copper crossing', 'Upper assembly', 'Dispatch roof'];
+/** A reproducible course with bounded, jumpable gaps; lifts never gate progress. */
+export function generateShift(seed: number, difficulty: Difficulty = 'standard'): Room[] {
+  let state = seed >>> 0;
+  const random = () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; };
+  const hard = difficulty === 'overtime';
+  return names.map((name, sector) => {
+    const platforms: Platform[] = [{ x: 0, y: 0, width: 5.5, belt: 1 }];
+    const saws: Room['saws'] = [];
+    const count = 6 + Math.floor(sector / 2);
+    for (let i = 1; i < count; i++) {
+      const previous = platforms[i - 1]!;
+      const gap = (hard ? 1.4 : .95) + random() * .55;
+      const y = Math.max(0, Math.min(3, previous.y + (random() - .42) * (hard ? 1.8 : 1.4)));
+      const platform: Platform = { x: previous.x + previous.width + gap, y, width: (hard ? 2.8 : 3.5) + random() * 1.4 };
+      if (i < count - 1 && sector >= 1 && (i + sector) % 3 === 0) {
+        platform.lift = { low: y, high: y + 1.1, start: y, speed: .7 + sector * .07 };
+      } else if (i < count - 1) platform.belt = random() > .48 ? 1 : -1;
+      platforms.push(platform);
+      saws.push({ x: platform.x - gap / 2, y: Math.min(previous.y, y) - 1.1, radius: .42 });
+    }
+    const cogs = platforms.slice(0, -1).map((p, index) => ({ x: p.x + p.width * .57, y: p.y + .85, platform: index }));
+    const flagIndex = Math.floor(count / 2);
+    // A save flag stands on a fixed deck; a retry cannot spawn under a lift.
+    delete platforms[flagIndex]!.lift;
+    const flag = platforms[flagIndex]!, last = platforms[count - 1]!;
+    const stampDecks = platforms.slice(1, -1).filter((platform) => !platform.lift);
+    const stamps = [stampDecks[0]!, stampDecks[stampDecks.length - 1]!].map((deck) => ({ x: deck.x + deck.width + .1, y: deck.y + 2.95 }));
+    return { name, platforms, cogs, stamps, saws, width: last.x + last.width,
+      checkpoint: { x: flag.x + .8, y: flag.y, platform: flagIndex }, exit: { x: last.x + last.width - 1.3, y: last.y } };
+  });
+}
+export interface GameEvent { id: number; type: string; x: number; y: number }
 export interface Game {
+  seed: number; difficulty: Difficulty; course: Room[];
   room: number; phase: 'ready' | 'playing' | 'room-clear' | 'won'; paused: boolean;
   x: number; y: number; previousX: number; previousY: number;
   vx: number; vy: number; facing: number; grounded: number;
   held: { left: boolean; right: boolean }; coyote: number; buffer: number;
   direction: 1 | -1; lifts: { y: number; previous: number; travel: number }[];
-  collected: boolean[]; checkpoint: boolean; retries: number; totalCogs: number;
-  time: number; cooldown: number; flash: number; event: string; serial: number; message: string;
+  collected: boolean[]; stamps: boolean[]; totalStamps: number; checkpoint: boolean; retries: number; totalCogs: number;
+  time: number; totalTime: number; cooldown: number; flash: number; event: string; serial: number; message: string;
+  events: GameEvent[]; footstep: number;
 }
 export type Action = 'start' | 'left' | 'right' | 'left-up' | 'right-up' | 'jump' | 'reverse' | 'pause' | 'retry' | 'next' | 'restart';
-
-export function createGame(room = 0): Game {
-  const definition = rooms[room] ?? rooms[0]!;
-  return {
-    room: rooms.indexOf(definition), phase: 'ready', paused: false,
+export function createGame(room = 0, seed = 1977, difficulty: Difficulty = 'standard'): Game {
+  const course = generateShift(seed, difficulty), definition = course[room] ?? course[0]!;
+  return { seed, difficulty, course, room: course.indexOf(definition), phase: 'ready', paused: false,
     x: 1.2, y: 0, previousX: 1.2, previousY: 0, vx: 0, vy: 0, facing: 1, grounded: 0,
-    held: { left: false, right: false }, coyote: .1, buffer: 0,
-    direction: 1, lifts: definition.platforms.map((p) => ({ y: p.lift?.start ?? p.y, previous: p.lift?.start ?? p.y, travel: 1 })),
-    collected: definition.cogs.map(() => false), checkpoint: false, retries: 0, totalCogs: 0,
-    time: 0, cooldown: 0, flash: 0, event: '', serial: 0, message: definition.tip,
-  };
+    held: { left: false, right: false }, coyote: .1, buffer: 0, direction: 1,
+    lifts: definition.platforms.map((p) => ({ y: p.lift?.start ?? p.y, previous: p.lift?.start ?? p.y, travel: 1 })),
+    collected: definition.cogs.map(() => false), stamps: definition.stamps.map(() => false), totalStamps: 0, checkpoint: false, retries: 0, totalCogs: 0,
+    time: 0, totalTime: 0, cooldown: 0, flash: 0, event: '', serial: 0, message: 'Collect the cogs, then reach the loading door.', events: [], footstep: 0 };
 }
-
-function emit(game: Game, event: string, message: string) {
-  game.event = event; if (message) game.message = message; game.serial++;
+function emit(game: Game, type: string, message = '') {
+  game.event = type; if (message) game.message = message; game.serial++;
+  game.events.push({ id: game.serial, type, x: game.x, y: game.y });
+  if (game.events.length > 32) game.events.shift();
 }
 function release(game: Game) { game.held.left = false; game.held.right = false; game.buffer = 0; }
-
 export function retry(game: Game) {
-  const room = rooms[game.room]!;
-  const spawn = game.checkpoint ? room.checkpoint : { x: 1.2, y: 0 };
+  const room = game.course[game.room]!, spawn = game.checkpoint ? room.checkpoint : { x: 1.2, y: 0 };
   game.x = spawn.x; game.y = spawn.y; game.previousX = game.x; game.previousY = game.y;
-  game.vx = 0; game.vy = 0; game.grounded = -1; game.coyote = .12; game.buffer = 0;
-  game.retries++; game.flash = .5; release(game);
-  emit(game, 'retry', game.checkpoint ? 'Back at the flag. Your cogs are safe.' : 'A fresh wind-up. Your cogs are safe.');
+  game.vx = 0; game.vy = 0; game.grounded = game.checkpoint ? room.checkpoint.platform : 0;
+  game.coyote = .12; game.buffer = 0; game.retries++; game.flash = .5; release(game);
+  emit(game, 'retry', game.checkpoint ? 'Cogs kept. Back at the flag.' : 'Cogs kept. Back at the start.');
 }
-
 export function act(game: Game, action: Action): boolean {
-  if (action === 'restart') { Object.assign(game, createGame()); return true; }
-  if (action === 'start' && game.phase === 'ready') {
-    game.phase = 'playing'; emit(game, 'start', rooms[game.room]!.tip); return true;
-  }
+  if (action === 'restart') { Object.assign(game, createGame(0, game.seed, game.difficulty)); return true; }
+  if (action === 'start' && game.phase === 'ready') { game.phase = 'playing'; emit(game, 'start'); return true; }
   if (action === 'next' && game.phase === 'room-clear') {
-    const next = createGame(game.room + 1);
-    next.phase = 'playing'; next.totalCogs = game.totalCogs; next.retries = game.retries;
-    Object.assign(game, next); emit(game, 'start', rooms[game.room]!.tip); return true;
+    const next = createGame(game.room + 1, game.seed, game.difficulty);
+    next.phase = 'playing'; next.totalCogs = game.totalCogs; next.totalStamps = game.totalStamps; next.retries = game.retries; next.totalTime = game.totalTime;
+    next.serial = game.serial; next.events = game.events; Object.assign(game, next); emit(game, 'start'); return true;
   }
-  if (action === 'left-up' || action === 'right-up') {
-    game.held[action === 'left-up' ? 'left' : 'right'] = false; return true;
-  }
+  if (action === 'left-up' || action === 'right-up') { game.held[action === 'left-up' ? 'left' : 'right'] = false; return true; }
   if (game.phase !== 'playing') return false;
-  if (action === 'pause') {
-    game.paused = !game.paused; release(game); emit(game, 'pause', game.paused ? 'Factory paused.' : rooms[game.room]!.tip); return true;
-  }
+  if (action === 'pause') { game.paused = !game.paused; release(game); emit(game, 'pause'); return true; }
   if (game.paused) return false;
   if (action === 'retry') { retry(game); return true; }
   if (action === 'reverse') {
     if (game.cooldown > 0) return false;
     game.direction = game.direction === 1 ? -1 : 1; game.cooldown = .18;
-    emit(game, 'reverse', game.direction === 1 ? 'Forwards: teal gates open.' : 'Reverse: amber gates open.'); return true;
+    emit(game, 'reverse', 'Conveyors and lifts reversed.'); return true;
   }
   if (action === 'jump') { game.buffer = .14; return true; }
   if (action === 'left' || action === 'right') { game.held[action] = true; return true; }
   return false;
 }
-
+export function cogPosition(game: Game, cog: Cog) {
+  const platform = game.course[game.room]!.platforms[cog.platform]!;
+  return { x: cog.x, y: cog.y + game.lifts[cog.platform]!.y - platform.y };
+}
 export function tick(game: Game) {
   if (game.phase !== 'playing' || game.paused) return;
-  const dt = stepSeconds;
-  const room = rooms[game.room]!;
-  game.time += dt; game.cooldown = Math.max(0, game.cooldown - dt); game.flash = Math.max(0, game.flash - dt);
+  const dt = stepSeconds, room = game.course[game.room]!;
+  game.time += dt; game.totalTime += dt; game.cooldown = Math.max(0, game.cooldown - dt); game.flash = Math.max(0, game.flash - dt);
   game.previousX = game.x; game.previousY = game.y;
   for (const [index, platform] of room.platforms.entries()) {
     const lift = game.lifts[index]!; lift.previous = lift.y;
@@ -144,75 +120,47 @@ export function tick(game: Game) {
       if (lift.y <= platform.lift.low) { lift.y = platform.lift.low; lift.travel = game.direction; }
     }
   }
-  if (game.grounded >= 0) {
-    const support = game.lifts[game.grounded]!;
-    game.y += support.y - support.previous;
-    game.coyote = .1;
-  } else game.coyote = Math.max(0, game.coyote - dt);
+  if (game.grounded >= 0) { const support = game.lifts[game.grounded]!; game.y += support.y - support.previous; game.coyote = .1; }
+  else game.coyote = Math.max(0, game.coyote - dt);
   game.buffer = Math.max(0, game.buffer - dt);
-  if (game.buffer > 0 && game.coyote > 0) {
-    game.vy = 11.8; game.grounded = -1; game.coyote = 0; game.buffer = 0;
-    emit(game, 'jump', '');
-  }
+  if (game.buffer > 0 && game.coyote > 0) { game.vy = 11.8; game.grounded = -1; game.coyote = 0; game.buffer = 0; emit(game, 'jump'); }
   const move = Number(game.held.right) - Number(game.held.left);
   if (move) game.facing = move;
-  const target = move * 4.7;
   const acceleration = game.grounded >= 0 ? 42 : 26;
-  game.vx += Math.max(-acceleration * dt, Math.min(acceleration * dt, target - game.vx));
-  const belt = game.grounded >= 0 ? (room.platforms[game.grounded]!.belt ?? 0) * game.direction * 1.6 : 0;
-  const oldX = game.x;
+  game.vx += Math.max(-acceleration * dt, Math.min(acceleration * dt, move * 4.7 - game.vx));
+  const belt = game.grounded >= 0 ? (room.platforms[game.grounded]!.belt ?? 0) * game.direction * 1.35 : 0;
   game.x = Math.max(playerWidth / 2, Math.min(room.width - playerWidth / 2, game.x + (game.vx + belt) * dt));
-  for (const gate of room.gates) {
-    if (gate.open === game.direction || game.y >= gate.y + 2.55 || game.y + playerHeight <= gate.y) continue;
-    if (game.x + playerWidth / 2 > gate.x - .12 && game.x - playerWidth / 2 < gate.x + .12) {
-      game.x = oldX <= gate.x ? gate.x - .12 - playerWidth / 2 : gate.x + .12 + playerWidth / 2;
-      game.vx = 0;
-    }
-  }
-  const oldY = game.y;
+  const oldY = game.y, oldGround = game.grounded;
   game.vy -= 29 * dt; game.y += game.vy * dt; game.grounded = -1;
   if (game.vy <= 0) {
     let highest = -Infinity;
     for (const [index, platform] of room.platforms.entries()) {
-      const top = game.lifts[index]!.y;
-      const previousTop = game.lifts[index]!.previous;
-      if (game.x + .24 > platform.x && game.x - .24 < platform.x + platform.width && oldY >= Math.min(top, previousTop) - .035 && game.y <= top && top > highest) {
-        game.grounded = index; highest = top;
-      }
+      const top = game.lifts[index]!.y, previousTop = game.lifts[index]!.previous;
+      if (game.x + .24 > platform.x && game.x - .24 < platform.x + platform.width && oldY >= Math.min(top, previousTop) - .035 && game.y <= top && top > highest) { game.grounded = index; highest = top; }
     }
-    if (game.grounded >= 0) { game.y = highest; game.vy = 0; }
+    if (game.grounded >= 0) { game.y = highest; game.vy = 0; if (oldGround < 0) emit(game, 'land'); }
+  }
+  if (game.grounded >= 0 && Math.abs(game.vx) > 1) {
+    game.footstep += dt * Math.abs(game.vx);
+    if (game.footstep > 1.05) { game.footstep = 0; emit(game, 'step'); }
   }
   for (const [index, cog] of room.cogs.entries()) {
-    if (!game.collected[index] && Math.hypot(game.x - cog.x, game.y + .6 - cog.y) < .78) {
-      game.collected[index] = true; game.totalCogs++;
-      emit(game, 'cog', `${game.collected.filter(Boolean).length} of 3 cogs collected.`);
-    }
+    const point = cogPosition(game, cog);
+    if (!game.collected[index] && Math.hypot(game.x - point.x, game.y + .6 - point.y) < .9) { game.collected[index] = true; game.totalCogs++; emit(game, 'cog', `${game.collected.filter(Boolean).length} / ${room.cogs.length} cogs`); }
   }
-  if (!game.checkpoint && game.x >= room.checkpoint.x - .35 && Math.abs(game.y - room.checkpoint.y) < .3 && game.grounded >= 0) {
-    game.checkpoint = true; emit(game, 'checkpoint', 'Flag saved. Instant retries return here.');
-  }
-  if (game.y < -3 || room.saws.some((saw) => Math.hypot(game.x - saw.x, game.y + .45 - saw.y) < saw.radius + .3)) {
-    retry(game); return;
-  }
-  if (Math.abs(game.x - room.exit.x) < .7 && Math.abs(game.y - room.exit.y) < .4) {
-    const count = game.collected.filter(Boolean).length;
-    if (count === 3 && game.direction === room.exit.direction) {
-      game.phase = game.room === rooms.length - 1 ? 'won' : 'room-clear'; release(game);
-      emit(game, 'clear', game.phase === 'won' ? 'All nine cogs delivered. Factory restored!' : `${room.name} complete. Three cogs delivered.`);
-    } else if (game.event !== 'locked') {
-      emit(game, 'locked', count < 3 ? `The exit needs all three cogs. You have ${count}.` : `Reverse the machine to ${room.exit.direction === 1 ? 'forwards' : 'reverse'} to open the exit.`);
-    }
+  room.stamps.forEach((stamp, index) => {
+    if (!game.stamps[index] && Math.hypot(game.x - stamp.x, game.y + .6 - stamp.y) < .3) { game.stamps[index] = true; game.totalStamps++; emit(game, 'stamp', 'Aerial stamp collected.'); }
+  });
+  if (!game.checkpoint && game.x >= room.checkpoint.x - .35 && game.grounded === room.checkpoint.platform) { game.checkpoint = true; emit(game, 'checkpoint', 'Flag saved. Cogs stay collected after retries.'); }
+  if (game.y < -3 || room.saws.some((saw) => Math.hypot(game.x - saw.x, game.y + .45 - saw.y) < saw.radius + .28)) { emit(game, 'fall'); retry(game); return; }
+  if (game.grounded === room.platforms.length - 1 && Math.abs(game.x - room.exit.x) < .7) {
+    if (game.collected.every(Boolean)) { game.phase = game.room === game.course.length - 1 ? 'won' : 'room-clear'; release(game); emit(game, 'clear', 'Cogs delivered.'); }
+    else if (game.event !== 'locked') emit(game, 'locked', `${room.cogs.length - game.collected.filter(Boolean).length} cogs still on this floor.`);
   }
 }
-
-export function advance(game: Game, seconds: number) {
-  for (let i = 0; i < Math.max(0, Math.floor(seconds / stepSeconds)); i++) tick(game);
-}
+export function advance(game: Game, seconds: number) { for (let i = 0; i < Math.max(0, Math.floor(seconds / stepSeconds)); i++) tick(game); }
 export function snapshot(game: Game) {
-  return {
-    room: game.room + 1, phase: game.phase, paused: game.paused,
-    x: +game.x.toFixed(3), y: +game.y.toFixed(3), grounded: game.grounded,
-    direction: game.direction, cogs: game.collected.filter(Boolean).length,
-    totalCogs: game.totalCogs, checkpoint: game.checkpoint, retries: game.retries,
-  };
+  return { seed: game.seed, difficulty: game.difficulty, room: game.room + 1, phase: game.phase, paused: game.paused,
+    x: +game.x.toFixed(3), y: +game.y.toFixed(3), grounded: game.grounded, direction: game.direction,
+    cogs: game.collected.filter(Boolean).length, totalCogs: game.totalCogs, stamps: game.totalStamps, checkpoint: game.checkpoint, retries: game.retries, time: +game.totalTime.toFixed(2) };
 }

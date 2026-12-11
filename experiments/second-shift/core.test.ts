@@ -1,140 +1,99 @@
 import { describe, expect, it } from 'vitest';
-import { act, advance, createGame, rooms, snapshot, tick } from './core.ts';
-import type { Game } from './core.ts';
-import { routes } from './routes.ts';
+import { act, advance, cogPosition, createGame, generateShift, snapshot, tick } from './core.ts';
+import type { Difficulty } from './core.ts';
+import { runShift } from './playtest.ts';
+import { soundFor } from './audio.ts';
 
-function replay(game: Game, recording = routes[game.room]!) {
-  for (let frame = 0; frame < 1200 && game.phase === 'playing'; frame++) {
-    for (const [at, action] of recording) if (at === frame) act(game, action);
-    tick(game);
-  }
-}
-
-describe('Second Shift production platforming rules', () => {
-  it('completes all three rooms, nine cogs, and the final ending from recorded controls', () => {
+describe('Second Shift production rules', () => {
+  it('finishes every floor through movement inputs and restarts the same reproducible shift', () => {
     const game = createGame();
-    act(game, 'start');
-    for (let room = 0; room < rooms.length; room++) {
-      replay(game);
-      expect(game.phase).toBe(room === 2 ? 'won' : 'room-clear');
-      expect(game.collected).toEqual([true, true, true]);
-      expect(game.checkpoint).toBe(true);
-      expect(game.retries).toBe(0);
-      if (room < 2) expect(act(game, 'next')).toBe(true);
-    }
-    expect(game.totalCogs).toBe(9);
-    const ending = snapshot(game);
-    advance(game, 100);
-    expect(snapshot(game)).toEqual(ending);
-    expect(act(game, 'restart')).toBe(true);
-    expect(snapshot(game)).toMatchObject({ room: 1, phase: 'ready', totalCogs: 0, retries: 0, cogs: 0 });
+    const result = runShift(game, true, 18000, true);
+    expect(result).toMatchObject({ phase: 'won', cogs: 36, stamps: 12, retries: 0 });
+    expect(result.events).toEqual(expect.arrayContaining(['jump', 'land', 'cog', 'stamp', 'reverse', 'checkpoint', 'clear']));
+    const ending = snapshot(game); advance(game, 30); expect(snapshot(game)).toEqual(ending);
+    act(game, 'restart'); expect(snapshot(game)).toMatchObject({ phase: 'ready', room: 1, cogs: 0, stamps: 0, seed: 1977, retries: 0 });
   });
-
-  it('keeps the first room reachable with each jump independently 50 ms early or late', () => {
-    for (const targetFrame of [84, 249, 362]) {
-      for (const offset of [-6, 6]) {
-        const game = createGame(); act(game, 'start');
-        const route = routes[0]!.map(([at, action]) => [at === targetFrame ? at + offset : at, action] as const);
-        replay(game, route);
-        expect(game.phase, `jump ${targetFrame}, offset ${offset}`).toBe('room-clear');
-        expect(game.retries).toBe(0);
-      }
+  it.each(['standard', 'overtime'] as Difficulty[])('finishes 24 fresh %s shifts with and without reversal', (mode) => {
+    for (let seed = 101; seed < 125; seed++) for (const reverse of [false, true]) {
+      const game = createGame(0, seed * 7919, mode);
+      const result = runShift(game, reverse, 18000);
+      expect(result.phase, `seed ${game.seed}, reversal ${reverse}`).toBe('won');
+      expect(result.cogs).toBe(36); expect(result.retries).toBe(0);
     }
   });
-
-  it('retries a missed gap immediately and retains collected cogs', () => {
+  it('gives different rewards to safe crossings and deliberate aerial jumps', () => {
+    const safe = runShift(createGame(), true, 18000, false);
+    const aerial = runShift(createGame(), true, 18000, true);
+    expect(safe.phase).toBe('won'); expect(aerial.phase).toBe('won');
+    expect(safe.stamps).toBe(0); expect(aerial.stamps).toBe(12);
+    // Cargo delivery remains available without the optional precision pickups.
+    expect(safe.cogs).toBe(aerial.cogs);
+  });
+  it('varies geometry and increases gap/landing demands in Overtime', () => {
+    const course = generateShift(25), other = generateShift(26), hard = generateShift(25, 'overtime');
+    expect(course).toEqual(generateShift(25)); expect(course).not.toEqual(other);
+    for (const [roomIndex, room] of course.entries()) for (let i = 1; i < room.platforms.length; i++) {
+      const deck = room.platforms[i]!, previous = room.platforms[i - 1]!;
+      const hardDeck = hard[roomIndex]!.platforms[i]!, hardPrevious = hard[roomIndex]!.platforms[i - 1]!;
+      expect(hardDeck.width).toBeLessThan(deck.width);
+      expect(hardDeck.x - hardPrevious.x - hardPrevious.width).toBeGreaterThan(deck.x - previous.x - previous.width);
+    }
+  });
+  it('does not let holding right replace jumping and retains collected cargo after a fall', () => {
     const game = createGame(); act(game, 'start'); act(game, 'right');
     for (let i = 0; i < 900 && game.retries === 0; i++) tick(game);
-    expect(game.retries).toBe(1);
-    expect(game.x).toBe(1.2); expect(game.y).toBe(0);
-    expect(game.collected).toEqual([true, false, false]);
-    expect(game.held.right).toBe(false);
-    expect(game.phase).toBe('playing');
+    expect(game.retries).toBe(1); expect(game.totalCogs).toBe(1);
+    expect(game.x).toBe(1.2); expect(game.held.right).toBe(false);
+    expect(game.events.map((event) => event.type)).toEqual(expect.arrayContaining(['fall', 'retry']));
   });
-
-  it('returns to a reached checkpoint and resets velocity without losing cogs', () => {
-    const game = createGame(); act(game, 'start');
-    for (let frame = 0; frame < 220; frame++) {
-      for (const [at, action] of routes[0]!) if (at === frame) act(game, action);
-      tick(game);
+  it('admits a fully collected exit in either machinery direction, with no hidden wall', () => {
+    for (const direction of [1, -1] as const) {
+      const game = createGame(); act(game, 'start'); const room = game.course[0]!;
+      game.x = room.exit.x - .8; game.y = room.exit.y; game.grounded = room.platforms.length - 1;
+      game.direction = direction; game.collected.fill(true); act(game, 'right'); advance(game, .4);
+      expect(game.phase).toBe('room-clear');
     }
-    expect(game.checkpoint).toBe(true);
-    expect(act(game, 'retry')).toBe(true);
-    expect(game.x).toBe(rooms[0]!.checkpoint.x);
-    expect(game.y).toBe(rooms[0]!.checkpoint.y);
-    expect(game.vx).toBe(0); expect(game.vy).toBe(0);
-    expect(game.totalCogs).toBe(2);
-    act(game, 'restart');
-    expect(game.checkpoint).toBe(false); expect(game.totalCogs).toBe(0);
   });
-
-  it('requires both all cogs and the indicated direction to clear an exit', () => {
-    const game = createGame(); act(game, 'start');
-    const exit = rooms[0]!.exit;
-    game.x = exit.x; game.y = exit.y; game.grounded = 3;
-    tick(game); expect(game.phase).toBe('playing'); expect(game.event).toBe('locked');
-    game.collected = [true, true, true];
-    tick(game); expect(game.phase).toBe('playing');
-    act(game, 'reverse'); tick(game); expect(game.phase).toBe('room-clear');
+  it('still requires missing cargo at the door and explains what remains', () => {
+    const game = createGame(); act(game, 'start'); const room = game.course[0]!;
+    game.x = room.exit.x; game.y = room.exit.y; game.grounded = room.platforms.length - 1;
+    tick(game); expect(game.phase).toBe('playing'); expect(game.message).toContain('cogs still');
   });
-
-  it('blocks closed gates and opens them when the machine reverses', () => {
-    const game = createGame(2); act(game, 'start');
-    game.x = 8.4; game.y = .9; game.grounded = 1;
-    act(game, 'right'); advance(game, .8);
-    expect(game.x).toBeLessThan(8.6);
-    act(game, 'reverse'); advance(game, .25);
-    expect(game.x).toBeGreaterThan(9);
-  });
-
-  it('reverses moving lifts immediately and carries a standing player', () => {
-    const game = createGame(1); act(game, 'start');
-    game.x = 7.4; game.y = game.lifts[1]!.y; game.grounded = 1;
-    advance(game, .2); const raised = game.y;
-    expect(raised).toBeGreaterThan(.2);
+  it('moves a lift, rider, and its cog together and reverses travel without teleporting', () => {
+    const game = createGame(2); act(game, 'start'); const room = game.course[2]!;
+    const index = room.platforms.findIndex((platform) => platform.lift);
+    expect(index).toBeGreaterThan(-1); const platform = room.platforms[index]!;
+    game.x = platform.x + .5; game.y = game.lifts[index]!.y; game.grounded = index;
+    const cog = room.cogs.find((point) => point.platform === index)!;
+    const offset = cogPosition(game, cog).y - game.y;
+    advance(game, .3); const raised = game.y;
     act(game, 'reverse'); advance(game, .1);
-    expect(game.y).toBeLessThan(raised);
-    expect(game.y).toBeCloseTo(game.lifts[1]!.y, 5);
-    const initialDirection = game.direction;
+    expect(game.y).toBeLessThan(raised); expect(game.y).toBeCloseTo(game.lifts[index]!.y, 5);
+    expect(cogPosition(game, cog).y - game.y).toBeCloseTo(offset, 5);
+    expect(Math.abs(game.y - game.previousY)).toBeLessThan(.02);
     expect(act(game, 'reverse')).toBe(false);
-    expect(game.direction).toBe(initialDirection);
   });
-
-  it('pauses simulation and clears held movement, then safely resumes', () => {
+  it('returns to a visible fixed checkpoint with its cargo intact', () => {
+    const game = createGame(2); act(game, 'start'); const room = game.course[2]!;
+    game.x = room.checkpoint.x; game.y = room.checkpoint.y; game.grounded = room.checkpoint.platform;
+    tick(game); expect(game.checkpoint).toBe(true);
+    const cargo = game.totalCogs; act(game, 'retry');
+    expect(game.x).toBe(room.checkpoint.x); expect(game.y).toBe(room.checkpoint.y);
+    expect(game.vx).toBe(0); expect(game.totalCogs).toBe(cargo);
+  });
+  it('pauses time and clears input; supports buffered and late jumps', () => {
     const game = createGame(); act(game, 'start'); act(game, 'right'); advance(game, .2);
-    act(game, 'pause'); const paused = snapshot(game); const time = game.time;
-    advance(game, 200); expect(snapshot(game)).toEqual(paused); expect(game.time).toBe(time);
-    expect(game.held.right).toBe(false);
-    expect(act(game, 'jump')).toBe(false); expect(act(game, 'reverse')).toBe(false);
-    act(game, 'pause'); act(game, 'jump'); tick(game);
-    expect(game.vy).toBeGreaterThan(0);
-    act(game, 'jump'); advance(game, .1);
-    expect(game.vy).toBeLessThan(11.8);
+    act(game, 'pause'); const paused = snapshot(game); advance(game, 20); expect(snapshot(game)).toEqual(paused);
+    expect(game.held.right).toBe(false); expect(act(game, 'jump')).toBe(false);
+    act(game, 'pause'); game.x = 3; game.y = .03; game.vy = -1; game.grounded = -1; game.coyote = 0;
+    act(game, 'jump'); advance(game, .08); expect(game.vy).toBeGreaterThan(0);
+    game.grounded = -1; game.coyote = .06; game.y = -.01; act(game, 'jump'); tick(game); expect(game.vy).toBeGreaterThan(0);
   });
-
-  it('buffers a landing jump and permits a brief late jump after a ledge', () => {
-    const game = createGame(); act(game, 'start');
-    game.x = 3; game.y = .03; game.vy = -1; game.grounded = -1; game.coyote = 0;
-    act(game, 'jump'); advance(game, .08);
-    expect(game.vy).toBeGreaterThan(0);
-    const late = createGame(); act(late, 'start');
-    late.x = 6.25; late.grounded = -1; late.coyote = .06; late.y = -.01;
-    act(late, 'jump'); tick(late); expect(late.vy).toBeGreaterThan(0);
-  });
-
-  it('runs long deterministic sessions without unstable numbers or runaway input', () => {
-    const a = createGame(1), b = createGame(1);
-    for (const game of [a, b]) {
-      act(game, 'start');
-      for (let i = 0; i < 30000; i++) {
-        if (i % 300 === 0) act(game, i % 600 === 0 ? 'right' : 'left');
-        if (i % 200 === 0) act(game, 'reverse');
-        if (i % 97 === 0) act(game, 'jump');
-        tick(game);
-      }
+  it('maps all core action and outcome events to bounded, audible synth plans', () => {
+    for (const type of ['start', 'step', 'jump', 'land', 'reverse', 'cog', 'stamp', 'checkpoint', 'fall', 'retry', 'locked', 'clear']) {
+      const notes = soundFor(type); expect(notes.length, type).toBeGreaterThan(0);
+      for (const note of notes) { expect(note.hz).toBeGreaterThan(50); expect(note.hz).toBeLessThan(2000); expect(note.volume).toBeLessThanOrEqual(.1); expect(note.seconds).toBeLessThanOrEqual(.3); }
     }
-    expect(snapshot(a)).toEqual(snapshot(b));
-    expect(Number.isFinite(a.x) && Number.isFinite(a.y)).toBe(true);
-    expect(a.lifts.every((lift, i) => lift.y >= (rooms[1]!.platforms[i]!.lift?.low ?? lift.y) && lift.y <= (rooms[1]!.platforms[i]!.lift?.high ?? lift.y))).toBe(true);
+    expect(soundFor('pause')).toEqual([]);
   });
 });

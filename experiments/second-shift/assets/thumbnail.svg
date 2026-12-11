@@ -10,5 +10,5 @@
  <g stroke="#e6b862" stroke-width="10" fill="none"><circle cx="298" cy="158" r="16"/><path d="M298 133v10m0 30v10m-25-25h10m30 0h10m-43-18 8 8m21 21 8 8m-36 0 8-8m21-21 8-8"/></g>
  <g transform="translate(144 239) rotate(-9)"><rect x="-18" y="22" width="36" height="31" rx="7" fill="#ffc34b"/><rect x="-25" y="-4" width="50" height="36" rx="16" fill="#ffd05f"/><rect x="-19" y="7" width="38" height="13" rx="5" fill="#173d50"/><path d="M-10 10v6m20-6v6" stroke="#a7f6d2" stroke-width="4"/><path d="m-12 52-8 16m32-16 8 16" stroke="#22bba5" stroke-width="9"/><path d="m-22 33-13 11m57-11 13-12" stroke="#22bba5" stroke-width="8"/><path d="M0-4v-13" stroke="#ffd05f" stroke-width="4"/><circle cy="-18" r="5" fill="#ff7c63"/></g>
  <g stroke="#ffc461" fill="none" stroke-width="9"><path d="M532 294v-96h60v96"/></g><path d="M559 174h29m-8-8 8 8-8 8" stroke="#98f1cc" fill="none" stroke-width="5"/>
- <text x="30" y="375" fill="#d0f4e3" font-family="Arial,sans-serif" font-size="12" font-weight="700" letter-spacing="3">CLOCK IN. TURN THINGS AROUND.</text>
+ <path d="m402 150 12 18-12 18-12-18z" fill="#a7f6d2"/>
 </svg>
