@@ -1,9 +1,17 @@
 {
   "slug": "canyon-span",
   "title": "Canyon span",
-  "description": "Build a colorful 3D truss bridge on a tight budget, send a delivery truck across, and revise the members that buckle. Three compact canyon challenges.",
+  "description": "Connect joints above or below a 3D canyon road, balance timber and steel, then watch your bridge hold or break under a delivery truck. Replay varied survey contracts.",
   "added": "2026-12-11",
-  "tags": ["games", "3d", "building", "puzzle"],
+  "tags": [
+    "games",
+    "3d",
+    "building",
+    "puzzle"
+  ],
   "thumbnail": "assets/thumbnail.svg",
-  "devices": ["desktop", "mobile"]
+  "devices": [
+    "desktop",
+    "mobile"
+  ]
 }

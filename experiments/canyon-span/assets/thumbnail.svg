@@ -17,5 +17,5 @@
 <path d="M39 140L61 89L83 140ZM538 122L564 65L590 122Z" fill="#577e55"/>
 <g stroke="#8ad8cd" stroke-width="4" stroke-linecap="round"><path d="M228 320L265 317M366 348L417 343M302 272L338 268M193 370L221 367"/></g>
 <rect x="25" y="25" width="183" height="36" rx="8" fill="#254f4d"/><text x="43" y="49" fill="#fff9e9" font-family="sans-serif" font-size="19" font-weight="700" letter-spacing="2">CANYON SPAN</text>
-<text x="26" y="88" fill="#30334b" font-family="sans-serif" font-size="12" letter-spacing="2">BUILD · TEST · RECONNECT</text>
+<path d="M150 225L250 294L342 210L440 278L492 194M250 294L440 278" fill="none" stroke="#e6ac43" stroke-width="7" stroke-linejoin="round"/><g fill="#fff2d1"><circle cx="250" cy="294" r="6"/><circle cx="440" cy="278" r="6"/></g>
 </svg>
