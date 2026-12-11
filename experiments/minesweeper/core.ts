@@ -159,6 +159,7 @@ export function act(current: Game, action: Action): Game {
     action.type === 'chord' &&
     (!selected.revealed ||
       selected.adjacent === 0 ||
+      !adjacent.some((index) => !current.cells[index]?.revealed && !current.cells[index]?.flagged) ||
       adjacent.filter((index) => current.cells[index]?.flagged).length !== selected.adjacent)
   )
     return current;

@@ -4,7 +4,7 @@
   font:
     1rem/1.5 system-ui,
     sans-serif;
-  padding: 1rem clamp(0.8rem, 3vw, 2.5rem) 1.5rem;
+  padding: 0.75rem clamp(0.8rem, 3vw, 2.5rem) 1rem;
   min-height: 85vh;
 }
 .root * {
@@ -35,12 +35,24 @@
   max-width: 74rem;
   margin: auto;
 }
+.expanded,
+.root:fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  width: 100%;
+  height: 100dvh;
+  overflow: auto;
+}
+.expanded .boardScroll {
+  max-height: max(12rem, calc(100dvh - 20rem));
+}
 .difficulties {
   display: flex;
   justify-content: center;
   gap: 0.5rem;
   max-width: 37rem;
-  margin: 0 auto 1.4rem;
+  margin: 0 auto 0.75rem;
 }
 .difficulties button {
   flex: 1;
@@ -66,9 +78,10 @@
 .gameBar {
   display: flex;
   justify-content: space-between;
-  gap: 0.75rem;
+  align-items: center;
+  gap: 0.5rem;
   flex-wrap: wrap;
-  margin: 0 auto 1rem;
+  margin: 0 auto 0.65rem;
   max-width: 42rem;
 }
 .mode {
@@ -110,7 +123,7 @@
   margin: auto;
   border: 1px solid #b9c9b3;
   border-radius: 0.8rem;
-  padding: 1.2rem;
+  padding: 0.85rem;
   background: #f9fbf5;
   box-shadow: 0 8px 30px #29442a0c;
 }
@@ -153,7 +166,7 @@
 }
 .status {
   text-align: center;
-  margin: 1rem 0;
+  margin: 0.6rem 0;
   font-size: 0.85rem;
   color: #4d654f;
 }
@@ -162,6 +175,7 @@
 }
 .boardScroll {
   overflow: auto;
+  max-height: max(12rem, calc(100dvh - 26rem));
   max-width: calc(100vw - 5rem);
   padding: 3px;
 }
@@ -176,6 +190,7 @@
   border-radius: 0.2rem;
 }
 .board .cell {
+  position: relative;
   width: 100%;
   aspect-ratio: 1;
   min-height: 30px;
@@ -191,6 +206,39 @@
     Consolas,
     monospace;
   touch-action: manipulation;
+}
+.board .cell:active:not([aria-disabled='true']) {
+  border-top-color: #819c72;
+  border-bottom-color: #e4eedb;
+}
+.cellPulse {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 2px solid #477b4b;
+  background: #6b9d4038;
+  opacity: 0;
+  animation: cellPulse 240ms ease-out both;
+}
+.cellPulse[data-cue='reject'],
+.cellPulse[data-cue='loss'] {
+  border-color: #a84020;
+  background: #cb71423d;
+}
+@keyframes cellPulse {
+  from { opacity: 1; transform: scale(0.78); }
+  to { opacity: 0; transform: scale(1); }
+}
+@keyframes restrainedPulse {
+  from { opacity: 0.8; }
+  to { opacity: 0; }
+}
+.game[data-outcome='won'] {
+  border-color: #577d46;
+  box-shadow: 0 0 0 3px #577d4620;
+}
+.game[data-outcome='lost'] {
+  border-color: #b67151;
 }
 .board .cell:hover:not(:disabled) {
   background: #e0eacb;
@@ -247,6 +295,9 @@
 .ended {
   opacity: 0.95;
 }
+.board[aria-hidden='true'] {
+  visibility: hidden;
+}
 .pauseOverlay {
   position: absolute;
   inset: 0;
@@ -254,7 +305,7 @@
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  background: #e6eddeef;
+  background: #e6edde;
   border: 1px solid #a9bca1;
   border-radius: 0.25rem;
 }
@@ -291,13 +342,22 @@
   justify-content: center;
   flex-wrap: wrap;
   gap: 0.5rem 2rem;
-  margin: 1.5rem auto 0.75rem;
+  margin: 0.75rem auto;
   font-size: 0.8rem;
   color: #526950;
 }
 .instructions p {
   margin: 0;
   max-width: 24rem;
+}
+.instructions summary {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.instructions summary:focus-visible {
+  outline: 3px solid #be5d32;
+  outline-offset: 3px;
 }
 .shareRow {
   display: flex;
@@ -321,7 +381,7 @@
 }
 @media (max-width: 600px) {
   .root {
-    padding-top: 1.5rem;
+    padding-top: 0.65rem;
   }
   .game {
     padding: 0.75rem 0.5rem;
@@ -335,7 +395,7 @@
     justify-content: center;
   }
   .gameActions {
-    flex: 1;
+    flex-basis: 100%;
     justify-content: center;
   }
   .gameActions button {
@@ -354,4 +414,7 @@
   .instructions {
     gap: 0.75rem;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cellPulse { animation-name: restrainedPulse; animation-delay: 0ms !important; }
 }
