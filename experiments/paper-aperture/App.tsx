@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { updateQuery, useQueryString } from '../../src/shared/query-state.ts';
-import { buildSculpture, formLabels, forms, palettes, papers, presets, readSettings, settingsQuery } from './core.ts';
+import { formLabels, forms, palettes, papers, presets, readSettings, settingsQuery } from './core.ts';
 import type { Form, Settings } from './core.ts';
 import { createPaperScene } from './scene.ts';
 import type { PaperScene } from './scene.ts';
@@ -17,12 +17,17 @@ const symbols: Record<Form, string> = { crown: '♜', bloom: '✳', pinwheel: '�
 export function App() {
   const query = useQueryString();
   const settings = useMemo(() => readSettings(query), [query]);
-  const model = useMemo(() => buildSculpture(settings), [settings]);
+  const strips = settings.form === 'bloom' ? 14 : 18;
   const reduced = useSyncExternalStore(subscribeMotion, () => window.matchMedia('(prefers-reduced-motion: reduce)').matches, () => true);
   const [turnChoice, setTurnChoice] = useState<boolean>();
   const [breathing, setBreathing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState('Start with a study. Make it your own.');
+  const [notice, setNotice] = useState('Drag to orbit, or choose Shape to fold the paper.');
+  const [editing, setEditing] = useState(false);
+  const [immersed, setImmersed] = useState(false);
+  const [shaping, setShaping] = useState(false);
+  const [sound, setSound] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const controller = useRef<PaperScene | null>(null);
   const downloads = useRef(new Set<string>());
@@ -43,7 +48,12 @@ export function App() {
       error.textContent = message;
       container!.append(error);
     }
-    try { controller.current = createPaperScene(container, fail); }
+    try {
+      controller.current = createPaperScene(container, fail, (fold, turn) => {
+        const current = readSettings(window.location.search);
+        updateQuery(settingsQuery({ ...current, fold, turn }));
+      });
+    }
     catch { fail('This studio needs WebGL 2. Try a current browser with graphics acceleration enabled, then reload. Your construction settings remain in the address bar.'); }
     return () => {
       alive.current = false;
@@ -56,36 +66,72 @@ export function App() {
   }, []);
   useEffect(() => { controller.current?.update(settings, reduced); }, [settings, reduced]);
   useEffect(() => { controller.current?.motion(turning, breathing); }, [turning, breathing]);
+  useEffect(() => { controller.current?.shaping(shaping); }, [shaping]);
+  useEffect(() => {
+    function fullscreen() { setImmersed(document.fullscreenElement === root.current); }
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !document.fullscreenElement) setImmersed(false);
+    }
+    document.addEventListener('fullscreenchange', fullscreen);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('fullscreenchange', fullscreen);
+      document.removeEventListener('keydown', escape);
+    };
+  }, []);
+
+  async function fullView() {
+    if (immersed) {
+      if (document.fullscreenElement === root.current) await document.exitFullscreen();
+      setImmersed(false);
+      return;
+    }
+    setEditing(false);
+    setImmersed(true);
+    try { await root.current?.requestFullscreen?.(); }
+    catch { setNotice('Expanded view. Use Exit full view or Escape to return.'); }
+  }
+  async function toggleSound() {
+    const enabled = !sound;
+    try {
+      if (!controller.current) throw new Error('Studio unavailable.');
+      await controller.current.sound(enabled);
+      if (alive.current) {
+        setSound(enabled);
+        setNotice(enabled ? 'Sound on. Folding and motion change the rustle and tone.' : 'Sound muted.');
+      }
+    } catch { if (alive.current) setNotice('Sound is unavailable in this browser.'); }
+  }
 
   function change(patch: Partial<Settings>, mode: 'push' | 'replace' = 'replace') {
     updateQuery(settingsQuery({ ...settings, ...patch }), mode);
   }
   function choose(form: Form) {
     updateQuery(settingsQuery(presets[form]), 'push');
-    setNotice(`${formLabels[form]} study opened. Try unfolding it to see the construction.`);
+    setNotice(`${formLabels[form]} opened.`);
   }
   function reset() {
     updateQuery(settingsQuery(presets[settings.form]), 'push');
     controller.current?.camera('home');
-    setNotice('A fresh sheet. This study is back to its original folds.');
+    setNotice('Study and camera reset.');
   }
   function cutPaper(cut: number) {
     change({ cut }, 'push');
-    setNotice(`${['Uncut paper', 'Slits', 'Windows'][cut]} catch the light in a different way.`);
+    setNotice(`${['Solid paper', 'Slits', 'Windows'][cut]} selected.`);
   }
   function toggleTurntable() {
     setTurnChoice(!turning);
-    setNotice(turning ? 'Turntable paused. A quiet moment to look closer.' : 'Turntable moving. Pause whenever the light is right.');
+    setNotice(turning ? 'Turntable paused.' : 'Turntable moving.');
   }
   function toggleBreathing() {
     setBreathing(!breathing);
-    setNotice(breathing ? 'The creases are still.' : 'The creases are breathing. Your chosen fold stays saved.');
+    setNotice(breathing ? 'Creases paused.' : 'Creases moving. The saved fold stays unchanged.');
   }
   async function share() {
     updateQuery(settingsQuery(settings));
     try {
       await navigator.clipboard.writeText(window.location.href);
-      if (alive.current) setNotice('Construction link copied. Share a little paper magic.');
+      if (alive.current) setNotice('Construction link copied.');
     } catch {
       if (alive.current) setNotice('Your construction is in the address bar. Copy its address to share.');
     }
@@ -104,7 +150,7 @@ export function App() {
       anchor.href = url;
       anchor.download = `paper-${settings.form}-${settings.fold}.png`;
       anchor.click();
-      setNotice('Studio print saved at 1600 × 1200. Made of folds and light.');
+      setNotice('Print saved at 1600 × 1200.');
     } catch {
       if (alive.current) setNotice('The print could not be saved. Check that the 3D scene is available and try again.');
     } finally {
@@ -113,24 +159,31 @@ export function App() {
   }
 
   return (
-    <div className={styles['root']}>
+    <div ref={root} className={styles['root']} data-editing={editing} data-immersed={immersed}>
       <section className={styles['studio']} aria-label="Paper sculpture studio">
         <div className={styles['caption']}>
           <span className={styles['eyebrow']}>KIRIGAMI STUDIES <span aria-hidden="true">/</span> {studyNumbers[settings.form]}</span>
           <h2>{formLabels[settings.form]}</h2>
-          <p>{model.strips} ribbons · {model.strips * 3} creases · a little light</p>
+          <p>{strips} ribbons · {strips * 3} creases</p>
+        </div>
+        <div className={styles['topTools']}>
+          <button type="button" aria-expanded={editing} aria-controls="paper-construction" onClick={() => setEditing(!editing)}>{editing ? 'Hide controls' : 'Edit paper'}</button>
+          <button type="button" aria-pressed={immersed} onClick={() => void fullView()}>{immersed ? 'Exit full view' : 'Full view'}</button>
         </div>
         <div
           ref={host}
           className={styles['viewport']}
+          data-shaping={shaping}
           role="group"
           tabIndex={0}
           aria-label={`${formLabels[settings.form]} paper sculpture, ${settings.fold}% folded, ${settings.turn} degree turn, ${['solid paper', 'narrow slits', 'open windows'][settings.cut]}.`}
           aria-describedby="paper-camera-help"
         />
         <div className={styles['viewTools']}>
-          <span id="paper-camera-help">Drag to orbit · scroll or pinch to zoom</span>
+          <span id="paper-camera-help">{shaping ? 'Drag up to fold · sideways to turn · arrow keys also work' : 'Drag to orbit · scroll or pinch to zoom'}</span>
           <div className={styles['cameraButtons']} aria-label="Camera controls">
+            <button type="button" className={styles['tool']} aria-pressed={!shaping} onClick={() => setShaping(false)}>Orbit</button>
+            <button type="button" className={styles['tool']} aria-pressed={shaping} onClick={() => setShaping(true)}>Shape</button>
             <button type="button" aria-label="Turn view left" onClick={() => controller.current?.camera('left')}>↶</button>
             <button type="button" aria-label="Turn view right" onClick={() => controller.current?.camera('right')}>↷</button>
             <button type="button" aria-label="Zoom out" onClick={() => controller.current?.camera('out')}>−</button>
@@ -138,11 +191,20 @@ export function App() {
             <button type="button" className={styles['home']} onClick={() => controller.current?.camera('home')}>Reset view</button>
           </div>
         </div>
-        <span className={styles['studioStamp']} aria-hidden="true">CUT / FOLD / WONDER</span>
+        <div className={styles['motion']} aria-label="Motion and sound controls">
+          <button type="button" aria-pressed={turning} onClick={toggleTurntable}>
+            <span aria-hidden="true">{turning ? 'Ⅱ' : '▷'}</span> Turntable
+          </button>
+          <button type="button" aria-pressed={breathing} onClick={toggleBreathing}>
+            <span aria-hidden="true">{breathing ? 'Ⅱ' : '≈'}</span> Breathe
+          </button>
+          <button type="button" aria-pressed={sound} onClick={() => void toggleSound()}>Sound {sound ? 'on' : 'off'}</button>
+        </div>
+        {!editing && <p className={styles['canvasNotice']} role="status">{notice}</p>}
       </section>
-      <aside className={styles['panel']} aria-label="Construction controls">
+      {editing && <aside id="paper-construction" className={styles['panel']} aria-label="Construction controls">
         <fieldset className={styles['formField']}>
-          <legend><span>01</span> Choose a study</legend>
+          <legend>Study</legend>
           <div className={styles['forms']}>
             {forms.map((form) => (
               <button type="button" key={form} aria-pressed={settings.form === form} onClick={() => choose(form)}>
@@ -152,7 +214,7 @@ export function App() {
           </div>
         </fieldset>
         <fieldset className={styles['foldField']}>
-          <legend><span>02</span> Shape the paper</legend>
+          <legend>Shape</legend>
           <div className={styles['sliders']}>
             <label htmlFor="paper-fold">
               <span>Fold <output>{settings.fold}%</output></span>
@@ -171,7 +233,7 @@ export function App() {
           </div>
         </fieldset>
         <fieldset className={styles['cutField']}>
-          <legend><span>03</span> Cut pattern</legend>
+          <legend>Cut pattern</legend>
           <div className={styles['cuts']}>
             {['Solid', 'Slits', 'Windows'].map((label, cut) => (
               <button type="button" key={label} aria-pressed={settings.cut === cut} onClick={() => cutPaper(cut)}>
@@ -182,7 +244,7 @@ export function App() {
           </div>
         </fieldset>
         <fieldset className={styles['paperField']}>
-          <legend><span>04</span> Paper color</legend>
+          <legend>Paper color</legend>
           <div className={styles['papers']}>
             {papers.map((paper) => (
               <button type="button" key={paper} aria-pressed={settings.paper === paper} onClick={() => change({ paper }, 'push')}>
@@ -194,14 +256,6 @@ export function App() {
             ))}
           </div>
         </fieldset>
-        <div className={styles['motion']} aria-label="Motion controls">
-          <button type="button" aria-pressed={turning} onClick={toggleTurntable}>
-            <span aria-hidden="true">{turning ? 'Ⅱ' : '▷'}</span> Turntable
-          </button>
-          <button type="button" aria-pressed={breathing} onClick={toggleBreathing}>
-            <span aria-hidden="true">{breathing ? 'Ⅱ' : '≈'}</span> Breathe
-          </button>
-        </div>
         <div className={styles['actions']}>
           <button type="button" className={styles['save']} disabled={saving} onClick={() => void save()}>
             <span aria-hidden="true">↗</span> {saving ? 'Printing…' : 'Save print'}
@@ -210,7 +264,7 @@ export function App() {
           <button type="button" aria-label="Reset current study" onClick={reset}>Reset</button>
         </div>
         <p className={styles['notice']} role="status">{notice}</p>
-      </aside>
+      </aside>}
     </div>
   );
 }

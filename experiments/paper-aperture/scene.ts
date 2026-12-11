@@ -2,16 +2,19 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildSculpture, foldProfile, palettes, presets } from './core.ts';
 import type { Settings } from './core.ts';
+import { createPaperAudio } from './sound.ts';
 
 export interface PaperScene {
   update(settings: Settings, reduced: boolean): void;
   motion(turntable: boolean, breathe: boolean): void;
+  sound(enabled: boolean): Promise<void>;
+  shaping(enabled: boolean): void;
   camera(action: 'left' | 'right' | 'in' | 'out' | 'home'): void;
   print(): Promise<Blob>;
   dispose(): void;
 }
 
-export function createPaperScene(host: HTMLDivElement, fail: (message: string) => void): PaperScene {
+export function createPaperScene(host: HTMLDivElement, fail: (message: string) => void, shape: (fold: number, turn: number) => void): PaperScene {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-6, 6, 5, -5, .1, 100);
   const sculpture = new THREE.Group();
@@ -32,6 +35,11 @@ export function createPaperScene(host: HTMLDivElement, fail: (message: string) =
   let reduced = true;
   let turning = false;
   let breathing = false;
+  let shaping = false;
+  let drag: { id: number; x: number; y: number; fold: number; turn: number } | undefined;
+  let audio: ReturnType<typeof createPaperAudio> | undefined;
+  let previousFold = currentFold;
+  let previousTurn = currentTurn;
   let dirty = true;
   let lastGeometry = '';
   let sampledFrames = 0;
@@ -156,17 +164,38 @@ export function createPaperScene(host: HTMLDivElement, fail: (message: string) =
     event.preventDefault();
     lost = true;
     cancelAnimationFrame(frame);
+    audio?.quiet(true);
     fail('The graphics context was interrupted. Reload to reopen the studio; your construction is still in the address bar.');
   }
-  function visibility() { hidden = document.hidden; previous = 0; dirty = true; }
+  function visibility() { hidden = document.hidden; previous = 0; dirty = true; audio?.quiet(hidden); }
   function onChange() { dirty = true; }
   function keydown(event: KeyboardEvent) {
     if (event.target !== host) return;
+    if (shaping && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+      event.preventDefault();
+      shape(settings.fold + (event.key === 'ArrowUp' ? 2 : event.key === 'ArrowDown' ? -2 : 0), settings.turn + (event.key === 'ArrowRight' ? 2 : event.key === 'ArrowLeft' ? -2 : 0));
+      return;
+    }
     const actions: Record<string, 'left' | 'right' | 'in' | 'out' | 'home' | undefined> = {
       ArrowLeft: 'left', ArrowRight: 'right', '+': 'in', '=': 'in', '-': 'out', Home: 'home',
     };
     const action = actions[event.key];
     if (action) { event.preventDefault(); controlCamera(action); }
+  }
+  function pointerdown(event: PointerEvent) {
+    if (!shaping || event.button !== 0 || drag) return;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, fold: settings.fold, turn: settings.turn };
+    host.setPointerCapture(event.pointerId);
+    host.focus({ preventScroll: true });
+  }
+  function pointermove(event: PointerEvent) {
+    if (!drag || event.pointerId !== drag.id) return;
+    shape(drag.fold - (event.clientY - drag.y) / Math.max(180, host.clientHeight) * 150, drag.turn + (event.clientX - drag.x) / Math.max(280, host.clientWidth) * 180);
+  }
+  function pointerup(event: PointerEvent) {
+    if (event.pointerId !== drag?.id) return;
+    drag = undefined;
+    if (host.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId);
   }
   function controlCamera(action: 'left' | 'right' | 'in' | 'out' | 'home') {
     if (action === 'home') home();
@@ -192,6 +221,11 @@ export function createPaperScene(host: HTMLDivElement, fail: (message: string) =
     // Interpolate hinge angles, so changing studies keeps the facets rigid as they open.
     const targetProfile = foldProfile(settings.form);
     for (let i = 0; i < currentProfile.length; i++) currentProfile[i]! += (targetProfile[i]! - currentProfile[i]!) * blend;
+    const animatedFold = currentFold + (breathing ? Math.sin(clock * .8) * 7 : 0);
+    const speed = dt ? Math.abs(animatedFold - previousFold) / dt + Math.abs(currentTurn - previousTurn) / dt * .35 : 0;
+    audio?.update(animatedFold, currentTurn, speed, turning);
+    previousFold = animatedFold;
+    previousTurn = currentTurn;
     const key = `${settings.form},${settings.cut},${settings.paper},${currentFold.toFixed(3)},${currentTurn.toFixed(3)},${currentProfile.map((angle) => angle.toFixed(3)).join(',')},${breathing ? clock : ''}`;
     if (key !== lastGeometry) { rebuild(); lastGeometry = key; }
     if (turning) { sculpture.rotation.y += dt * .16; dirty = true; }
@@ -204,7 +238,8 @@ export function createPaperScene(host: HTMLDivElement, fail: (message: string) =
       sampledTime += dt;
       sampledFrames++;
       if (sampledFrames === 100 && sampledTime / sampledFrames > .028) {
-        pixelRatio = Math.min(1, pixelRatio * .85);
+        // The expanded canvas can be wider than the editor view; scale to its measured fill cost.
+        pixelRatio = Math.min(1, pixelRatio * Math.max(.65, Math.min(.85, Math.sqrt(.024 / (sampledTime / sampledFrames)))));
         renderer?.setPixelRatio(pixelRatio);
         sun.shadow.mapSize.set(512, 512);
         sun.shadow.map?.dispose();
@@ -224,6 +259,11 @@ export function createPaperScene(host: HTMLDivElement, fail: (message: string) =
     controls?.dispose();
     document.removeEventListener('visibilitychange', visibility);
     host.removeEventListener('keydown', keydown);
+    host.removeEventListener('pointerdown', pointerdown);
+    host.removeEventListener('pointermove', pointermove);
+    host.removeEventListener('pointerup', pointerup);
+    host.removeEventListener('pointercancel', pointerup);
+    audio?.dispose();
     renderer?.domElement.removeEventListener('webglcontextlost', onContextLost);
     for (const resource of owned) resource.dispose();
     sun.dispose();
@@ -236,7 +276,7 @@ export function createPaperScene(host: HTMLDivElement, fail: (message: string) =
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     renderer.setPixelRatio(pixelRatio);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
@@ -247,7 +287,8 @@ export function createPaperScene(host: HTMLDivElement, fail: (message: string) =
     controls.enablePan = false;
     controls.enableDamping = false;
     controls.minPolarAngle = .08;
-    controls.maxPolarAngle = Math.PI / 2 - .04;
+    // Keep enough elevation to read the openings and avoid clipping the floor at the horizon.
+    controls.maxPolarAngle = Math.PI / 2 - .24;
     controls.minZoom = .75;
     controls.maxZoom = 2.1;
     controls.addEventListener('change', onChange);
@@ -257,6 +298,10 @@ export function createPaperScene(host: HTMLDivElement, fail: (message: string) =
     observer = new ResizeObserver(resize);
     observer.observe(host);
     host.addEventListener('keydown', keydown);
+    host.addEventListener('pointerdown', pointerdown);
+    host.addEventListener('pointermove', pointermove);
+    host.addEventListener('pointerup', pointerup);
+    host.addEventListener('pointercancel', pointerup);
     document.addEventListener('visibilitychange', visibility);
     frame = requestAnimationFrame(animate);
   } catch (error) { dispose(); throw error; }
@@ -272,6 +317,15 @@ export function createPaperScene(host: HTMLDivElement, fail: (message: string) =
       turning = turntable;
       breathing = breathe;
       dirty = true;
+    },
+    async sound(enabled) {
+      if (enabled && !audio) audio = createPaperAudio();
+      await audio?.enable(enabled);
+    },
+    shaping(enabled) {
+      shaping = enabled;
+      controls.enabled = !enabled;
+      drag = undefined;
     },
     camera: controlCamera,
     async print() {
