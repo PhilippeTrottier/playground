@@ -1,194 +1,232 @@
 import { useEffect, useRef, useState } from 'react';
-import { act, cardName, createGame, hint, legalColumns, rankName, snapshot, suits } from './core.ts';
-import type { Action } from './core.ts';
+import type { PointerEvent as ReactPointerEvent } from 'react';
+import { act, cardName, createGame, rankName, snapshot } from './core.ts';
+import type { Action, Game } from './core.ts';
 import { createTable } from './scene.ts';
 import type { HitBox, TableScene } from './scene.ts';
+import { actionSounds, createSound } from './audio.ts';
+import type { SoundEvent } from './audio.ts';
 import styles from './styles.module.css';
 
+const emptyBox = { x: 0, y: 0, width: 0, height: 0 };
 function boxStyle(box: HitBox) {
-  return { left: box.x, top: box.y, width: Math.max(44, box.width + 4), height: box.height + 4 };
+  return { left: box.x, top: box.y, width: Math.max(44, box.width + 2), height: box.height + 2 };
 }
 function freshSeed() { return crypto.getRandomValues(new Uint32Array(1))[0] ?? 31; }
+interface Drag { pointer: number; id: number; action: Action; x: number; y: number; active: boolean }
 
 export function App() {
   const [game, setGame] = useState(() => createGame(2));
+  const [landedGame, setLandedGame] = useState<Game>();
   const [started, setStarted] = useState(false);
   const [paused, setPaused] = useState(false);
   const [sound, setSound] = useState(false);
-  const [selected, setSelected] = useState<number>();
-  const [notice, setNotice] = useState('A small card game for a sunny moment.');
+  const [dealVersion, setDealVersion] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [notice, setNotice] = useState('Drag a bottom card to the discard, or tap it to play.');
   const [error, setError] = useState('');
-  const [layout, setLayout] = useState<{ columns: HitBox[]; stock: HitBox }>({ columns: [], stock: { x: 0, y: 0, width: 0, height: 0 } });
+  const [layout, setLayout] = useState<{ columns: HitBox[]; stock: HitBox; discard: HitBox }>({ columns: [], stock: emptyBox, discard: emptyBox });
+  const root = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const table = useRef<TableScene | null>(null);
-  const audio = useRef<AudioContext | null>(null);
-  const voices = useRef(new Set<OscillatorNode>());
-  const valid = legalColumns(game);
+  const audio = useRef<ReturnType<typeof createSound> | null>(null);
+  const pendingOutcome = useRef<{ game: Game; event: SoundEvent } | null>(null);
+  const drag = useRef<Drag | null>(null);
+  const suppressClick = useRef(false);
   const discard = game.waste.at(-1)!;
   const ended = game.status !== 'playing';
-  const previousRank = discard.rank === 1 ? 13 : discard.rank - 1;
-  const nextRank = discard.rank === 13 ? 1 : discard.rank + 1;
 
   useEffect(() => {
     const element = host.current;
     if (!element) return;
-    function fail(message: string) { setError(message); }
-    try {
-      table.current = createTable(element, {
-        fail,
-        layout(columns, stock) { setLayout({ columns, stock }); },
-      });
-    } catch {
-      fail('This card table needs WebGL 2. Try a current browser with graphics acceleration enabled, then reload.');
-    }
+    table.current = createTable(element, {
+      fail: setError,
+      layout(columns, stock, waste) { setLayout({ columns, stock, discard: waste }); },
+      settled(landed) {
+        setLandedGame(landed);
+        if (pendingOutcome.current?.game === landed) {
+          audio.current?.play(pendingOutcome.current.event);
+          pendingOutcome.current = null;
+        }
+      },
+    });
     return () => { table.current?.dispose(); table.current = null; };
   }, []);
-  useEffect(() => { table.current?.update(game, selected, paused || !started); }, [game, selected, paused, started]);
+  useEffect(() => { table.current?.update(game, paused || !started, dealVersion); }, [game, paused, started, dealVersion]);
   useEffect(() => {
-    const active = voices.current;
-    return () => {
-      for (const voice of active) voice.stop();
-      active.clear();
-      void audio.current?.close().catch(() => undefined);
-    };
+    function hidden() {
+      if (document.hidden) {
+        audio.current?.stop(); table.current?.releaseDrag(); drag.current = null; setDragging(false);
+        if (started) setPaused(true);
+      }
+    }
+    document.addEventListener('visibilitychange', hidden);
+    return () => { document.removeEventListener('visibilitychange', hidden); };
+  }, [started]);
+  useEffect(() => () => { audio.current?.dispose(); }, []);
+  useEffect(() => {
+    function fullscreen() {
+      if (!document.fullscreenElement) {
+        table.current?.releaseDrag(); drag.current = null; setDragging(false); setExpanded(false);
+      }
+    }
+    document.addEventListener('fullscreenchange', fullscreen);
+    return () => document.removeEventListener('fullscreenchange', fullscreen);
   }, []);
 
-  function note(kind: 'play' | 'draw' | 'restart' | 'win', chain = 0) {
-    if (!sound || !audio.current) return;
-    const context = audio.current;
-    void context.resume().catch(() => undefined);
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    const now = context.currentTime;
-    const frequency = kind === 'draw' ? 220 : kind === 'restart' ? 330 : kind === 'win' ? 880 : 390 * 2 ** (Math.min(chain, 12) / 12);
-    oscillator.type = 'sine';
-    oscillator.frequency.setValueAtTime(frequency, now);
-    oscillator.frequency.exponentialRampToValueAtTime(frequency * 1.18, now + .10);
-    gain.gain.setValueAtTime(.0001, now);
-    gain.gain.exponentialRampToValueAtTime(.10, now + .012);
-    gain.gain.exponentialRampToValueAtTime(.0001, now + .25);
-    oscillator.connect(gain); gain.connect(context.destination);
-    voices.current.add(oscillator);
-    oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); voices.current.delete(oscillator); };
-    oscillator.start(now); oscillator.stop(now + .26);
-  }
-  function toggleSound() {
-    if (sound) {
-      for (const oscillator of voices.current) oscillator.stop();
-      voices.current.clear();
-      setSound(false);
-      return;
-    }
+  async function enableSound() {
     try {
-      audio.current ??= new AudioContext();
-      void audio.current.resume().then(() => setSound(true)).catch(() => setNotice('Sound is unavailable. You can keep playing quietly.'));
-    } catch { setNotice('Sound is unavailable. You can keep playing quietly.'); }
+      audio.current ??= createSound();
+      await audio.current.enable();
+      setSound(true);
+      audio.current.play('restart');
+    } catch { setNotice('Sound is unavailable. The cards are ready to play.'); }
+  }
+  function cancelDrag() {
+    table.current?.releaseDrag();
+    drag.current = null;
+    setDragging(false);
   }
   function send(action: Action) {
     if (!started || paused) return;
+    if (drag.current) cancelDrag();
     const next = act(game, action);
+    pendingOutcome.current = null;
+    for (const event of actionSounds(game, next, action)) {
+      if (event === 'won' || event === 'stuck') pendingOutcome.current = { game: next, event };
+      else audio.current?.play(event, next.chain);
+    }
     if (next === game) {
-      setNotice('Choose a bottom card one rank above or below the discard. Suits do not matter.');
+      setNotice(`That card does not match ${rankName(discard.rank)}. Play one rank higher or lower; A and K connect.`);
       return;
     }
     setGame(next);
-    setSelected(undefined);
     const top = next.waste.at(-1)!;
-    setNotice(action.type === 'undo' ? 'One move back. Try another path.' : action.type === 'draw'
-      ? `Drew ${cardName(top)}. ${legalColumns(next).length ? 'A new path is open.' : 'No matching cards yet.'}`
-      : `${cardName(top)} played. ${next.chain > 1 ? `${next.chain}-card chain!` : 'What will you uncover?'}`);
-    if (action.type !== 'undo') note(next.status === 'won' ? 'win' : action.type, next.chain);
+    setNotice(action.type === 'undo' ? 'Move undone.' : action.type === 'draw' ? `Drew ${cardName(top)}.` : `${cardName(top)} played${next.chain > 1 ? ` · chain of ${next.chain}` : ''}.`);
   }
   function restart(seed: number) {
+    cancelDrag();
+    pendingOutcome.current = null;
     setGame(createGame(seed));
-    setSelected(undefined);
+    setDealVersion((version) => version + 1);
     setPaused(false);
     setStarted(true);
-    setNotice(seed === game.seed ? 'The same cards, a fresh perspective.' : 'Fresh cards. See where they lead.');
-    note('restart');
+    setNotice(seed === game.seed ? 'Same deal. Try another line.' : 'New deal. All seven columns are face up.');
+    audio.current?.play('restart');
   }
-  function showHint() {
-    const column = hint(game);
-    setSelected(column);
-    setNotice(column === undefined ? (game.stock.length ? 'No matching bottom card. Draw to open a new path.' : 'No moves remain. Undo to explore another path.')
-      : `Try column ${column + 1}: ${cardName(game.columns[column]!.at(-1)!)}. Look at the cards it uncovers.`);
+  function pointerDown(event: ReactPointerEvent<HTMLButtonElement>, id: number, action: Action) {
+    if (event.button !== 0 || !event.isPrimary) return;
+    cancelDrag();
+    suppressClick.current = false;
+    drag.current = { pointer: event.pointerId, id, action, x: event.clientX, y: event.clientY, active: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+  function pointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
+    const pending = drag.current;
+    if (!pending || pending.pointer !== event.pointerId) return;
+    if (!pending.active && Math.hypot(event.clientX - pending.x, event.clientY - pending.y) > 5) {
+      pending.active = true;
+      suppressClick.current = true;
+      table.current?.beginDrag(pending.id, pending.x, pending.y);
+      audio.current?.play('pickup');
+      setDragging(true);
+    }
+    if (pending.active) table.current?.dragTo(event.clientX, event.clientY);
+  }
+  function pointerUp(event: ReactPointerEvent<HTMLButtonElement>) {
+    const pending = drag.current;
+    if (!pending || pending.pointer !== event.pointerId) return;
+    cancelDrag();
+    if (!pending.active) return;
+    const rect = host.current!.getBoundingClientRect();
+    const box = layout.discard;
+    const inside = Math.abs(event.clientX - rect.left - box.x) < box.width * .8 && Math.abs(event.clientY - rect.top - box.y) < box.height * .8;
+    if (inside) send(pending.action);
+    else { audio.current?.play('reject'); setNotice('Card returned. Drop onto the discard to play.'); }
+  }
+  function click(action: Action) {
+    if (drag.current?.active) return;
+    if (suppressClick.current) { suppressClick.current = false; return; }
+    send(action);
+  }
+  function pause() { cancelDrag(); audio.current?.stop(); setPaused(!paused); }
+  async function immersion() {
+    cancelDrag();
+    if (expanded) {
+      if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined);
+      setExpanded(false);
+    } else {
+      setExpanded(true);
+      await root.current?.requestFullscreen?.().catch(() => undefined);
+    }
   }
 
   return (
-    <div className={styles['root']} data-status={game.status} data-snapshot={snapshot(game)}>
-      <div className={styles['topline']}>
-        <div className={styles['progress']} aria-label={`${game.removed} of 35 cards cleared`}>
-          <span className={styles['sun']} aria-hidden="true">✳</span>
-          <div><span className={styles['eyebrow']}>A TABLE TO YOURSELF</span><strong>{game.removed}<small> / 35 cleared</small></strong></div>
-          <div className={styles['track']} aria-hidden="true"><i style={{ width: `${game.removed / 35 * 100}%` }} /></div>
-        </div>
-        <div className={styles['dealActions']}>
-          <button disabled={!!error} onClick={() => restart(game.seed)} aria-label="Replay this deal">↻ <span>Replay</span></button>
-          <button disabled={!!error} className={styles['newDeal']} onClick={() => restart(freshSeed())}>New deal <span aria-hidden="true">↗</span></button>
-        </div>
-      </div>
-
+    <div ref={root} className={`${styles['root']} ${expanded ? styles['expanded'] : ''}`} data-status={game.status} data-snapshot={snapshot(game)} onKeyDown={(event) => {
+      if (event.key === 'Escape') { cancelDrag(); if (!document.fullscreenElement) setExpanded(false); }
+    }}>
       <section className={styles['table']} aria-label="Golf solitaire card table">
-        <div className={styles['tableLabel']}><span>THE GARDEN TABLE</span><span>GOLF · DEAL {game.seed}</span></div>
+        <div className={styles['hud']}>
+          <div className={styles['score']}><strong>{game.removed}<small> / 35</small></strong><span>cleared</span></div>
+          <div className={styles['chain']}>Chain <b>{game.chain}</b><span>Best {game.bestChain}</span></div>
+          <div className={styles['dealActions']}>
+            <button disabled={!!error} onClick={() => restart(game.seed)} aria-label="Replay this deal">↻ Replay</button>
+            <button disabled={!!error} onClick={() => restart(freshSeed())}>New deal</button>
+          </div>
+        </div>
         <div ref={host} className={styles['scene']}>
           {layout.columns.map((box, column) => {
             const cards = game.columns[column]!;
             const card = cards.at(-1);
-            const playable = valid.includes(column);
             return <button
               key={column}
-              className={`${styles['cardTarget']} ${playable ? styles['playable'] : ''} ${selected === column ? styles['hinted'] : ''}`}
+              className={styles['cardTarget']}
               style={boxStyle(box)}
               disabled={!started || paused || ended || !card || !!error}
-              aria-label={`Column ${column + 1}: ${card ? cardName(card) : 'empty'}. ${card ? playable ? 'Playable.' : 'Not a match.' : ''} ${cards.length > 1 ? `Behind: ${cards.slice(0, -1).reverse().map(cardName).join(', ')}.` : ''}`}
-              onClick={() => send({ type: 'play', column })}
-              onPointerEnter={() => table.current?.hover(column)}
-              onPointerLeave={() => table.current?.hover(undefined)}
-              onFocus={() => table.current?.hover(column)}
-              onBlur={() => table.current?.hover(undefined)}
-            ><span className={styles['srOnly']}>{card ? rankName(card.rank) : 'Empty'}</span>{selected === column && <span className={styles['hintFlag']}>TRY</span>}</button>;
+              aria-label={`Column ${column + 1}: ${card ? cardName(card) : 'empty'}.${cards.length > 1 ? ` Behind: ${cards.slice(0, -1).reverse().map(cardName).join(', ')}.` : ''}`}
+              onClick={() => click({ type: 'play', column })}
+              onPointerDown={(event) => { if (card) pointerDown(event, card.id, { type: 'play', column }); }}
+              onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={cancelDrag}
+              onLostPointerCapture={() => { if (drag.current) cancelDrag(); }}
+              onPointerEnter={() => table.current?.hover(column)} onPointerLeave={() => table.current?.hover(undefined)}
+              onFocus={() => table.current?.hover(column)} onBlur={() => table.current?.hover(undefined)}
+            ><span className={styles['srOnly']}>{card ? rankName(card.rank) : 'Empty'}</span></button>;
           })}
           {layout.stock.width > 0 && <>
-            <button
-              className={`${styles['cardTarget']} ${styles['stock']}`}
-              style={boxStyle(layout.stock)}
+            <button className={styles['cardTarget']} style={boxStyle(layout.stock)}
               aria-label={`Draw a card. ${game.stock.length} remaining`}
               disabled={!started || paused || ended || !game.stock.length || !!error}
-              onClick={() => send({ type: 'draw' })}
-            ><span className={styles['stockLabel']}>{game.stock.length ? `DRAW · ${game.stock.length}` : 'EMPTY'}</span></button>
-            <div className={styles['discardLabel']} style={{ left: layout.stock.x + layout.stock.width * 1.96, top: layout.stock.y + layout.stock.height / 2 + 20 }}>DISCARD</div>
+              onClick={() => click({ type: 'draw' })}
+              onPointerDown={(event) => { const card = game.stock.at(-1); if (card) pointerDown(event, card.id, { type: 'draw' }); }}
+              onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={cancelDrag}
+              onLostPointerCapture={() => { if (drag.current) cancelDrag(); }}
+            ><span className={styles['pileLabel']}>{game.stock.length ? `Draw · ${game.stock.length}` : 'Stock empty'}</span></button>
+            <div className={`${styles['discard']} ${dragging ? styles['dropActive'] : ''}`} style={boxStyle(layout.discard)} role="img" aria-label={`Discard: ${cardName(discard)}`}>
+              <span className={styles['pileLabel']}>{dragging ? 'Drop here' : 'Discard'}</span>
+            </div>
           </>}
         </div>
-        <div className={styles['tableFoot']}><span>ONE RANK UP. ONE RANK DOWN.</span><span>♠ ♥ ♣ ♦</span></div>
-        {error && <div className={styles['curtain']} role="alert"><span aria-hidden="true">☀</span><h2>The table needs a little help.</h2><p>{error}</p></div>}
-        {paused && !error && <div className={styles['curtain']}><span aria-hidden="true">☕</span><h2>A little breather.</h2><p>Your cards will be right here.</p><button onClick={() => setPaused(false)}>Back to the table ↗</button></div>}
-        {ended && !paused && !error && <div className={`${styles['outcome']} ${game.status === 'won' ? styles['won'] : ''}`} role="status">
-          <span className={styles['outcomeIcon']} aria-hidden="true">{game.status === 'won' ? '✳' : '❧'}</span>
-          <div><h2>{game.status === 'won' ? 'A clean table. Beautifully played.' : 'Every path has its ending.'}</h2><p>{game.status === 'won' ? `All 35 cleared · longest chain ${game.bestChain}.` : `${game.removed} cleared · ${35 - game.removed} left. Undo for another path, or try a fresh deal.`}</p></div>
-          <button onClick={() => restart(freshSeed())}>Another deal ↗</button>
+        {!started && !error && <div className={styles['intro']}>
+          <h2>Clear the seven columns</h2>
+          <p>Play a bottom card one rank above or below the discard. A and K connect. Suits don’t matter.</p>
+          <div><button onClick={() => { setStarted(true); void enableSound(); }}>Play with sound</button><button onClick={() => { audio.current?.mute(); setSound(false); setStarted(true); }}>Play quietly</button></div>
         </div>}
+        {error && <div className={styles['curtain']} role="alert"><h2>Unable to open the table</h2><p>{error}</p><button onClick={() => location.reload()}>Reload</button></div>}
+        {paused && !error && <div className={styles['curtain']}><h2>Paused</h2><p>Your deal is kept here until you leave this page.</p><button onClick={() => setPaused(false)}>Resume play</button></div>}
+        {ended && landedGame === game && !paused && !error && <div className={styles['outcome']} role="status">
+          <h2>{game.status === 'won' ? 'Table cleared' : 'No moves left'}</h2>
+          <p>{game.status === 'won' ? `35 cards cleared · best chain ${game.bestChain}.` : `${game.removed} of 35 cleared. Undo to try another line, or play a new deal.`}</p>
+          <div><button onClick={() => send({ type: 'undo' })}>↶ Undo last move</button><button onClick={() => restart(freshSeed())}>New deal</button></div>
+        </div>}
+        <div className={styles['tableFooter']}><span>Golf · Deal {game.seed}</span><span>One rank up or down · A ↔ K</span></div>
       </section>
-
-      <div className={styles['console']}>
-        {!started ? <div className={styles['welcome']}>
-          <div><h2>Find your next little chain.</h2><p>Play a bottom card ±1 from the discard. A ↔ K wraps. Clear all seven columns.</p></div>
-          <button disabled={!!error} className={styles['primary']} onClick={() => { setStarted(true); setNotice('Gold outlines show matching bottom cards. Pick one, or draw.'); }}>Take a seat <span aria-hidden="true">↗</span></button>
-        </div> : <div className={styles['reading']}>
-          <div className={styles['nextRanks']} aria-label={`Discard ${cardName(discard)}. Play ${rankName(previousRank)} or ${rankName(nextRank)}`}>
-            <span>PLAY</span><strong>{rankName(previousRank)}</strong><span>or</span><strong>{rankName(nextRank)}</strong><span className={styles['fromDiscard']}>on {rankName(discard.rank)}{suits[discard.suit]}</span>
-          </div>
-          <p>{ended ? game.status === 'won' ? 'A lovely finish. Ready for another?' : 'No draws or matching cards remain.' : valid.length ? `${valid.length} matching ${valid.length === 1 ? 'card' : 'cards'} · ${game.chain ? `${game.chain} in this chain` : 'find your line'}` : 'No match · draw to find a new path'}</p>
-          <span className={styles['chain']}>BEST CHAIN <b>{game.bestChain}</b></span>
-        </div>}
-        <div className={styles['controlRow']}>
-          <div className={styles['tools']}>
-            <button disabled={!started || paused || !game.history.length || !!error} onClick={() => send({ type: 'undo' })}>↶ Undo</button>
-            <button disabled={!started || paused || ended || !!error} onClick={showHint}>✧ Hint</button>
-            <button disabled={!started || !!error} aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? '▶ Resume' : 'Ⅱ Pause'}</button>
-            <button aria-pressed={sound} onClick={toggleSound}>{sound ? '♪ Sound on' : '♪ Sound off'}</button>
-          </div>
-          <p className={styles['notice']} aria-live="polite">{notice}</p>
-        </div>
+      <div className={styles['controls']}>
+        <button disabled={!started || paused || !game.history.length || !!error} onClick={() => send({ type: 'undo' })}>↶ Undo</button>
+        <button disabled={!started || !!error} aria-pressed={paused} onClick={pause}>{paused ? 'Resume' : 'Pause'}</button>
+        <button aria-pressed={sound} onClick={() => { if (sound) { audio.current?.mute(); setSound(false); } else void enableSound(); }}>{sound ? 'Sound on' : 'Sound off'}</button>
+        <button aria-pressed={expanded} onClick={() => { void immersion(); }}>{expanded ? 'Exit view' : 'Full view'}</button>
+        <p className={styles['notice']} aria-live="polite">{notice}</p>
       </div>
     </div>
   );
