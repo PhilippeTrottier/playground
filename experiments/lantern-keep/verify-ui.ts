@@ -3,8 +3,21 @@
 import { chromium } from 'playwright';
 import type { Browser, Page } from 'playwright';
 import { preview } from 'vite';
+import type { PreviewServer } from 'vite';
 import { pads, towerKinds } from './core.ts';
 import { mixedPlan } from './simulate.ts';
+
+declare global {
+  interface Window {
+    lanternAudio: { hz: number; at: number }[];
+    lanternPeaks: number[];
+    lanternFlights: { id: number; age: number; x: number; z: number }[];
+    lanternImpacts: number;
+    lanternSpirits: string[];
+    lanternActive: number;
+    lanternMaxActive: number;
+  }
+}
 
 function check(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
@@ -23,13 +36,14 @@ async function bounds(page: Page, label: string) {
   check(!result.outside.length && !result.horizontalOverflow && result.rootBottom <= result.viewport[1]! + 1, `${label}: primary UI escapes viewport`);
 }
 const output = '.visual-checks/lantern-keep';
-const server = await preview({
-  configFile: false, root: process.cwd(), base: '/', logLevel: 'silent',
-  build: { outDir: 'dist' }, preview: { host: '127.0.0.1', port: 0, open: false },
-});
+let server: PreviewServer | undefined;
 let browser: Browser | undefined;
 const errors: string[] = [];
 try {
+  server = await preview({
+    configFile: false, root: process.cwd(), base: '/', logLevel: 'silent',
+    build: { outDir: 'dist' }, preview: { host: '127.0.0.1', port: 0, open: false },
+  });
   const address = server.httpServer.address();
   check(address && typeof address !== 'string', 'Missing preview address');
   const url = `http://127.0.0.1:${address.port}/experiments/lantern-keep/`;
@@ -44,9 +58,42 @@ try {
       isMobile: size.touch, hasTouch: size.touch, reducedMotion: size.touch ? 'reduce' : 'no-preference',
     });
     try {
+      if (size.touch) await context.addInitScript(() => Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', { configurable: true, value: undefined }));
       await context.addInitScript(() => {
         const state = window as Window & { lanternClears?: number[] };
         state.lanternClears = [];
+        state.lanternAudio = []; state.lanternPeaks = []; state.lanternFlights = []; state.lanternSpirits = []; state.lanternImpacts = 0;
+        state.lanternActive = 0; state.lanternMaxActive = 0;
+        const create = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'createOscillator')!.value as AudioContext['createOscillator'];
+        AudioContext.prototype.createOscillator = function () {
+          const oscillator = create.call(this);
+          state.lanternActive++; state.lanternMaxActive = Math.max(state.lanternMaxActive, state.lanternActive);
+          oscillator.addEventListener('ended', () => { state.lanternAudio.push({ hz: oscillator.frequency.value, at: this.currentTime }); state.lanternActive--; });
+          return oscillator;
+        };
+        const connect = Object.getOwnPropertyDescriptor(AudioNode.prototype, 'connect')!.value as AudioNode['connect'];
+        AudioNode.prototype.connect = function (this: AudioNode, ...args: [AudioNode | AudioParam, number?, number?]) {
+          const destination = args[0];
+          if (destination === this.context.destination) {
+            const analyser = this.context.createAnalyser(); analyser.fftSize = 256;
+            Reflect.apply(connect, this, [analyser]);
+            const samples = new Float32Array(analyser.fftSize);
+            const probe = new MutationObserver(() => {
+              analyser.getFloatTimeDomainData(samples); state.lanternPeaks.push(Math.max(...samples.map(Math.abs)));
+              if (state.lanternPeaks.length >= 5000 || this.context.state === 'closed') probe.disconnect();
+            });
+            probe.observe(document.querySelector('[data-render-frame]')!, { attributes: true, attributeFilter: ['data-render-frame'] });
+          }
+          return Reflect.apply(connect, this, args) as AudioNode;
+        };
+        document.addEventListener('DOMContentLoaded', () => {
+          new MutationObserver(() => {
+            const host = document.querySelector<HTMLElement>('[data-projectile]');
+            if (host?.dataset['projectile']) state.lanternFlights.push(JSON.parse(host.dataset['projectile']) as { id: number; age: number; x: number; z: number });
+            if (host?.dataset['spirit']) state.lanternSpirits.push(host.dataset['spirit']);
+            state.lanternImpacts = Math.max(state.lanternImpacts ?? 0, Number(host?.dataset['impacts'] ?? 0));
+          }).observe(document.body, { attributes: true, subtree: true, attributeFilter: ['data-render-frame'] });
+        });
         const clear = Object.getOwnPropertyDescriptor(WebGL2RenderingContext.prototype, 'clear')!.value as WebGL2RenderingContext['clear'];
         WebGL2RenderingContext.prototype.clear = function (mask) {
           state.lanternClears!.push(performance.now());
@@ -57,18 +104,53 @@ try {
       const page = await context.newPage();
       page.setDefaultTimeout(12_000);
       page.on('pageerror', (error) => errors.push(error.message));
-      page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+      page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); if (message.text().includes('audio could not start')) console.log(message.text()); });
       await page.goto(url, { waitUntil: 'networkidle' });
       await page.waitForFunction(() => Number(document.querySelector('[data-render-frame]')?.getAttribute('data-render-frame')) > 3);
       await bounds(page, `${size.name} initial`);
       await page.screenshot({ path: `${output}/${size.name}-initial.png` });
-      await page.getByRole('button', { name: 'Build Prism at B for 60 light', exact: true }).click();
+      await page.getByRole('button', { name: /^Midnight watch/ }).click();
+      check((await page.locator('[data-snapshot]').getAttribute('data-snapshot'))?.includes('"coins":90'), 'Midnight budget was not applied');
+      await page.getByRole('button', { name: /^Garden watch/ }).click();
+      if (size.touch) {
+        await page.getByRole('button', { name: 'Fullscreen garden', exact: true }).click();
+        await bounds(page, `${size.name} expanded fallback`);
+        await page.getByRole('button', { name: 'Exit fullscreen garden', exact: true }).click();
+      }
+      if (!size.touch) {
+        check(await page.evaluate(() => window.lanternAudio.length) === 0, 'Audio started without activation');
+        await page.getByRole('button', { name: 'Sound off' }).click();
+        check(await page.getByRole('button', { name: 'Sound on' }).getAttribute('aria-pressed') === 'true', 'Audio was not user-enabled');
+        await page.getByRole('button', { name: 'Fullscreen garden', exact: true }).click();
+        await bounds(page, 'fullscreen');
+        await page.getByRole('button', { name: 'Restart campaign', exact: true }).focus();
+        await page.keyboard.press('Tab');
+        check(await page.getByRole('button', { name: 'Sound on' }).evaluate((button) => button === document.activeElement), 'Fullscreen focus escaped the game');
+        await page.getByRole('button', { name: 'Exit fullscreen garden', exact: true }).click();
+        await page.getByRole('button', { name: 'Build Ember at B for 35 light', exact: true }).focus();
+        await page.keyboard.press('Enter');
+        check(await page.getByRole('button', { name: 'Site B, Ember, level 1', exact: true }).evaluate((button) => button === document.activeElement), 'Keyboard build lost focus when the shop closed');
+        await page.getByRole('button', { name: /^Upgrade/ }).focus();
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(150);
+        await page.screenshot({ path: `${output}/upgrade.png` });
+        await page.getByRole('button', { name: /^Sell/ }).click();
+        await page.screenshot({ path: `${output}/sell.png` });
+        await page.getByRole('button', { name: 'Restart campaign', exact: true }).click();
+        await page.getByRole('button', { name: 'Restart', exact: true }).click();
+      }
+      await page.getByRole('button', { name: 'Build Tide at B for 45 light', exact: true }).click();
       await page.getByRole('button', { name: 'Site D, empty', exact: true }).click();
-      await page.getByRole('button', { name: 'Build Tide at D for 45 light', exact: true }).click();
-      check((await page.locator('[data-snapshot]').getAttribute('data-snapshot'))?.includes('D:tide:1'), 'Build did not reach production state');
+      await page.getByRole('button', { name: 'Build Prism at D for 60 light', exact: true }).click();
+      check((await page.locator('[data-snapshot]').getAttribute('data-snapshot'))?.includes('D:prism:1'), 'Build did not reach production state');
       await bounds(page, `${size.name} built`);
       await page.screenshot({ path: `${output}/${size.name}-built.png` });
       await page.getByRole('button', { name: 'Start wave 1' }).click();
+      check(await page.getByRole('button', { name: /^Build / }).count() === 0, 'Construction choices remain during combat');
+      await bounds(page, `${size.name} active`);
+      await page.screenshot({ path: `${output}/${size.name}-active.png` });
+      await page.getByRole('button', { name: 'Strongest', exact: true }).click();
+      check(await page.getByRole('button', { name: 'Strongest', exact: true }).getAttribute('aria-pressed') === 'true', 'Target priority failed');
       await page.getByRole('button', { name: 'Pause night' }).click();
       await page.getByRole('status').filter({ hasText: 'Paused' }).waitFor();
       await page.waitForTimeout(250);
@@ -77,9 +159,23 @@ try {
       check(frozen.equals(await page.locator('canvas').screenshot()), 'Paused garden is still moving');
       await page.getByRole('button', { name: 'Resume night' }).click();
       if (!size.touch) {
-        await page.getByRole('button', { name: 'Sound off' }).click();
-        check(await page.getByRole('button', { name: 'Sound on' }).getAttribute('aria-pressed') === 'true', 'Audio was not user-enabled');
-        await page.getByRole('button', { name: 'Sound on' }).click();
+        await page.evaluate(() => { window.lanternAudio = []; window.lanternPeaks = []; });
+        await page.waitForFunction(() => {
+          const raw = document.querySelector<HTMLElement>('[data-projectile]')?.dataset['projectile'];
+          if (!raw) return false;
+          const flight = JSON.parse(raw) as { age: number };
+          if (flight.age < .03 || flight.age > .12) return false;
+          [...document.querySelectorAll('button')].find((button) => button.textContent?.startsWith('Pause night'))?.click();
+          return true;
+        });
+        await page.getByRole('button', { name: 'Resume night' }).waitFor();
+        console.log('Intermediate projectile', await page.locator('[data-projectile]').getAttribute('data-projectile'));
+        await page.screenshot({ path: `${output}/projectile-midflight.png` });
+        await page.getByRole('button', { name: 'Resume night' }).click();
+        await page.waitForTimeout(180);
+        await page.getByRole('button', { name: 'Pause night' }).click();
+        await page.screenshot({ path: `${output}/projectile-impact.png` });
+        await page.getByRole('button', { name: 'Resume night' }).click();
         await page.waitForTimeout(2500);
         const before = await page.locator('canvas').screenshot();
         await page.waitForTimeout(180);
@@ -109,6 +205,33 @@ try {
         console.log('Animation', JSON.stringify(metrics));
         check(metrics.renderedFrames > 80 && metrics.webglClears > 80, 'Rendered-frame diagnostic was incomplete');
         await page.screenshot({ path: `${output}/combat.png` });
+        await page.waitForTimeout(10_000);
+        const feedback = await page.evaluate(() => {
+          const state = window;
+          const flights = state.lanternFlights;
+          return { frequencies: state.lanternAudio.map((note) => note.hz), peak: Math.max(...state.lanternPeaks), flights, impacts: state.lanternImpacts, spiritPositions: new Set(state.lanternSpirits).size };
+        });
+        console.log('Combat feedback', JSON.stringify({ ...feedback, flights: feedback.flights.length }));
+        check(feedback.frequencies.some((hz) => hz > 350 && hz < 390), 'Prism firing did not trigger audio');
+        check(feedback.frequencies.some((hz) => hz > 640 && hz < 680), 'Tide firing did not trigger audio');
+        check(feedback.frequencies.some((hz) => hz > 1280 && hz < 1360), 'Defeat did not trigger audio');
+        check(feedback.peak > .001 && feedback.peak < .8, 'Audio waveform was silent or excessive');
+        check(feedback.flights.some((sample, i, samples) => samples.some((other, j) => j !== i && sample.id === other.id && sample.age !== other.age && Math.hypot(sample.x - other.x, sample.z - other.z) > .01)), 'No projectile was sampled between launch and impact');
+        check(feedback.impacts > 0 && feedback.spiritPositions > 20, 'Impact or continuous spirit motion was missing');
+        const beforeSpeed = await page.evaluate(() => window.lanternAudio.length);
+        await page.getByRole('button', { name: /Game speed 1 times/ }).click();
+        await page.waitForTimeout(300);
+        check(await page.evaluate((start) => window.lanternAudio.slice(start).some((note) => note.hz >= 429 && note.hz <= 451), beforeSpeed), 'Speed change did not emit its sound');
+        await page.getByRole('status').filter({ hasText: 'Speed ×2' }).waitFor();
+        await page.getByRole('button', { name: /Game speed 2 times/ }).click();
+        await page.getByRole('button', { name: 'Sound on' }).click();
+        await page.getByRole('button', { name: 'Sound off' }).waitFor();
+        await page.waitForTimeout(80);
+        const mutedCount = await page.evaluate(() => window.lanternAudio.length);
+        await page.getByRole('button', { name: /Game speed 1 times/ }).click();
+        await page.waitForTimeout(500);
+        check(await page.evaluate(() => window.lanternAudio.length) === mutedCount, 'Muted action emitted sound');
+        await page.getByRole('button', { name: /Game speed 2 times/ }).click();
         await page.getByRole('button', { name: 'Restart campaign', exact: true }).click();
         await page.getByRole('button', { name: 'Restart', exact: true }).click();
         check((await page.locator('[data-snapshot]').getAttribute('data-snapshot'))?.includes('"coins":110'), 'Restart did not reset the campaign');
@@ -138,11 +261,15 @@ try {
             purchaseIndex++;
           }
           await page.getByRole('button', { name: `Start wave ${wave}` }).click();
+          if (wave === 6) await page.getByRole('button', { name: 'Sound off' }).click();
           await page.locator('[data-phase="build"], [data-phase="won"], [data-phase="lost"]').waitFor({ timeout: 60_000 });
           check(await page.locator('[data-phase]').getAttribute('data-phase') !== 'lost', `UI campaign lost wave ${wave}`);
           console.log(`UI campaign completed wave ${wave}`);
         }
         await page.getByRole('heading', { name: 'You kept the light.' }).waitFor();
+        const busyAudio = await page.evaluate(() => ({ peak: Math.max(...window.lanternPeaks), voices: window.lanternMaxActive, ember: window.lanternAudio.some((note) => note.hz >= 263 && note.hz <= 277) }));
+        check(busyAudio.peak > .001 && busyAudio.peak < .8 && busyAudio.voices <= 18 && busyAudio.ember, 'Busy-wave sound mix or Ember firing failed');
+        console.log('Busy-wave audio', JSON.stringify(busyAudio));
         await bounds(page, 'short-desktop victory');
         await page.screenshot({ path: `${output}/victory.png` });
         await page.setViewportSize({ width: 390, height: 844 });
@@ -169,9 +296,11 @@ try {
   } finally { await unsupported.close(); }
   // WebGLRenderer logs its expected unsupported-context error before the useful fallback.
   check(errors.filter((error) => !error.includes('Error creating WebGL context')).length === 0, errors.join('\n'));
-  console.log('Viewport, build, pause/resume, audio toggle, restart, loss, complete victory, rendered motion, and context-loss checks passed.');
+  console.log('Viewport, contextual controls, keyboard focus, fullscreen/fallback, build/upgrade/sale, pause/resume, actual combat/speed audio and mute, restart, loss, complete victory, intermediate motion, and context-loss checks passed.');
 } finally {
   await browser?.close();
-  if ('closeAllConnections' in server.httpServer) server.httpServer.closeAllConnections();
-  await new Promise<void>((resolve, reject) => server.httpServer.close((error) => error ? reject(error) : resolve()));
+  if (server) {
+    if ('closeAllConnections' in server.httpServer) server.httpServer.closeAllConnections();
+    await new Promise<void>((resolve, reject) => server!.httpServer.close((error) => error ? reject(error) : resolve()));
+  }
 }
