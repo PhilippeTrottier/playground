@@ -181,7 +181,9 @@ export function createGroveScene(
     const height = host.clientHeight;
     if (!width || !height) return;
     camera.aspect = width / height;
-    camera.fov = camera.aspect < 1.1 ? 43 : 36;
+    const verticalFov = camera.aspect < 1.1 ? 43 : 36;
+    const portraitScale = Math.min(1, camera.aspect / 1.1);
+    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(verticalFov) / 2) / portraitScale));
     camera.updateProjectionMatrix();
     renderer.setSize(width, height, false);
     dirty = true;

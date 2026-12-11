@@ -21,7 +21,12 @@ export function App() {
   const [playChoice, setPlayChoice] = useState<boolean>();
   const [sound, setSound] = useState(false);
   const [soundPending, setSoundPending] = useState(false);
-  const [notice, setNotice] = useState('Choose a pendulum to tune its part. Sound starts with you.');
+  const [expanded, setExpanded] = useState(false);
+  const [tuning, setTuning] = useState(false);
+  const [notice, setNotice] = useState('Choose a pendulum to tune its part. Enable sound to hear it.');
+  const root = useRef<HTMLDivElement>(null);
+  const expandButton = useRef<HTMLButtonElement>(null);
+  const tuneButton = useRef<HTMLButtonElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<GroveScene | null>(null);
   const chimes = useRef<Chimes | null>(null);
@@ -75,7 +80,7 @@ export function App() {
           if (progress.current) progress.current.style.transform = `scaleX(${fraction})`;
           if (beatText.current) beatText.current.value = `${String(Math.floor(value % 16) + 1).padStart(2, '0')} / 16`;
         },
-        select(index) { setSelection(index); },
+        select(index) { setSelection(index); setTuning(true); },
         fail,
       });
     } catch {
@@ -103,6 +108,61 @@ export function App() {
   useEffect(() => { scene.current?.play(running); }, [running]);
   useEffect(() => { scene.current?.select(selection); }, [selection]);
 
+  useEffect(() => {
+    const container = root.current;
+    if (!expanded || !container) return;
+    function fullscreenChange() {
+      if (document.fullscreenElement === container) return;
+      setExpanded(false);
+      setTuning(false);
+      expandButton.current?.focus();
+    }
+    function expandedKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Tab') {
+        const focusable = [...container!.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex="0"]')]
+          .filter((element) => element.getClientRects().length > 0);
+        const first = focusable[0];
+        const last = focusable.at(-1);
+        if (!container?.contains(document.activeElement) || (event.shiftKey ? document.activeElement === first : document.activeElement === last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first)?.focus();
+        }
+      }
+      if (event.key !== 'Escape' || document.fullscreenElement) return;
+      event.preventDefault();
+      if (tuning) {
+        setTuning(false);
+        tuneButton.current?.focus();
+      } else {
+        setExpanded(false);
+        expandButton.current?.focus();
+      }
+    }
+    document.addEventListener('fullscreenchange', fullscreenChange);
+    document.addEventListener('keydown', expandedKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', fullscreenChange);
+      document.removeEventListener('keydown', expandedKeyDown);
+    };
+  }, [expanded, tuning]);
+
+  function toggleExpanded() {
+    if (expanded) {
+      setExpanded(false);
+      setTuning(false);
+      if (document.fullscreenElement === root.current) void document.exitFullscreen().catch(() => undefined);
+      expandButton.current?.focus();
+      return;
+    }
+    setTuning(false);
+    setExpanded(true);
+    // Keep the expanded layout when fullscreen is unavailable or declined.
+    void root.current?.requestFullscreen?.().catch(() => undefined);
+  }
+  function closeTuning() {
+    setTuning(false);
+    tuneButton.current?.focus();
+  }
   function changeVoice(patch: Partial<Voice>) {
     requests.current.file++;
     setSettings((old) => ({
@@ -122,11 +182,11 @@ export function App() {
     setSettings(preset(name));
     setStudy(name);
     scene.current?.rewind();
-    setNotice(`${name} loaded from the beginning. Five parts, one little machine.`);
+    setNotice(`${name} loaded from the beginning.`);
   }
   function togglePlay() {
     setPlayChoice(!running);
-    setNotice(running ? 'Motion paused. Take your time tuning the machine.' : 'The pendulums are moving. Each center crossing strikes a note.');
+    setNotice(running ? 'Motion paused.' : 'The pendulums are moving. Each center crossing strikes a note.');
   }
   async function toggleSound() {
     if (sound) {
@@ -184,16 +244,30 @@ export function App() {
   }
 
   return (
-    <div className={styles['root']}>
+    <div
+      ref={root} className={`${styles['root']} ${expanded ? styles['expanded'] : ''}`} data-tuning={expanded && tuning}
+      role={expanded ? 'dialog' : undefined} aria-modal={expanded ? true : undefined}
+      aria-label={expanded ? 'Tempo grove expanded view' : undefined}
+    >
       <section className={styles['stage']} aria-label="Kinetic music sculpture">
         <div className={styles['stageHeader']}>
           <div>
-            <span className={styles['eyebrow']}>FIVE PARTS / ONE LITTLE MACHINE</span>
+            <span className={styles['eyebrow']}>KINETIC MUSIC SCULPTURE</span>
             <h2>{study}</h2>
           </div>
-          <span className={styles['state']}>
-            <i data-running={running} />{running ? 'In motion' : 'At rest'}
-          </span>
+          <div className={styles['stageActions']}>
+            <span className={styles['state']}>
+              <i data-running={running} />{running ? 'In motion' : 'At rest'}
+            </span>
+            {expanded && (
+              <button ref={tuneButton} type="button" aria-expanded={tuning} aria-controls="grove-controls" onClick={() => setTuning(!tuning)}>
+                Tune
+              </button>
+            )}
+            <button ref={expandButton} type="button" aria-pressed={expanded} aria-label={expanded ? 'Exit expanded view' : 'Expand view'} onClick={toggleExpanded}>
+              <span aria-hidden="true">{expanded ? '↙' : '↗'}</span> {expanded ? 'Exit view' : 'Expand view'}
+            </button>
+          </div>
         </div>
         <div
           ref={host} className={styles['viewport']} tabIndex={0} role="group"
@@ -220,7 +294,13 @@ export function App() {
           </button>
         </div>
       </section>
-      <aside className={styles['panel']} aria-label="Music controls">
+      <aside id="grove-controls" className={styles['panel']} aria-label="Music controls" hidden={expanded && !tuning}>
+        {expanded && (
+          <div className={styles['panelHeading']}>
+            <strong>Tuning</strong>
+            <button type="button" onClick={closeTuning}>Close tuning</button>
+          </div>
+        )}
         <fieldset className={styles['presetField']}>
           <legend><span>01</span> Start with a pattern</legend>
           <div className={styles['presets']}>
