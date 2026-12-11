@@ -1,45 +1,25 @@
 # Dice orchard
 
-A six-day push-your-luck game, with no real-time simulation or persistent state. `core.ts` owns all production rules; the React interface submits the same `pick`, `bank`, and `next` actions as the headless runner. New seasons use browser-generated seeds, and finished seasons can replay their original seed. Rendering and animation do not change game state.
+A six-day dice game. Five dice form the current hand; selected fruit survives rerolls, crows lock, and three crows bust. Fruit values, combination bonuses and six shuffled market orders make holding a mixed basket, a pair, or a rarer plum worth considering at different times. The target is 160 points. Four rolls at most per day; bank earlier at any time.
+
+The central promise is a short orchard game in which the player shapes a hand rather than only choosing how many dice to risk. A second play changes the order schedule and dice; repeated play can develop judgment about which combinations to preserve, how far to chase an order, and when the current payout is enough. No holds or best moves are suggested in the UI.
+
+`core.ts` owns seeded immutable rules. The UI and simulations submit the same roll/hold/bank/next actions. `Art.tsx` retains the original orchard illustration with a brighter palette. CSS moves each rerolled die through a throw and landing, lifts held dice, flies banked fruit to the market counter, and scatters a lost basket. Outcome totals wait for delivery. Pending actions finish on hiding the page; restart clears pending timers and motion. Reduced motion uses brief state changes. `audio.ts` synthesizes a small wood/pluck/chime/crow vocabulary, activates after a deliberate action, caps voices, and stops audio on hidden/unmount/mute. No external assets or new dependencies.
 
 ## Verification
 
-- `npm run test -- experiments/dice-orchard/core.test.ts`
+- `npm.cmd run test -- experiments/dice-orchard/core.test.ts`
 - `node --import tsx experiments/dice-orchard/simulate-cli.ts`
-- `npm run check`
-- `npm run visual -- dice-orchard`
+- `npm.cmd run check`
+- PowerShell: `$env:DICE_ORCHARD_BROWSER='1'; npm.cmd run test -- experiments/dice-orchard/browser.test.ts`
+- `npm.cmd run visual -- dice-orchard`
 
-The focused tests cover immutable deterministic rolls, scoring, invalid actions, banking, protected earlier harvests, accumulated-crow loss, first-pick busts, the fourth-pick bank/bust boundary, daily reset, complete winning and losing seasons, frozen final actions, replay, and exact full-pick risk.
+The optional browser test uses an owned loopback preview with an OS-assigned port and fresh headless Playwright contexts. Its captures/report go into ignored `.visual-checks/dice-orchard-review/`. It is skipped during ordinary tests so the repository gate does not need a browser installed. See REVIEW.md for the latest complete review, balance numbers, and environment limits.
 
-The simulation compares three transparent policies using only player-visible state:
+Tests cover combination precedence and separate order bonuses, seeded order shuffling, immutability, selected holds, locked crows, randomness consumption, empty/all-held/invalid actions, protected earlier deliveries, fourth-roll bank/bust priority, day reset, exact selected-dice risk, complete winning/losing seasons, and deterministic replay. The browser check covers intermediate motion, keyboard holds, transfers, crow loss, core action sound node scheduling, mute, full seasons, replay, expanded view, cancellation and viewport fit.
 
-- **Cautious:** five dice, bank after two picks or upon reaching two crows.
-- **Bold:** always pick five dice until an automatic bank or crow bust.
-- **Adaptive:** bank at two crows with at least 7 points, one crow with at least 16, or any basket of at least 24. Otherwise pick three dice at one crow and five at zero/two crows.
+## Policy assumptions
 
-Each die is independent, with faces apple/apple/pear/pear/plum/crow and values 1/1/2/2/3/0. Crow risk is enumerated over every possible next pick (216 or 7,776 outcomes), rather than estimated from a sample.
+The simulation compares four policies using player-visible state only. First-roll banks immediately. Chase keeps the largest matching fruit group (ties prefer the higher-value fruit) and banks at two crows or four of a kind. Combinations uses exact expected score across all legal holds and remaining rolls but ignores orders when choosing. Market uses the same enumeration with the visible order included. The last two use symmetric face counts and memoized multinomial outcomes, not hidden future rolls. They maximize expected hand value, not season-goal win probability; they are stronger references, not a claim of optimal human play.
 
-| Crows already present | Three-die bust | Five-die bust |
-| --- | ---: | ---: |
-| 0 | 0.463% | 3.549% |
-| 1 | 7.407% | 19.624% |
-| 2 | 42.130% | 59.812% |
-
-## Balance evidence
-
-The goal is 80 points over six days, with a maximum of four picks per day. Review used seeds 1–3,000; a fresh range 100,001–103,000 checked the result. Each table row below represents 3,000 complete seasons, run with production rules. Percentages are rounded.
-
-| Seed range | Policy | Mean score | 10th–90th percentile | Goal reached | Days busted | Picks/season |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Review | Cautious | 72.80 | 51–93 | 35.8% | 13.3% | 10.78 |
-| Review | Bold | 64.62 | 26–110 | 30.2% | 67.6% | 19.60 |
-| Review | Adaptive | 83.18 | 56–110 | 57.7% | 18.9% | 14.34 |
-| Fresh | Cautious | 73.09 | 52–93 | 36.7% | 13.0% | 10.79 |
-| Fresh | Bold | 64.49 | 26–110 | 29.9% | 67.6% | 19.63 |
-| Fresh | Adaptive | 83.19 | 56–109 | 57.8% | 19.1% | 14.36 |
-
-On the fresh range, at least three consecutive busted days occurred in 0.6% of cautious, 62.5% of bold, and 2.1% of adaptive seasons. The longest observed streaks were four, six, and five days respectively. Bold play ended with zero points in 9.6% of seasons; neither other policy had a zero-point season in this sample. Earlier banked harvests are never exposed to a later bust.
-
-Fresh-range score extremes were 11–116 (cautious), 0–216 (bold), and 7–151 (adaptive). More aggressive play sometimes produces much larger harvests but loses many more days; attentive banking improves consistency. This is a short game of judgment with real uncertainty, not a promise that every seed can reach the goal. These simple policies are illustrative, not optimal strategies, and the results do not establish human difficulty or enjoyment. Mobile verification is viewport/touch emulation, not a physical-device test.
-
-No external assets, dependencies, sound, network calls, timers, or background loops are used. Animations are brief presentation-only feedback and respect reduced motion. Reloading discards the current season.
+The first calibration used a 125 target; immediate banking succeeded too frequently. Raising the target to 160 rewards using holds while leaving substantial luck. Simulation metrics can reveal a dominant safe policy and whether orders affect decisions; they cannot establish enjoyment or human difficulty. There are no stakes, persistence, or guarantees that each seed can meet the goal.

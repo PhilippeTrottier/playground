@@ -1,130 +1,71 @@
 import { describe, expect, it } from 'vitest';
-import { act, bustChance, createGame, DAYS, fruit, GOAL, PICKS, snapshot, total } from './core.ts';
-import type { BasketSize } from './core.ts';
-import { measure, simulate } from './simulation.ts';
+import { act, bustChance, createGame, crowCount, currentOrder, DAYS, GOAL, ORDERS, ROLLS, rollIndices, scoreHand, total } from './core.ts';
+import { measure, orderDecisions, simulate } from './simulation.ts';
+import type { Face, Game, Order } from './core.ts';
+function rolled(seed = 42) { return act(createGame(seed), { type: 'roll' }); }
+function hand(dice: Face[], order: Order = ORDERS[0]) { return scoreHand(dice, order); }
+function fixture(dice: Face[], extra: Partial<Game> = {}): Game { return { ...createGame(42), dice, held: dice.map(() => false), rolls: 1, ...extra }; }
 
-function pick(seed: number, size: BasketSize = 5) {
-  return act(createGame(seed), { type: 'pick', dice: size });
-}
-
-describe('Dice Orchard production rules', () => {
-  it('starts cleanly, validates seeds, and ignores premature or invalid actions', () => {
-    const game = createGame(42);
-    expect(game.day).toBe(1);
-    expect(game.dice).toEqual([]);
-    expect(game.results).toEqual([]);
-    expect(act(game, { type: 'bank' })).toBe(game);
-    expect(act(game, { type: 'next' })).toBe(game);
-    expect(act(game, { type: 'pick', dice: 4 as BasketSize })).toBe(game);
-    expect(createGame(Number.NaN).seed).toBe(1);
-    expect(createGame(-1).seed).toBe(4_294_967_295);
-    expect(createGame(0).seed).toBe(0);
+describe('Dice Orchard hands and decisions', () => {
+  it('scores the best combination plus fruit and the visible market order once', () => {
+    expect(hand(['apple','apple'])).toMatchObject({ base:2, combo:'One pair', bonus:4, order:0, total:6 });
+    expect(hand(['apple','pear','plum'])).toMatchObject({ base:6, combo:'Fruit trio', bonus:8, total:14 });
+    expect(hand(['apple','apple','pear','plum'])).toMatchObject({ combo:'Fruit trio', bonus:8 });
+    expect(hand(['apple','apple','pear','pear'])).toMatchObject({ combo:'Two pairs', bonus:12 });
+    expect(hand(['apple','apple','apple'])).toMatchObject({ combo:'Three of a kind', bonus:12, order:8, total:23 });
+    expect(hand(['apple','apple','apple','pear','pear'])).toMatchObject({ combo:'Full house', bonus:22, total:37 });
+    expect(hand(['pear','pear','pear','pear'])).toMatchObject({ combo:'Four of a kind', bonus:24, total:32 });
+    expect(hand(['plum','plum','plum','plum','plum'], ORDERS[2])).toMatchObject({ combo:'Five of a kind', bonus:40, order:10, total:65 });
+    expect(hand(['crow','crow','apple'])).toMatchObject({ base:1, bonus:0, total:1 });
+    for (const order of ORDERS) expect(scoreHand(['apple','apple','apple','pear','pear'], order).order).toBe(['apples','pairs','full'].includes(order.id) ? order.bonus : 0);
   });
-
-  it('reproduces dice, scores their actual faces, and leaves the old state untouched', () => {
-    const original = createGame(42);
-    const game = act(original, { type: 'pick', dice: 5 });
-    expect(game).toEqual(pick(42));
-    expect(game.dice).toHaveLength(5);
-    expect(game.lastGain).toBe(game.dice.reduce((sum, face) => sum + fruit[face].value, 0));
-    expect(game.crows).toBe(game.dice.filter((face) => face === 'crow').length);
-    expect(original.random).toBe(42);
-    expect(original.picks).toBe(0);
-    expect(original.dice).toEqual([]);
-    expect(pick(0)).toEqual(pick(0));
-    expect(pick(42, 3).dice).toEqual(game.dice.slice(0, 3));
+  it('keeps seeded rolls and shuffled orders reproducible and leaves old states untouched', () => {
+    const initial = createGame(42); const next = act(initial,{ type:'roll' });
+    expect(next).toEqual(rolled()); expect(initial.dice).toEqual([]); expect(next.dice).toHaveLength(5);
+    expect(new Set(next.orders.map(order => order.id)).size).toBe(DAYS);
+    expect(createGame(Number.NaN).seed).toBe(1); expect(createGame(-1).seed).toBe(4294967295);
   });
-
-  it('banks only the current basket and resets crows/picks on a new day', () => {
-    const picked = pick(42);
-    expect(picked.status).toBe('playing');
-    const banked = act(picked, { type: 'bank' });
-    expect(banked.status).toBe('day-over');
-    expect(total(banked)).toBe(picked.haul);
-    expect(banked.results[0]?.reason).toBe('banked');
-    expect(act(banked, { type: 'bank' })).toBe(banked);
-    expect(act(banked, { type: 'pick', dice: 5 })).toBe(banked);
-    const tomorrow = act(banked, { type: 'next' });
-    expect(tomorrow).toMatchObject({ day: 2, crows: 0, picks: 0, haul: 0, dice: [] });
-    expect(tomorrow.results).toEqual(banked.results);
-    expect(tomorrow.random).toBe(banked.random);
+  it('holds only selected fruit, keeps crows locked, and consumes randomness only for rerolled dice', () => {
+    const initial = fixture(['apple','pear','plum','crow','apple']);
+    const held = act(act(initial,{ type:'hold',index:0 }),{ type:'hold',index:2 });
+    expect(rollIndices(held)).toEqual([1,4]);
+    const next = act(held,{ type:'roll' });
+    expect(next.dice[0]).toBe('apple'); expect(next.dice[2]).toBe('plum'); expect(next.dice[3]).toBe('crow');
+    expect(next.held).toEqual([true,false,true,false,false]);
+    expect(initial.held).toEqual([false,false,false,false,false]);
+    expect(act(held,{type:'hold',index:3})).toBe(held); expect(act(held,{type:'hold',index:NaN})).toBe(held);
+    expect(act(createGame(0),{type:'bank'}).results).toEqual([]);
+    const allHeld = { ...held, held:[true,true,true,false,true] }; expect(act(allHeld,{type:'roll'})).toBe(allHeld);
   });
-
-  it('loses all fruit on the third crow, including new fruit, while protecting previous days', () => {
-    let game = act(pick(42), { type: 'bank' });
-    const protectedScore = total(game);
-    game = act(game, { type: 'next' });
-    const atRisk = { ...game, crows: 2, haul: 19, picks: 1 };
-    let busted = act(atRisk, { type: 'pick', dice: 5 });
-    for (let seed = 1; busted.status === 'playing'; seed++) {
-      busted = act({ ...atRisk, random: seed }, { type: 'pick', dice: 5 });
-    }
-    expect(busted.status).toBe('day-over');
-    expect(busted.haul).toBe(0);
-    expect(busted.results.at(-1)).toMatchObject({ reason: 'crows', score: 0, lost: 19 + busted.lastGain });
-    expect(total(busted)).toBe(protectedScore);
-    expect(atRisk.haul).toBe(19);
+  it('protects previous deliveries on a crow loss and gives bust priority on the last roll', () => {
+    const banked = act(rolled(),{type:'bank'}); const before = total(banked);
+    let bust = fixture(['apple','pear','plum','crow','crow'],{ rolls:ROLLS-1, results:banked.results });
+    for (let seed=0; crowCount(bust)<3; seed++) bust = act(fixture(['apple','pear','plum','crow','crow'],{ random:seed,rolls:ROLLS-1,results:banked.results }),{type:'roll'});
+    expect(bust.results.at(-1)?.reason).toBe('crows'); expect(bust.results.at(-1)?.score).toBe(0); expect(total(bust)).toBe(before);
+    const safe = act(fixture(['apple','apple','apple','apple','pear'],{ rolls:ROLLS-1,held:[true,true,true,true,false] }),{type:'roll'});
+    expect(safe.results.at(-1)?.reason).toBe('full'); expect(total(safe)).toBe(scoreHand(safe.dice,currentOrder(safe)).total);
+    const next = act(banked,{type:'next'}); expect(next).toMatchObject({day:2,rolls:0,dice:[],held:[]}); expect(next.random).toBe(banked.random);
   });
-
-  it('automatically banks a safe fourth pick, but a fourth-pick bust takes priority', () => {
-    const game = { ...createGame(42), picks: PICKS - 1, haul: 10 };
-    const safe = act(game, { type: 'pick', dice: 3 });
-    expect(safe.status).toBe('day-over');
-    expect(safe.results.at(-1)).toMatchObject({ reason: 'full', score: 10 + safe.lastGain, picks: PICKS });
-    let seed = 0;
-    while (pick(seed).crows === 0) seed++;
-    const bust = act({ ...game, random: seed, crows: 2 }, { type: 'pick', dice: 5 });
-    expect(bust.results.at(-1)?.reason).toBe('crows');
-    expect(total(bust)).toBe(0);
+  it('calculates the risk of selected dice rather than one die or all dice', () => {
+    expect(bustChance(0,5)).toBeCloseTo(276/7776,12); expect(bustChance(1,1)).toBe(0);
+    expect(bustChance(2,1)).toBeCloseTo(1/6,12); expect(bustChance(2,2)).toBeCloseTo(11/36,12);
+    expect(bustChance(2,0)).toBe(0); expect(bustChance(3,0)).toBe(1);
   });
-
-  it('allows a first-pick bust and never creates a free safe first roll', () => {
-    let seed = 0;
-    while (pick(seed).crows < 3) seed++;
-    const game = pick(seed);
-    expect(game.status).toBe('day-over');
-    expect(game.results[0]).toMatchObject({ score: 0, picks: 1, reason: 'crows' });
-    expect(snapshot(game)).toContain('basket 0');
-  });
-
-  it('shows exact full-pick risk rather than single-die risk', () => {
-    expect(bustChance(0, 3)).toBeCloseTo(1 / 216, 12);
-    expect(bustChance(0, 5)).toBeCloseTo(276 / 7776, 12);
-    expect(bustChance(1, 3)).toBeCloseTo(16 / 216, 12);
-    expect(bustChance(2, 3)).toBeCloseTo(1 - (5 / 6) ** 3, 12);
-    expect(bustChance(2, 5)).toBeCloseTo(1 - (5 / 6) ** 5, 12);
-    expect(bustChance(3, 5)).toBe(1);
-    for (const crows of [0, 1, 2]) expect(bustChance(crows, 3)).toBeLessThan(bustChance(crows, 5));
-  });
-
-  it('completes winning and losing seasons, freezes final actions, and replays exactly', () => {
-    const games = Array.from({ length: 100 }, (_, seed) => simulate(seed, 'adaptive'));
-    const won = games.find((game) => total(game) >= GOAL);
-    const lost = games.find((game) => total(game) < GOAL);
-    expect(won).toBeDefined();
-    expect(lost).toBeDefined();
+  it('completes winning and losing seasons, supports exact replay, and freezes finished actions', () => {
+    const games=Array.from({length:100},(_,seed)=>simulate(seed,'market'));
+    expect(games.some(game=>total(game)>=GOAL)).toBe(true); expect(games.some(game=>total(game)<GOAL)).toBe(true);
     for (const game of games) {
-      expect(game.status).toBe('finished');
-      expect(game.results).toHaveLength(DAYS);
-      expect(game.day).toBe(DAYS);
-      expect(game.results.every((day, i) => day.day === i + 1 && day.picks <= PICKS)).toBe(true);
-      expect(act(game, { type: 'pick', dice: 3 })).toBe(game);
-      expect(act(game, { type: 'bank' })).toBe(game);
-      expect(act(game, { type: 'next' })).toBe(game);
-      expect(simulate(game.seed, 'adaptive')).toEqual(game);
-      expect(createGame(game.seed).results).toEqual([]);
+      expect(game.results).toHaveLength(DAYS); expect(game.status).toBe('finished');
+      expect(game.results.every(result=>result.rolls>=1 && result.rolls<=ROLLS)).toBe(true);
+      expect(act(game,{type:'roll'})).toBe(game); expect(act(game,{type:'bank'})).toBe(game); expect(act(game,{type:'next'})).toBe(game);
+      expect(simulate(game.seed,'market')).toEqual(game);
     }
   });
-
-  it('keeps reproducible complete-season balance within reviewed broad ranges', () => {
-    const measured = measure(100001, 1000, 'adaptive');
-    expect(measured.mean).toBeGreaterThan(76);
-    expect(measured.mean).toBeLessThan(90);
-    expect(measured.winRate).toBeGreaterThan(.45);
-    expect(measured.winRate).toBeLessThan(.7);
-    expect(measured.bustRate).toBeGreaterThan(.12);
-    expect(measured.bustRate).toBeLessThan(.26);
-    expect(measured.picksPerSeason).toBeGreaterThan(10);
-    expect(measured.picksPerSeason).toBeLessThan(20);
+  it('rewards selected holds over immediate banking and changes decisions with market orders', () => {
+    const safe=measure(100001,1000,'first-roll'); const market=measure(100001,1000,'market');
+    expect(market.mean-safe.mean).toBeGreaterThan(20); expect(safe.winRate).toBeLessThan(.25);
+    expect(market.winRate).toBeGreaterThan(.42); expect(market.winRate).toBeLessThan(.65);
+    expect(market.bustRate).toBeLessThan(.15); expect(market.ordersPerSeason).toBeGreaterThan(2);
+    expect(orderDecisions().fraction).toBeGreaterThan(.15);
   });
 });
