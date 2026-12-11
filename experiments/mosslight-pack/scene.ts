@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { enemies } from './core.ts';
+import { enemies, intent } from './core.ts';
 import type { EnemyKind, Game } from './core.ts';
+import { actionPose } from './motion.ts';
 
 export interface DungeonScene {
   update(game: Game): void;
@@ -31,6 +32,8 @@ export function createDungeonScene(host: HTMLDivElement, fail: (message: string)
   let enemyKind: EnemyKind | null = null;
   let enemy: THREE.Group | null = null;
   let event = '';
+  let retaliation = false;
+  let entrance = false;
   let sampleFrames = 0;
   let sampleSeconds = 0;
   const hero = new THREE.Group();
@@ -148,6 +151,14 @@ export function createDungeonScene(host: HTMLDivElement, fail: (message: string)
   mesh(cylinder, ink, 0, -.17, 0, .045, .2, .045, sword);
   hero.add(sword);
   const heroShield = mesh(sphere, gold, -.39, .73, .23, .12, .35, .3, hero);
+  const jar = mesh(sphere, gold, 0, 1, 0, .14, .18, .14);
+  jar.visible = false;
+  const impact = new THREE.Group();
+  scene.add(impact);
+  for (let i = 0; i < 7; i++) mesh(gem, i % 2 ? cream : gold, 0, 0, 0, .3, .3, .3, impact);
+  const healing = mesh(own(new THREE.TorusGeometry(.55, .035, 5, 24)), material('#c8f2a0', 0, '#82cc78'), -1.6, .4, .45);
+  healing.rotation.x = Math.PI / 2;
+  healing.visible = false;
   foe.position.set(1.55, .12, -.1);
   scene.add(foe);
   for (let i = 0; i < 15; i++) {
@@ -250,18 +261,26 @@ export function createDungeonScene(host: HTMLDivElement, fail: (message: string)
         resize();
       }
     }
-    const pulse = enabled ? Math.sin(Math.min(effect / .36, 1) * Math.PI) : 0;
+    const pose = actionPose(enabled ? effect : 1, event, retaliation, state?.enemy?.health === 0);
     const idle = enabled ? Math.sin(time * 2.4) : 0;
-    const attacking = event === 'strike' || event === 'bomb' || event === 'victory' && !!state?.dealt;
-    hero.position.set(-1.6 + (attacking ? pulse * 1.05 : 0), .12 + Math.max(0, idle) * .025, .45);
-    hero.rotation.z = event === 'loss' ? -.7 : event === 'guard' ? pulse * -.14 : 0;
-    sword.rotation.z = attacking ? -pulse * 1.9 : -.25;
-    heroShield.scale.y = .35 + (event === 'guard' ? pulse * .14 : 0);
-    foe.position.x = 1.55 - (state?.hurt && effect > .2 && effect < .65 ? Math.sin(Math.min((effect - .2) / .45, 1) * Math.PI) * .8 : 0);
-    foe.position.y = .12 + (enabled && enemyKind === 'moth' ? Math.sin(time * 3) * .09 : 0);
-    foe.rotation.z = event === 'victory' && state?.enemy?.health === 0 ? -.45 : pulse * .07;
-    foe.scale.setScalar(state?.phase === 'won' || state?.phase === 'loot' ? Math.max(.01, 1 - (enabled ? Math.min(effect * 2.6, 1) : 1)) : 1);
-    foe.visible = state?.phase !== 'camp';
+    const arriving = entrance && enabled ? Math.max(0, 1 - effect / .45) : 0;
+    const heroFall = state?.phase === 'lost' ? enabled ? Math.max(0, Math.min(1, (effect - .43) / .2)) : 1 : 0;
+    hero.position.set(-1.6 + pose.strike * 1.8 - pose.reply * (state?.hurt ? .14 : 0), .12 + Math.max(0, idle) * .025 - heroFall * .1, .45);
+    hero.rotation.z = -heroFall * .7 - pose.guard * .14 - pose.reply * .06;
+    sword.rotation.z = -.25 - pose.strike * 1.65;
+    heroShield.scale.y = .35 + pose.guard * .12;
+    foe.position.set(1.55 - pose.reply * 1.85 - arriving * 1.55 + pose.impact * .18, .12 - pose.fall * .75 + (enabled && enemyKind === 'moth' ? Math.sin(time * 3) * .09 : 0), -.1 - arriving * 2.25);
+    foe.rotation.z = -pose.fall * 1.3 + pose.reply * .12;
+    foe.scale.setScalar(1 - pose.fall * .25);
+    foe.visible = state?.phase !== 'camp' && pose.fall < 1;
+    jar.visible = pose.jar !== null;
+    if (pose.jar !== null) { jar.position.set(-1.2 + pose.jar * 2.75, 1.1 + Math.sin(pose.jar * Math.PI) * 1.3, .25 - pose.jar * .35); jar.rotation.z = pose.jar * -7; }
+    impact.visible = pose.impact > 0;
+    impact.position.set(1.1, .95, 0);
+    impact.children.forEach((spark, i) => { const spread = (1 - pose.impact) * .8; spark.position.set(Math.cos(i * 2.4) * spread, Math.sin(i * 2.4) * spread, Math.sin(i * 1.7) * spread); spark.scale.setScalar(pose.impact * .4); });
+    healing.visible = pose.heal > 0;
+    healing.position.y = .3 + pose.heal * 1.2;
+    healing.scale.setScalar(.7 + pose.heal * .6);
     portal.rotation.z = enabled ? Math.sin(time * .6) * .03 : 0;
     portalMaterial.emissiveIntensity = state?.phase === 'loot' || state?.phase === 'won' || state?.phase === 'camp' ? 1.5 : .5;
     flames.forEach((flame, i) => {
@@ -276,6 +295,8 @@ export function createDungeonScene(host: HTMLDivElement, fail: (message: string)
     renderer.render(scene, camera);
     host.dataset['renderFrame'] = String(++drawCount);
     host.dataset['pose'] = hero.position.x.toFixed(3);
+    host.dataset['foePose'] = foe.position.x.toFixed(3);
+    host.dataset['jarPose'] = jar.visible ? jar.position.x.toFixed(3) : 'none';
     dirty = false;
   }
   try {
@@ -303,7 +324,18 @@ export function createDungeonScene(host: HTMLDivElement, fail: (message: string)
       if (disposed) return;
       if (game.phase === 'ready' && enemyKind !== 'sprout') makeEnemy('sprout');
       if (game.enemy && enemyKind !== game.enemy.kind) makeEnemy(game.enemy.kind);
-      if (!state || state.serial !== game.serial) { effect = 0; event = game.event; }
+      // Rearranging costs no turn and must not replay the last hit or fallen foe.
+      if (!state || state.serial !== game.serial && game.event !== 'pack') {
+        effect = 0;
+        retaliation = state?.phase === 'combat' && game.turns > state.turns && intent(state).damage > 0;
+        entrance = game.event === 'enter';
+        event = game.event;
+        if ((game.event === 'victory' || game.event === 'loss') && state?.phase === 'combat') {
+          if (state.pack.filter((item) => item.kind === 'bomb').length > game.pack.filter((item) => item.kind === 'bomb').length) event = 'bomb';
+          else if (state.pack.filter((item) => item.kind === 'tonic').length > game.pack.filter((item) => item.kind === 'tonic').length) event = 'heal';
+          else event = game.dealt ? 'strike' : 'guard';
+        }
+      }
       state = game;
       dirty = true;
     },

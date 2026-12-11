@@ -1,5 +1,7 @@
 # Verification — 2026-12-11
 
+Creation baseline. The later [review](REVIEW.md) supersedes the presentation/audio statements below and records the current interaction checks and remaining limits.
+
 ## Production rules and balance
 
 Ten focused tests cover seeded routes, exact inventory bounds/collisions/rotation, immutable moves, non-stacking equipment, focus, retaliation, finishing blows, offered-item validation, consumable use, armor, refuges, complete replayable wins, deliberate losses, restart, and 300 varied complete routes with valid inventory throughout. The repository gate also exercises every existing experiment and infrastructure test.
