@@ -17,8 +17,7 @@
     "lint": "eslint . --max-warnings 0",
     "validate": "tsx scripts/validate.ts",
     "test": "vitest run",
-    "generate": "tsx scripts/generate.ts",
-    "simulate:minesweeper": "tsx experiments/minesweeper/simulate-cli.ts"
+    "generate": "tsx scripts/generate.ts"
   },
   "dependencies": {
     "diff": "^9.0.0",

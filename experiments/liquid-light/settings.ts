@@ -1,6 +1,13 @@
 export const palettes = ['opal', 'lagoon', 'ember'] as const;
-export type Palette = typeof palettes[number];
-export interface Scene { palette: Palette; seed: number; speed: number; scale: number; time: number; still: boolean }
+export type Palette = (typeof palettes)[number];
+export interface Scene {
+  palette: Palette;
+  seed: number;
+  speed: number;
+  scale: number;
+  time: number;
+  still: boolean;
+}
 
 export function bounded(value: string | null, fallback: number, min: number, max: number): number {
   if (value === null || value.trim() === '') return fallback;
@@ -25,7 +32,10 @@ export function drawingSize(width: number, height: number, pixelRatio: number): 
   const ratio = Math.min(Math.max(pixelRatio, 1), 1.5);
   const pixels = Math.max(1, width * height * ratio * ratio);
   const budget = Math.min(1, Math.sqrt(1_400_000 / pixels));
-  return [Math.max(1, Math.round(width * ratio * budget)), Math.max(1, Math.round(height * ratio * budget))];
+  return [
+    Math.max(1, Math.round(width * ratio * budget)),
+    Math.max(1, Math.round(height * ratio * budget)),
+  ];
 }
 
 export function nextTime(time: number, seconds: number, speed: number): number {

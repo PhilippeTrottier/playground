@@ -4,7 +4,7 @@ A playful public collection of independent, polished tools, games, and interacti
 
 ## Repository status
 
-The application scaffold is implemented: a static gallery, generated experiment pages, shared navigation, metadata and isolation checks, strict TypeScript/React linting, behavioral and integration tests, and a GitHub Actions validation workflow. The initial collection includes Text diff desk, Liquid light, and Minesweeper. Remote hosting, deployment, and automation schedules are not configured.
+The application scaffold is implemented: a static gallery, generated experiment pages, shared navigation, metadata and isolation checks, strict TypeScript/React linting, behavioral and integration tests, and a GitHub Actions validation workflow. The initial collection is implemented. Remote hosting, deployment, and automation schedules are not configured.
 
 ## Product requirements
 
@@ -74,7 +74,6 @@ Metadata includes title, slug, date added, description, tags, thumbnail, and sup
 | npm run preview | Serve the production output locally |
 | npm run check | Run strict type checking, zero-warning linting, tests, metadata/import-boundary checks, and production compilation |
 | npm run test -- <path> | Run focused behavioral tests without a browser |
-| npm run simulate:minesweeper | Play 600 reproducible games through the production rules; append -- <seed> for a textual run |
 
 Both build and check run the complete validation gate. The internal build:compile command performs Vite compilation without recursion; do not use it as the release gate. Development watches experiment metadata, entry points, explanatory text, and assets, so adding or removing folders updates pages without a restart. Use Node 24.11 or newer within Node 24, and npm 11 (.nvmrc pins the reference version). TypeScript stays on 6.0 until the lint tooling supports newer majors.
 
@@ -101,7 +100,7 @@ npm ci
 npm run dev
 ```
 
-Open the localhost address printed by Vite. The gallery contains the three initial experiments; test fixtures never enter the public collection.
+Open the localhost address printed by Vite. The gallery discovers the current collection; test fixtures never enter the public collection.
 
 ```sh
 npm run check
@@ -163,12 +162,11 @@ Serve dist/ with directory-index support, including /experiments/<slug>/index.ht
 
 Tests exercise malformed metadata, date and path validation, sanitization, static SEO content, query updates, storage isolation, forbidden imports/CSS, independent production chunk graphs, real HTTP direct routes and 404s, stale page removal, and live discovery without a server restart. Temporary experiments are created under ignored .test-tmp/ and cleaned after tests. No Playwright behavioral suite is used.
 
-## Initial collection and architecture validation
 
-- **Text diff desk** (`text-diff`): local paste/file comparison, line and word highlights, whitespace controls, change navigation, responsive layouts, and text report export. The mature `diff` package handles comparison inside a disposable worker with input limits, a timeout, and cancellation. Text never enters links or persistent storage.
-- **Liquid light** (`liquid-light`): original WebGL2 art with three palettes, seeded formations, pointer response, motion controls, shareable stills, and PNG export. Rendering pauses in hidden tabs and starts paused when reduced motion is requested. No rendering-library dependency.
-- **Minesweeper** (`minesweeper`): three classic board sizes, safe openings, flags/chording, keyboard and touch controls, pause, replay, and shared seeded openings. The UI and simulation use the same ordinary TypeScript rules. No game-engine dependency.
+## Engineering conventions
 
-The collection integration test builds the actual experiments, checks their independent chunk graphs and static SEO, and removes each one in a disposable copy before rebuilding the survivors. The comparison library is isolated in its worker. Production output includes main-bundle dependency notices in `licenses.md`; the jsdiff worker license is included in the collapsed text-tool explanation.
+Experiments choose their own internal organization and visual identity. Existing code may be consulted, but it is not a template or a requirement to use a worker, simulation runner, particular layout, or library. Keep experiment-specific commands, measurements, and implementation notes inside its folder.
 
-Minesweeper's visible-information policy uses local deductions, then guesses; it does not inspect hidden mines. Across seeds 1–100 and a separate set 1001–1100, respectively, it won 91/89% on Meadow, 54/51% on Hillside, and 5/2% on Mountain (100 games per group, 600 total, none unfinished). These measure this limited policy, not human difficulty or fun. Classic boards can require guesses; there is no no-guess guarantee. Run `npm run simulate:minesweeper` to reproduce, or `npm run simulate:minesweeper -- 42` for a textual final board and run summary.
+The lint gate uses the stable recommended React Hooks rules, React Refresh export checks, and type-aware TypeScript rules, including promise handling. Warnings fail the gate. These catch common mistakes but cannot prove race freedom, resource cleanup, interaction quality, or accessibility; focused tests and review remain necessary.
+
+Generic infrastructure tests use disposable fixtures. Experiment-specific assertions live with their owner. Files named *.test.ts or *.test.tsx may use Node APIs; browser application modules cannot import them. Removing any experiment must leave the complete validation gate working, including an empty collection. Production output includes main-bundle dependency notices in `licenses.md`; verify license coverage separately for workers and other independently bundled code.

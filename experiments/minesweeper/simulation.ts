@@ -2,7 +2,11 @@ import { act, advance, createGame, neighbors, visibleCells } from './core.ts';
 import type { Action, Difficulty, VisibleCell } from './core.ts';
 
 /** A deliberately small policy. It receives only information available to a player. */
-export function chooseAction(board: VisibleCell[], width: number, height: number): { action: Action; guess: boolean } | null {
+export function chooseAction(
+  board: VisibleCell[],
+  width: number,
+  height: number,
+): { action: Action; guess: boolean } | null {
   const risks = new Map<number, number[]>();
   for (const [index, cell] of board.entries()) {
     if (typeof cell !== 'number') continue;
@@ -10,11 +14,14 @@ export function chooseAction(board: VisibleCell[], width: number, height: number
     const covered = adjacent.filter((neighbor) => board[neighbor] === 'covered');
     if (!covered.length) continue;
     const remaining = cell - adjacent.filter((neighbor) => board[neighbor] === 'flag').length;
-    if (remaining === 0) return { action: { type: 'reveal', index: covered[0] ?? 0 }, guess: false };
-    if (remaining === covered.length) return { action: { type: 'flag', index: covered[0] ?? 0 }, guess: false };
-    for (const neighbor of covered) risks.set(neighbor, [...risks.get(neighbor) ?? [], remaining / covered.length]);
+    if (remaining === 0)
+      return { action: { type: 'reveal', index: covered[0] ?? 0 }, guess: false };
+    if (remaining === covered.length)
+      return { action: { type: 'flag', index: covered[0] ?? 0 }, guess: false };
+    for (const neighbor of covered)
+      risks.set(neighbor, [...(risks.get(neighbor) ?? []), remaining / covered.length]);
   }
-  const unknown = board.flatMap((cell, index) => cell === 'covered' ? [index] : []);
+  const unknown = board.flatMap((cell, index) => (cell === 'covered' ? [index] : []));
   if (!unknown.length) return null;
   const risk = (index: number) => {
     const estimates = risks.get(index);
@@ -26,7 +33,10 @@ export function chooseAction(board: VisibleCell[], width: number, height: number
 
 export function simulate(difficulty: Difficulty, seed: number) {
   let game = createGame(difficulty, seed);
-  game = act(game, { type: 'reveal', index: Math.floor(game.height / 2) * game.width + Math.floor(game.width / 2) });
+  game = act(game, {
+    type: 'reveal',
+    index: Math.floor(game.height / 2) * game.width + Math.floor(game.width / 2),
+  });
   const trace: Action[] = [];
   let guesses = 0;
   while (game.status === 'playing' && trace.length < game.cells.length * 3) {

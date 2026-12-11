@@ -47,3 +47,14 @@ describe('experiment isolation', () => {
     await expect(validateBoundaries(root)).rejects.toThrow(/Anchor CSS selectors/);
   });
 });
+
+it('allows Node in owned tests but prevents browser imports of test code', () => {
+  const base = path.resolve('virtual-root');
+  const test = path.join(base, 'experiments/alpha/core.test.ts');
+  const app = path.join(base, 'experiments/alpha/App.tsx');
+  expect(checkReference(base, test, 'node:fs/promises')).toBeUndefined();
+  expect(checkReference(base, app, 'node:fs/promises')).toMatch(/Node builtins/);
+  expect(checkReference(base, app, './core.test.ts')).toMatch(/test modules/);
+  expect(checkReference(base, app, './core.test')).toMatch(/test modules/);
+  expect(checkReference(base, test, '../beta/core')).toMatch(/own files/);
+});

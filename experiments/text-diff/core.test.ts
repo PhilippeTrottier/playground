@@ -3,7 +3,8 @@ import { compare } from './core.ts';
 import { exportComparison } from './format.ts';
 import { inputError, readSettings } from './settings.ts';
 
-const run = (original: string, revised: string, ignoreSpace = false) => compare({ original, revised, ignoreSpace, words: true });
+const run = (original: string, revised: string, ignoreSpace = false) =>
+  compare({ original, revised, ignoreSpace, words: true });
 
 describe('text comparison', () => {
   it('handles both empty, insertion, deletion, and equality', () => {
@@ -14,17 +15,31 @@ describe('text comparison', () => {
   });
   it('preserves every original and revised line, including blank lines and trailing newlines', () => {
     const originals = ['', 'one\n\ntwo\n', 'a\na\nb', '👋 café\nこんにちは'];
-    for (const original of originals) for (const revised of originals) {
-      const result = run(original, revised);
-      const reconstruct = (side: 'left' | 'right') => result.rows.flatMap((row) => row[side] ? [row[side].text + (row[side].newline ? '\n' : '')] : []).join('');
-      expect(reconstruct('left')).toBe(original);
-      expect(reconstruct('right')).toBe(revised);
-    }
+    for (const original of originals)
+      for (const revised of originals) {
+        const result = run(original, revised);
+        const reconstruct = (side: 'left' | 'right') =>
+          result.rows
+            .flatMap((row) => (row[side] ? [row[side].text + (row[side].newline ? '\n' : '')] : []))
+            .join('');
+        expect(reconstruct('left')).toBe(original);
+        expect(reconstruct('right')).toBe(revised);
+      }
   });
   it('highlights word changes without losing punctuation or spacing', () => {
     const row = run('A small, blue world.', 'A bright, blue world.').rows[0];
-    expect(row?.left?.segments.filter((segment) => segment.changed).map((segment) => segment.text).join('')).toBe('small');
-    expect(row?.right?.segments.filter((segment) => segment.changed).map((segment) => segment.text).join('')).toBe('bright');
+    expect(
+      row?.left?.segments
+        .filter((segment) => segment.changed)
+        .map((segment) => segment.text)
+        .join(''),
+    ).toBe('small');
+    expect(
+      row?.right?.segments
+        .filter((segment) => segment.changed)
+        .map((segment) => segment.text)
+        .join(''),
+    ).toBe('bright');
   });
   it('normalizes OS line endings and optionally ignores spacing without dropping source text', () => {
     expect(run('a\r\nb\r\n', 'a\nb\n').groups).toBe(0);
@@ -48,6 +63,10 @@ describe('text comparison', () => {
     expect(run(text, text + 'one more').added).toBe(1);
   });
   it('validates settings independently of document content', () => {
-    expect(readSettings('?view=bogus&space=ignore&detail=lines')).toEqual({ view: 'split', ignoreSpace: true, words: false });
+    expect(readSettings('?view=bogus&space=ignore&detail=lines')).toEqual({
+      view: 'split',
+      ignoreSpace: true,
+      words: false,
+    });
   });
 });

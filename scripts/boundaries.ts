@@ -31,7 +31,8 @@ function owner(root: string, file: string): string {
 export function checkReference(root: string, importer: string, specifier: string): string | undefined {
   const origin = owner(root, importer);
   if (/^(?:https?:|data:|\/\/)/.test(specifier)) return 'Remote code/assets are not allowed in imports.';
-  if (specifier.startsWith('node:') || builtinModules.includes(specifier)) return 'Browser code cannot import Node builtins.';
+  const testSource = /\.test\.tsx?$/.test(importer);
+  if (specifier.startsWith('node:') || builtinModules.includes(specifier)) return testSource ? undefined : 'Browser code cannot import Node builtins.';
   const clean = specifier.split(/[?#]/)[0] ?? specifier;
   let target: string | undefined;
   if (clean.startsWith('.')) target = path.resolve(path.dirname(importer), clean);
@@ -45,6 +46,7 @@ export function checkReference(root: string, importer: string, specifier: string
     }
   }
   if (!target) return undefined;
+  if (!testSource && /\.test(?:\.tsx?)?$/.test(target)) return 'Browser code cannot import test modules.';
   const destination = owner(root, target);
   if (origin.startsWith('experiment:') && destination !== origin && destination !== 'shared') return 'Experiments may import only their own files and src/shared.';
   if (origin === 'shared' && destination !== 'shared') return 'Shared code cannot import experiments or gallery code.';

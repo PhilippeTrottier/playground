@@ -11,11 +11,11 @@ An experiment is a finished experience, not a prototype excused by its name. Aim
 - Art: deliberate composition, color, motion, interaction, and performance. Provide an intentional initial scene rather than an empty canvas requiring discovery.
 - All experiments: an intentional thumbnail, supported-device UX, loading/failure states where needed, legible focus and contrast, and a compact useful explanation. Sound should be user-initiated and controllable. Respect reduced-motion preferences where applicable.
 
-Do not pad scope with features at the expense of finish. Avoid close duplicates and superficial variations of existing experiments.
+Do not pad scope with features at the expense of finish. Avoid close duplicates and superficial variations of existing experiments. Choose layout and visual identity for the specific experience; existing experiments are optional references, not templates. Before finishing, critique and refine the actual experience against its purpose. Passing checks alone does not establish quality.
 
 ## Game direction
 
-Favor fun, casual, replayable mini-games with the immediate appeal of classic browser games from the Newgrounds and Miniclip era: understandable rules, satisfying interactions, and enough depth or variation to invite another round. Solitaire, Minesweeper, Sudoku, Kakuro, bridge/tower builders, and original ideas are all welcome.
+Favor fun, casual, replayable mini-games with the immediate appeal of classic browser games from the Newgrounds and Miniclip era: understandable rules, satisfying interactions, and enough depth or variation to invite another round. Card games, logic puzzles, construction challenges, and original ideas are all welcome.
 
 Treat these references as inspiration, not a required aesthetic or genre checklist. Give each game a deliberate identity through mechanics, presentation, level design, or atmosphere. A beautifully executed familiar game is as valuable as an inventive concept; a novel twist is not mandatory. Avoid duplicating games already in this collection.
 
@@ -33,13 +33,21 @@ For generated puzzles, validate solvability and uniqueness when the rules requir
 
 ## Isolation and dependencies
 
-Keep implementation, assets, relevant tests, and metadata inside the experiment folder. Never import another experiment's internals. Enforce this boundary with repository checks. Shared helpers must not import experiment code.
+Keep implementation, assets, relevant tests, and metadata inside the experiment folder. Never import another experiment's internals. Enforce this boundary with repository checks. Shared helpers must not import experiment code. Removing a folder must leave the full validation gate working, not just the application build. Generic infrastructure tests use fixtures or catalog discovery; keep experiment-specific assertions and commands with their owner.
 
 Use CSS Modules by default. Do not leak selectors or resets into the shared top bar. Shared infrastructure changes should be minimal, justified, and validated across the repository. Do not perform unrelated refactors during a creation run.
 
 Prefer straightforward local TypeScript over libraries for simple logic. Use mature, maintained libraries when they provide substantial value, such as a rendering engine or complex file-format implementation. Use vetted cryptographic implementations or appropriate platform cryptography; never invent cryptographic primitives or protocols. Check maintenance, security advisories, licensing, and browser suitability before adding a dependency. A dependency's reputation alone is not proof of security.
 
 Use the shared package.json and lockfile. Experiments are independent in source, assets, and styles, but share a dependency graph and build. A failure anywhere blocks publishing: creation and maintenance runs must pass the full repository checks before pushing. CI is a second safeguard, not permission to push a known broken build or update. Bundle runtime libraries locally rather than fetching executable code from CDNs. Keep large dependencies out of other experiments' bundles. Avoid introducing a component library or state library without a concrete need. Zustand is optional live-state management, not a storage requirement.
+
+## Readable source and React behavior
+
+Optimize source for review and modification, not minimum line count. Format JSX and multi-step handlers across readable lines. Extract named handlers or small components when they clarify responsibility; avoid splitting code merely to satisfy a size target.
+
+Use effects to synchronize with external systems. Derive values during rendering and handle user actions in event handlers when possible. Keep dependencies honest and setup/cleanup safe under Strict Mode. Do not add timers or microtasks solely to evade an effect lint warning. Guard asynchronous results so obsolete requests cannot replace newer edits or report stale errors. Dispose partial allocations when setup fails, as well as resources from successful setup.
+
+The stable recommended React Hooks and type-aware TypeScript lint rules are enabled; warnings fail the build. Additional plugins need concrete coverage beyond the existing rules and mature, compatible maintenance. Lint does not replace behavior tests or lifecycle review.
 
 ## Improving the infrastructure
 
