@@ -19,6 +19,13 @@ describe('Dice Orchard hands and decisions', () => {
     expect(hand(['crow','crow','apple'])).toMatchObject({ base:1, bonus:0, total:1 });
     for (const order of ORDERS) expect(scoreHand(['apple','apple','apple','pear','pear'], order).order).toBe(['apples','pairs','full'].includes(order.id) ? order.bonus : 0);
   });
+  it('counts order progress in distinct pairs, types or individual fruit, capped at the target', () => {
+    const dice: Face[] = ['apple','apple','apple','apple','pear'];
+    expect(ORDERS.map(order => scoreHand(dice, order).matched)).toEqual([3,1,0,2,1,5]);
+    expect(hand(['apple','apple','pear','pear','crow'], ORDERS[4])).toMatchObject({ matched:2, order:8 });
+    expect(hand(['apple','pear','plum','crow','crow'], ORDERS[3])).toMatchObject({ matched:3, order:7 });
+    expect(hand(['apple','pear','pear','plum','crow'], ORDERS[5])).toMatchObject({ matched:4, order:0 });
+  });
   it('keeps seeded rolls and shuffled orders reproducible and leaves old states untouched', () => {
     const initial = createGame(42); const next = act(initial,{ type:'roll' });
     expect(next).toEqual(rolled()); expect(initial.dice).toEqual([]); expect(next.dice).toHaveLength(5);

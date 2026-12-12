@@ -78,8 +78,11 @@ it.skipIf(!enabled)('reviews real dice motion, holds, transfers, sound, season o
       await page.waitForTimeout(140); await page.screenshot({path:path.join(output,'desktop-roll-mid.png')});
       const motion=await sampling; expect(new Set(motion.samples.map(s=>s.transforms.join('|'))).size).toBeGreaterThan(8); reports.push({motion});
       await idle(page);
+      expect(await page.getByText('1 / 2',{exact:true}).isVisible()).toBe(true);
       expect(await page.getByRole('button',{name:'Die 5: Crow, locked crow'}).isDisabled()).toBe(true);
       await visibleClick(page,page.getByRole('button',{name:'Die 2: Pear, will reroll'}));
+      const heldPear=page.getByRole('button',{name:'Die 2: Pear, held'});
+      await expect.poll(async()=>heldPear.evaluate(el=>new DOMMatrix(getComputedStyle(el).transform).m42)).toBe(-15);
       await page.getByRole('button',{name:'Die 4: Pear, will reroll'}).press('Space');
       expect(await page.getByRole('button',{name:'Die 2: Pear, held'}).getAttribute('aria-pressed')).toBe('true');
       // Click the measured visible control without locator.click's automatic scroll.
@@ -114,7 +117,12 @@ it.skipIf(!enabled)('reviews real dice motion, holds, transfers, sound, season o
       expect(await page.getByRole('button',{name:/New season →/}).isVisible()).toBe(true);
       expect(await page.evaluate(()=>(window as unknown as {orchardNotes:number[]}).orchardNotes.length)).toBe(mutedAt);
       await fit(page,'desktop-season-end');
-      await visibleClick(page,page.getByRole('button',{name:'Replay season'})); await visibleClick(page,page.getByRole('button',{name:'Roll five dice'})); await idle(page);
+      await visibleClick(page,page.getByRole('button',{name:'Replay season'}));
+      await page.getByRole('button',{name:'Roll five dice'}).press('Enter');
+      await page.keyboard.press('Enter'); await idle(page);
+      const reroll=page.getByRole('button',{name:'Reroll 4 dice'});
+      expect(await reroll.evaluate(el=>el===document.activeElement)).toBe(true);
+      expect(await reroll.textContent()).toContain('3 left');
       expect(await page.getByRole('button',{name:'Die 5: Crow, locked crow'}).isDisabled()).toBe(true);
       await visibleClick(page,page.getByRole('button',{name:'Expand game'})); expect(await page.getByRole('button',{name:'Exit expanded view'}).isVisible()).toBe(true); await fit(page,'desktop-expanded');
       await visibleClick(page,page.getByRole('button',{name:'Exit expanded view'}));
@@ -149,6 +157,12 @@ it.skipIf(!enabled)('reviews real dice motion, holds, transfers, sound, season o
       for(let day=1;day<=6;day++) {
         if(day>1) await visibleClick(page,page.getByRole('button',{name:new RegExp(`Day ${day} →`)}));
         await visibleClick(page,page.getByRole('button',{name:'Roll five dice'}));await idle(page);
+        if(day===1) {
+          expect(await page.getByText('✓ Met',{exact:true}).isVisible()).toBe(true);
+          for(let die=1;die<=5;die++) await visibleClick(page,page.getByRole('button',{name:`Die ${die}: Pear, will reroll`}));
+          expect(await page.getByRole('button',{name:/All held/}).isDisabled()).toBe(true);
+          await fit(page,'phone-order-met');
+        }
         await visibleClick(page,page.getByRole('button',{name:/Bank hand/}));await idle(page);
       }
       expect(await page.getByText('Market filled · 178 points',{exact:true}).isVisible()).toBe(true);await fit(page,'phone-winning-season');

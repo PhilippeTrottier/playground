@@ -70,7 +70,9 @@ export function App() {
   const busted = !active && result?.reason === 'crows';
   const shownDice: Face[] = game.dice.length ? game.dice : ['apple', 'pear', 'plum', 'apple', 'pear'];
   const risk = bustChance(crows, indices.length);
-  const displayScore = !game.rolls ? 0 : busted ? 0 : hand.total;
+  const displayScore = busted ? 0 : hand.total;
+  const delivered = !active && !busted && !phase;
+  const orderMet = hand.order > 0 && !busted;
 
   function finishRoll(next: Game) {
     const soundPlayer = audio.current;
@@ -105,7 +107,7 @@ export function App() {
     schedule(() => { setGame(next); setPhase(null); pending.current = null; busy.current = false; if (next.status === 'finished' && total(next) >= GOAL) audio.current?.play('combo'); }, reduce() ? 80 : 580);
   }
   function nextDay() { clearMotion(); playerAudio().play('next'); setPhase(null); setGame(act(game, { type: 'next' })); }
-  function restart(replay = false) { clearMotion(); playerAudio().play('restart'); setPhase(null); setGame(createGame(replay ? game.seed : randomSeed())); setConfirmRestart(false); }
+  function restart(replay = false) { clearMotion(); audio.current?.stop(); playerAudio().play('restart'); setPhase(null); setGame(createGame(replay ? game.seed : randomSeed())); setConfirmRestart(false); }
   function toggleSound() { const enabled = !sound; setSound(enabled); audio.current ??= new OrchardAudio(); audio.current.setEnabled(enabled); if (enabled) audio.current.play('hold'); }
   async function toggleExpanded() {
     if (document.fullscreenElement === root.current) { await document.exitFullscreen().catch(() => undefined); setExpanded(false); }
@@ -117,7 +119,7 @@ export function App() {
     <section className={styles['board']} aria-label="Orchard game">
       <div className={styles['toolbar']}>
         <span className={styles['dayLabel']}>☀ Day {game.day}<small> / {DAYS}</small></span>
-        <span className={styles['market']} aria-label={`Market ${score} of ${GOAL} points`}>MARKET <strong>{score}<small> / {GOAL}</small></strong></span>
+        <span className={styles['market']} aria-label={`Market ${score} of ${GOAL} points`}>MARKET <strong key={score} className={delivered ? styles['received'] : undefined}>{score}<small> / {GOAL}</small></strong></span>
         <div className={styles['tools']}>
           <button onClick={toggleSound} aria-pressed={sound} aria-label={sound ? 'Mute sound' : 'Enable sound'} title={sound ? 'Mute sound' : 'Enable sound'}>{sound ? '♪' : '♪̸'}<span>{sound ? 'On' : 'Off'}</span></button>
           <button onClick={() => { void toggleExpanded(); }} aria-label={expanded ? 'Exit expanded view' : 'Expand game'} title={expanded ? 'Exit expanded view' : 'Expand game'}>{expanded ? '↙' : '⛶'}</button>
@@ -125,13 +127,20 @@ export function App() {
       </div>
       <div className={`${styles['scene']} ${busted ? styles['spoiled'] : ''}`}>
         <Orchard crows={crows} />
-        <div className={styles['order']}><span>MARKET ORDER <b>+{order.bonus}</b></span><strong>{order.title}</strong><small>{order.text}{hand.order > 0 && game.rolls > 0 && !busted ? ' ✓' : ''}</small></div>
+        <div className={styles['order']} data-met={orderMet}>
+          <span>MARKET ORDER <b>+{order.bonus}</b></span>
+          <strong>{order.text}</strong>
+          <div className={styles['progress']}>
+            {Array.from({ length: order.target }, (_, i) => <i key={i} data-filled={!busted && i < hand.matched} />)}
+            <small>{busted ? 'Lost' : orderMet ? '✓ Met' : `${hand.matched} / ${order.target}`}</small>
+          </div>
+        </div>
         <div className={styles['crowWatch']} aria-label={`${Math.min(crows, 3)} of 3 locked crows`}>
           <div>{[0, 1, 2].map(i => <Fruit key={i} face="crow" className={i < crows ? styles['activeCrow'] : styles['emptyCrow']} />)}</div><span>3 crows lose today’s hand</span>
         </div>
         <div className={styles['basket']} aria-label={`Current hand ${displayScore} points`}>
           <svg viewBox="0 0 180 85" aria-hidden="true"><path d="M39 31C37-6 142-6 141 31" stroke="#94502b" strokeWidth="9" fill="none"/><path d="m17 25 13 54h120l13-54Z" fill="#e9a04c" stroke="#9a582e" strokeWidth="3"/><path d="M25 43h129M30 62h121M51 28l7 49m32-49v49m38-49-7 49" stroke="#ba7437" strokeWidth="3"/></svg>
-          <strong>{displayScore}<small>pts</small></strong>
+          <strong key={game.rolls} className={game.rolls ? styles['tally'] : undefined}>{displayScore}<small>pts</small></strong>
           <span>{busted ? 'Basket lost' : !game.rolls ? 'Today’s basket' : hand.combo}</span>
         </div>
         {(phase === 'banking' || phase === 'scattering') && <div className={`${styles['transfer']} ${phase === 'scattering' ? styles['scatter'] : ''}`} aria-hidden="true">{shownDice.filter(face => face !== 'crow').map((face, i) => <Fruit key={i} face={face} className={styles[`flying${i}`]} />)}</div>}
@@ -154,7 +163,12 @@ export function App() {
         <p className={styles['status']} role="status" aria-live="polite" aria-atomic="true">{phase === 'rolling' ? 'Dice rolling…' : phase === 'banking' ? 'Delivering to market…' : phase === 'scattering' ? 'The crows scatter the basket…' : describe(game)}</p>
         <div ref={actionArea} className={styles['actions']}>
           {active ? <>
-            <button className={styles['rollButton']} onClick={roll} disabled={phase !== null || !indices.length}><strong>{game.rolls ? `Reroll ${indices.length} ${indices.length === 1 ? 'die' : 'dice'}` : 'Roll five dice'}</strong><small>{game.rolls ? `${ROLLS - game.rolls} left · ${(risk * 100).toFixed(1)}% bust risk` : '4 rolls at most · crows stay locked'}</small></button>
+            <button className={styles['rollButton']} onClick={roll}
+              onKeyDown={event => { if (event.repeat && event.key === 'Enter') event.preventDefault(); }}
+              disabled={!indices.length} aria-disabled={phase !== null || !indices.length}>
+              <strong>{!indices.length ? 'All held' : game.rolls ? `Reroll ${indices.length} ${indices.length === 1 ? 'die' : 'dice'}` : 'Roll five dice'}</strong>
+              <small>{!indices.length ? 'Release a die to reroll' : game.rolls ? `${ROLLS - game.rolls} left · ${(risk * 100).toFixed(1)}% bust risk` : '4 rolls at most · crows stay locked'}</small>
+            </button>
             <button className={styles['bankButton']} onClick={bank} disabled={!game.rolls || phase !== null}><span>Bank hand</span><strong>{hand.total}<small> pts →</small></strong></button>
           </> : finished ? <><button className={styles['rollButton']} onClick={() => restart()} disabled={phase !== null}><strong>New season →</strong><small>{score >= GOAL ? `${score - GOAL} above the goal` : `${GOAL - score} short of the goal`}</small></button><button className={styles['secondaryButton']} onClick={() => restart(true)} disabled={phase !== null}>Replay season</button></> : <button className={styles['rollButton']} onClick={nextDay} disabled={phase !== null}><strong>Day {game.day + 1} →</strong><small>{result?.reason === 'full' ? 'Fourth roll delivered automatically' : 'New dice · new market order'}</small></button>}
         </div>

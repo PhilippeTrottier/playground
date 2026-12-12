@@ -15,15 +15,15 @@ export const fruit = {
 } as const;
 
 export const ORDERS = [
-  { id: 'apples', title: 'Apple delivery', text: '3 apples', bonus: 8 },
-  { id: 'pears', title: 'Pear delivery', text: '3 pears', bonus: 8 },
-  { id: 'plums', title: 'Plum delivery', text: '2 plums', bonus: 10 },
-  { id: 'mixed', title: 'Mixed delivery', text: 'Every fruit type', bonus: 7 },
-  { id: 'pairs', title: 'Paired delivery', text: '2 different pairs', bonus: 8 },
-  { id: 'full', title: 'Full delivery', text: '5 fruit dice', bonus: 6 },
+  { id: 'apples', target: 3, text: '3 apples', bonus: 8 },
+  { id: 'pears', target: 3, text: '3 pears', bonus: 8 },
+  { id: 'plums', target: 2, text: '2 plums', bonus: 10 },
+  { id: 'mixed', target: 3, text: 'Every fruit type', bonus: 7 },
+  { id: 'pairs', target: 2, text: '2 different pairs', bonus: 8 },
+  { id: 'full', target: 5, text: '5 fruit dice', bonus: 6 },
 ] as const;
 export type Order = (typeof ORDERS)[number];
-export interface HandScore { base: number; combo: string; bonus: number; order: number; total: number; counts: Record<FruitFace, number> }
+export interface HandScore { base: number; combo: string; bonus: number; order: number; matched: number; total: number; counts: Record<FruitFace, number> }
 export interface DayResult { day: number; score: number; lost: number; rolls: number; crows: number; reason: EndReason; combo: string; order: boolean }
 export interface Game {
   seed: number; random: number; day: number; rolls: number; dice: Face[]; held: boolean[];
@@ -66,11 +66,12 @@ export function scoreHand(dice: readonly Face[], order: Order): HandScore {
   else if (Object.values(counts).every(count => count > 0)) { combo = 'Fruit trio'; bonus = 8; }
   else if (max === 2) { combo = 'One pair'; bonus = 4; }
   const base = counts.apple + counts.pear * 2 + counts.plum * 3;
-  const met = order.id === 'apples' ? counts.apple >= 3 : order.id === 'pears' ? counts.pear >= 3
-    : order.id === 'plums' ? counts.plum >= 2 : order.id === 'mixed' ? Object.values(counts).every(count => count > 0)
-      : order.id === 'pairs' ? groups[0]! >= 2 && groups[1]! >= 2 : dice.length === 5 && !dice.includes('crow');
-  const orderBonus = met ? order.bonus : 0;
-  return { base, combo, bonus, order: orderBonus, total: base + bonus + orderBonus, counts };
+  const progress = order.id === 'apples' ? counts.apple : order.id === 'pears' ? counts.pear
+    : order.id === 'plums' ? counts.plum : order.id === 'mixed' ? groups.filter(n => n > 0).length
+      : order.id === 'pairs' ? groups.filter(n => n >= 2).length : counts.apple + counts.pear + counts.plum;
+  const matched = Math.min(progress, order.target);
+  const orderBonus = matched === order.target ? order.bonus : 0;
+  return { base, combo, bonus, order: orderBonus, matched, total: base + bonus + orderBonus, counts };
 }
 export function total(game: Game): number { return game.results.reduce((sum, day) => sum + day.score, 0); }
 function endDay(game: Game, reason: EndReason): Game {
