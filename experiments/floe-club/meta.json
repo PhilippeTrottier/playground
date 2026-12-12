@@ -1,0 +1,9 @@
+{
+  "slug": "floe-club",
+  "title": "Floe Club",
+  "description": "Curl sunlit stones past ice floes and outscore Otter across ten Arctic rinks. Read the snow, sweep a longer line or drive a rival stone out to sea.",
+  "added": "2026-12-12",
+  "tags": ["sports", "strategy", "curling", "physics"],
+  "thumbnail": "assets/thumbnail.svg",
+  "devices": ["desktop", "mobile"]
+}
