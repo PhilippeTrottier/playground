@@ -3,6 +3,7 @@
   --edge: min(47vw, 43rem, max(22rem, var(--height) - 6rem));
   min-height: var(--height);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   position: relative;
   isolation: isolate;
   align-items: center;
@@ -81,7 +82,7 @@
   align-items: center;
   justify-content: space-between;
 }
-.toolbar, .moths, .actions { gap: .42rem; }
+.toolbar, .moths, .actions { gap: .42rem; flex-wrap: wrap; }
 .toolbar button:first-child { padding-inline: .75rem; margin-right: auto; }
 .toolbar button:not(:first-child), .game .link { background: none; border-color: transparent; }
 .heading { text-align: center; }
@@ -117,8 +118,8 @@
 .footer { color: #b4c4de; font-size: .84rem; text-align: center; line-height: 1.48; }
 .game .warning { color: #ffcea4; font-size: .85rem; text-align: center; }
 .outcome { display: grid; justify-items: center; text-align: center; gap: .62rem; animation: appear .32s ease-out; }
-.emblem { color: #ffde8a; }
-.emblem > svg:only-child { display: block; }
+.emblem { display: flex; flex-direction: column; align-items: center; gap: inherit; }
+.emblem > svg { color: #ffde8a; }
 .emblem > svg[width="20"] { width: 2.25rem; height: 2.25rem; border-radius: 50%; padding: .35rem; background: #375769; }
 .outcome h3 { font-size: 1.65rem; }
 .outcome p { font-size: .98rem; }
@@ -163,7 +164,7 @@
   .hud { padding: .8rem; gap: .62rem; }
   .footer { display: none; }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (height > 650px), (width < 560px) {
   .game { --edge: min(92vw, 32rem, max(17.5rem, var(--height) - 20rem)); }
   .stage {
     margin: auto;
@@ -188,23 +189,74 @@
   .moths { margin-bottom: .55rem; }
   .actions button, .moths button { font-size: .91rem; }
   .outcome { grid-template-columns: 1fr 1fr; padding: .8rem; gap: .4rem; }
-  .outcome h3, .outcome p, .outcome small, .emblem { grid-column: 1 / -1; }
+  .outcome p, .outcome small, .emblem { grid-column: 1 / -1; }
   .outcome .primary { padding-inline: .48rem; }
   .outcome p { font-size: .92rem; }
   .emblem > svg[width="20"] { display: none; }
   .emblem > svg[width="188"] { width: 8rem; }
-}
-@media (max-width: 760px) and (max-height: 740px) {
-  .footer { display: none; }
-  .stage { gap: .52rem; padding-block: .42rem; }
-  .heading h2 { font-size: 1.48rem; }
-  .readout { padding-block: .45rem; }
-  .outcome { gap: .3rem; }
+  @media (max-height: 820px) {
+    .stage { gap: .52rem; padding-block: .42rem; }
+    .heading h2 { font-size: 1.48rem; }
+    .readout { padding-block: .45rem; }
+    .outcome { gap: .3rem; padding-block: .45rem; }
+  }
+  @media (max-height: 740px) {
+    .footer { display: none; }
+  }
+  @media (max-height: 650px) {
+    .heading { width: 100%; }
+    .stage { gap: .32rem; padding-block: .32rem; }
+    .readout, .outcome { padding: .32rem .52rem; }
+    .readout p, .outcome p { font-size: .87rem; line-height: 1.3; }
+    .moths { margin-bottom: .32rem; }
+  }
 }
 @media (max-width: 345px) {
   .game { --edge: min(90vw, max(13rem, var(--height) - 20rem)); }
   .game button { font-size: .785rem; }
   .toolbar, .actions, .moths { gap: .22rem; }
+}
+@media (max-width: 328px) {
+  /* The shared title occupies a second line. */
+  .game { --height: calc(100svh - 5.5rem); }
+}
+/* Keep the ending illustration alongside the title when space is tight. */
+@media (max-width: 760px) and (max-height: 820px), (max-height: 650px) {
+  .emblem { flex-direction: row; }
+  .emblem > svg[width="188"] { width: 5rem; }
+  .outcome h3 { font-size: 1.35rem; }
+}
+@media (max-height: 650px) {
+  .heading { display: flex; align-items: center; justify-content: space-between; gap: .25rem; }
+  .heading h2 { flex-shrink: 0; max-width: 56%; font-size: 1.125rem; }
+  .kicker { margin: 0; font-size: .75rem; letter-spacing: normal; text-transform: none; text-wrap: balance; }
+  .kicker span { margin-inline: 0; }
+}
+/* Short landscape screens need the whole flight path and the controls at once. */
+@media (min-width: 560px) and (max-height: 650px) {
+  .game { --edge: max(14rem, min(46vw, 100vw - 20rem, var(--height) - 1.25rem)); }
+  .stage {
+    display: flex;
+    flex-wrap: wrap;
+    padding: .5rem .75rem;
+    gap: 1rem;
+  }
+  .frame { width: var(--edge); }
+  .hud { flex: 1 1 16rem; max-width: 22rem; padding: .5rem; gap: .5rem; border-radius: 1rem; }
+  .progress, .footer { display: none; }
+  .moths { margin-bottom: .38rem; }
+  .readout p { font-size: .9rem; line-height: 1.35; min-height: 2.7em; margin-top: .25rem; }
+  .outcome { grid-template-columns: 1fr auto; gap: .3rem; }
+  .emblem, .outcome p, .outcome small { grid-column: 1 / -1; }
+  .outcome p { font-size: .87rem; }
+  .emblem > svg[width="20"] { display: none; }
+  .outcome .primary { padding-inline: .45rem; margin: 0; }
+  @media (max-height: 370px) {
+    .stage { padding: .32rem .5rem; gap: .75rem; }
+    .hud { gap: .25rem; padding: .32rem; }
+    .readout p, .outcome p { font-size: .86rem; line-height: 1.25; }
+    .outcome { gap: .2rem; }
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .game *, .game *::before, .game *::after { animation: none; transition: none; }

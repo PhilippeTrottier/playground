@@ -36,3 +36,10 @@ Use this structure for new proposals; do not modify this template to submit one.
 ## 2026-12-10 - Shared-header title approved and implemented
 
 - Follow-up to "Compact experiment title in the shared header": the owner explicitly requested implementation. The shared header now renders the metadata title as the page h1; existing experiment title blocks were removed. Narrow screens retain accessible home/gallery navigation and allow long titles to wrap. Future creation guidance uses this convention.
+
+## 2026-12-12 - Check play in both phone orientations
+
+- Context/evidence: At 667×375 in fresh Chromium touch emulation, Minesweeper opened with the entire field below the fold. Kakuro pocket book on Tricky seed 9 showed half the grid and none of the keypad. At 390×844 the opening controls fit. Mothbound had a similar landscape issue addressed in this review.
+- Proposal: Add an optional landscape capture to the existing visual check for mobile games. Use it to guide separate local layout passes for Minesweeper and Kakuro. Keep mode switches and clues beside the field, with larger grids still able to pan.
+- Tradeoffs/scope: One more screenshot to inspect per game. The initial capture alone cannot check whether controls stay reachable after a move. A smaller option is to document a manual landscape check in the review instructions.
+- Owner input needed: Should the shared capture script include a landscape phone by default for mobile games? The current release is independent of this decision.

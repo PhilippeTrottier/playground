@@ -274,8 +274,8 @@ export function App() {
         {complete ? <div className={css['outcome']} role="status">
           <div className={css['emblem']}>
             {finale ? <Hatchlings/> : <Icon name="check"/>}
+            <h3>{finale ? 'The moon is home' : chapterEnd ? 'Chapter complete' : 'Garden alight'}</h3>
           </div>
-          <h3>{finale ? 'The moon is home' : chapterEnd ? 'Chapter complete' : 'Garden alight'}</h3>
           {chapterEnd && <p>{story.ending}</p>}
           <small>{finale ? `All ${total} gardens lit · ${book.best.reduce((a,b) => a+b,0)} best flights` :
             `${moves.length} flights · Best ${book.best[index]}`}</small>
