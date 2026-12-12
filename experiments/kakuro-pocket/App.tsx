@@ -204,7 +204,7 @@ function PuzzleDesk({ session, number, onChange, onSound, onNew }: { session: Se
   }
   const selectedNotes = notesAt(game, game.selected);
   const hasPartialMarks = game.wholeSum && digits.some((digit) => noteState(game, targets, digit) === 'mixed');
-  let status = filled ? `${filled} of ${total} squares filled.` : 'Choose a square, then enter a digit.';
+  let status = filled ? `${filled} of ${total} squares filled.` : 'Choose a square. Match each sum without repeats.';
   if (game.pencil) {
     status = selectedNotes.length ? `Pencil notes · ${selectedNotes.join(', ')}` : 'Tap a digit to add a pencil note.';
     if (game.values[game.selected]) status = 'Erase this square before adding pencil notes.';
@@ -219,7 +219,7 @@ function PuzzleDesk({ session, number, onChange, onSound, onNew }: { session: Se
   if (complete) status = `Page ${String(number).padStart(2, '0')} complete!`;
 
   return (
-    <div onKeyDown={handleKeys}>
+    <div className={styles['desk']} onKeyDown={handleKeys}>
       <div className={styles['playArea']}>
         <section className={styles['boardSide']} aria-label="Cross-sum puzzle">
           <div className={styles['boardMat']} style={{ '--columns': puzzle.width, '--rows': puzzle.height } as CSSProperties}>
