@@ -1,0 +1,9 @@
+{
+  "slug": "glaze-lab",
+  "title": "Glaze lab",
+  "description": "Paint a ceramic vessel with living spots, mazes and branching coral. Turn it in 3D, then unwrap the glaze and save a seamless two-color PNG.",
+  "added": "2026-12-11",
+  "tags": ["art", "3d", "drawing", "simulation"],
+  "thumbnail": "assets/thumbnail.png",
+  "devices": ["desktop", "mobile"]
+}
