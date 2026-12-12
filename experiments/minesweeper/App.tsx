@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { updateQuery, useQueryString } from '../../src/shared/query-state.ts';
 import { storageKey } from '../../src/shared/storage.ts';
@@ -7,14 +7,13 @@ import {
   advance,
   difficulties,
   formatTime,
-  neighbors,
   readSettings,
   startSession,
   visibleCells,
 } from './core.ts';
 import type { Action, Difficulty, Settings, VisibleCell } from './core.ts';
 import { MineAudio } from './audio.ts';
-import { actionFeedback, nextCell } from './feedback.ts';
+import { actionFeedback, inspectNumber, nextCell } from './feedback.ts';
 import type { SoundCue } from './feedback.ts';
 import styles from './styles.module.css';
 
@@ -33,6 +32,19 @@ function pulseDelay(index: number, origin: number, width: number): string {
   return `${Math.min(120, distance * 15)}ms`;
 }
 
+function centerOpening(board: HTMLDivElement | null, opening: number | null) {
+  if (opening === null) return;
+  const frame = board?.parentElement;
+  const cell = board?.querySelector<HTMLElement>(`[data-cell="${opening}"]`);
+  if (!frame || !cell) return;
+  const target = cell.getBoundingClientRect();
+  const view = frame.getBoundingClientRect();
+  frame.scrollBy(
+    target.left - view.left + (target.width - frame.clientWidth) / 2,
+    target.top - view.top + (target.height - frame.clientHeight) / 2,
+  );
+}
+
 function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded }: {
   settings: Settings;
   sound: (cue: SoundCue) => void;
@@ -45,16 +57,25 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
   const [mode, setMode] = useState<'reveal' | 'flag'>('reveal');
   const [paused, setPaused] = useState(false);
   const [focus, setFocus] = useState(settings.opening ?? 0);
+  const [inspection, setInspection] = useState<number | null>(null);
+  const [blocked, setBlocked] = useState('');
   const [notice, setNotice] = useState('');
   const [feedback, setFeedback] = useState<ReturnType<typeof actionFeedback> & { id: number } | null>(null);
   const board = useRef<HTMLDivElement>(null);
   const playing = game.status === 'playing';
   const ended = game.status === 'won' || game.status === 'lost';
   const visible = visibleCells(game);
+  const preview = playing && !paused && inspection !== null
+    ? inspectNumber(visible, game.width, inspection) : null;
   const highlighted = new Set(feedback?.cells);
   const flags = game.cells.filter((cell) => cell.flagged).length;
   const cleared = game.cells.filter((cell) => cell.revealed && !cell.mine).length;
   const percent = Math.round((cleared / (game.cells.length - game.mines)) * 100);
+
+  const initialOpening = useRef(settings.opening);
+  useLayoutEffect(() => {
+    centerOpening(board.current, initialOpening.current);
+  }, []);
 
   useEffect(() => {
     if (!playing || paused) return;
@@ -82,23 +103,15 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
     const response = actionFeedback(game, next, action);
     setFeedback((previous) => ({ ...response, id: (previous?.id ?? 0) + 1 }));
     sound(response.cue);
-    if (
-      next === game &&
-      action.type === 'flag' &&
-      flags === game.mines &&
-      !game.cells[action.index]?.flagged
-    )
-      setNotice('All flags are placed. Remove one before placing another.');
-    else if (next === game && action.type === 'chord')
-      setNotice(neighbors(action.index, game.width, game.height).some((index) =>
-        !game.cells[index]?.revealed && !game.cells[index]?.flagged)
-        ? 'Adjacent flags must match the number before opening its covered neighbors.'
-        : 'No covered neighbors remain.');
-    else if (next === game && action.type === 'flag')
-      setNotice('A revealed square cannot be flagged.');
-    else if (next === game && action.type === 'reveal' && game.cells[action.index]?.flagged)
-      setNotice('Remove this flag before revealing the square.');
-    else setNotice('');
+    setNotice('');
+    setInspection(null);
+    if (next !== game) setBlocked('');
+    else if (action.type === 'chord') {
+      setInspection(action.index);
+      setBlocked(visible[action.index] === 0 ? 'Choose a number to open its neighbors.' : '');
+    } else if (action.type === 'reveal') setBlocked('Remove the flag before revealing this square.');
+    else if (game.cells[action.index]?.revealed) setBlocked('Only covered squares can be flagged.');
+    else setBlocked('No flags left. Remove one to place another.');
     setGame(next);
     if (game.opening === null && next.opening !== null)
       updateQuery({ seed: String(settings.seed), open: String(next.opening) }, 'replace');
@@ -143,32 +156,44 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
     setPaused(false);
     setFocus(game.opening ?? 0);
     setFeedback(null);
+    setInspection(null);
+    setBlocked('');
+    centerOpening(board.current, game.opening);
     setNotice('Board restarted.');
     sound('restart');
   }
 
   function togglePause() {
+    setInspection(null);
+    setBlocked('');
     sound(paused ? 'resume' : 'pause');
     setPaused((value) => !value);
   }
 
-  const status = paused
-    ? 'Paused'
-    : game.status === 'ready'
-      ? 'Open a square to start. Your first opening is safe.'
-      : game.status === 'won'
-        ? 'All safe squares revealed.'
-        : game.status === 'lost'
-          ? 'Mine hit. Replay or choose a new board.'
-          : 'Reveal every safe square.';
+  function inspect(index: number | null) {
+    setInspection(index);
+    setBlocked('');
+  }
+
+  function boardStatus() {
+    if (paused) return 'Paused';
+    if (game.status === 'won') return 'All safe squares revealed.';
+    if (game.status === 'lost') return 'Mine hit. Replay or choose a new board.';
+    if (preview) return preview.message;
+    if (blocked) return blocked;
+    if (mode === 'flag') return 'Flag mode · Mark or unmark a covered square.';
+    if (game.status === 'ready') return 'Your first reveal and its neighbors are safe.';
+    return 'Numbers count nearby mines, including diagonals.';
+  }
+
   return (
     <>
       <div className={styles['gameBar']}>
         <div className={styles['mode']} role="group" aria-label="Cell action">
-          <button aria-pressed={mode === 'reveal'} onClick={() => setMode('reveal')}>
+          <button aria-pressed={mode === 'reveal'} onClick={() => { inspect(null); setMode('reveal'); }}>
             Reveal
           </button>
-          <button aria-pressed={mode === 'flag'} onClick={() => setMode('flag')}>
+          <button aria-pressed={mode === 'flag'} onClick={() => { inspect(null); setMode('flag'); }}>
             ⚑ Flag
           </button>
         </div>
@@ -209,7 +234,7 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
           </div>
         </div>
         <p className={styles['status']} role="status">
-          {status}
+          {boardStatus()}
         </p>
         <div className={styles['boardFrame']}>
           <div className={styles['boardScroll']}>
@@ -219,6 +244,8 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
               role="group"
               aria-label={`${game.width} by ${game.height} minefield`}
               aria-hidden={paused}
+              onPointerLeave={(event) => { if (event.pointerType !== 'touch') setInspection(null); }}
+              onBlur={() => setInspection(null)}
               style={
                 {
                   '--columns': game.width,
@@ -233,11 +260,16 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
                   className={`${styles['cell']} ${typeof cell === 'number' ? styles['revealed'] : ''} ${cell === 'flag' ? styles['flagged'] : ''} ${cell === 'mine' ? styles['mine'] : ''} ${index === game.exploded ? styles['exploded'] : ''}`}
                   data-number={typeof cell === 'number' ? cell : undefined}
                   data-cell={index}
+                  data-neighbor={preview?.covered.includes(index) || preview?.flags.includes(index) || undefined}
+                  data-inspecting={preview && inspection === index ? true : undefined}
                   aria-label={`${label(cell, index, game.width)}${index === game.exploded ? ', exploded' : ''}`}
                   disabled={paused}
                   aria-disabled={ended || paused}
                   tabIndex={focus === index ? 0 : -1}
-                  onFocus={() => setFocus(index)}
+                  onPointerEnter={(event) => {
+                    if (event.pointerType !== 'touch') inspect(typeof cell === 'number' && cell > 0 ? index : null);
+                  }}
+                  onFocus={() => { setFocus(index); inspect(index); }}
                   onKeyDown={(event) => keyboard(event, index)}
                   onClick={() =>
                     perform({ type: game.cells[index]?.revealed ? 'chord' : mode, index })
@@ -289,9 +321,9 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
       </section>
       <div className={styles['instructions']}>
         <p>
-          <strong>Click</strong> to reveal · <strong>Right-click</strong> or use Flag mode to mark.
+          <strong>Reveal</strong> a square or mark it with <strong>Flag</strong> or right-click.
           <br />
-          Click a revealed number to open its neighbors when enough flags are placed.
+          Select a number with matching flags to open its remaining neighbors. Wrong flags can cost you the game.
         </p>
         <details>
           <summary>Keyboard and board controls</summary>
@@ -402,6 +434,7 @@ export function App() {
               key={level}
               aria-pressed={level === settings.difficulty}
               onClick={() => {
+                if (level === settings.difficulty) return;
                 sound('restart');
                 updateQuery(
                   { level: level === 'meadow' ? null : level, seed: newSeed(), open: null },

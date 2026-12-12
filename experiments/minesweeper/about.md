@@ -2,7 +2,7 @@
 
 Reveal every square that does not contain a mine. A number tells you how many mines touch that square, including diagonals. The first revealed square and its neighbors are always safe. After that, some layouts require a guess; this is classic Minesweeper, not a guaranteed no-guess generator.
 
-Click to reveal. Right-click to flag, or choose Flag mode for touch screens. Click an already revealed number to open its covered neighbors when the adjacent flag count matches the number. Incorrect flags can make this move lose the game.
+Click to reveal. Right-click to flag, or choose Flag mode for touch screens. Hover over a number or move keyboard focus to it to highlight adjacent flags and covered squares. On touch screens, tapping a number with too few or too many flags also shows this count. Select a revealed number to open its covered neighbors when the adjacent flag count matches the number. Incorrect flags can make this move lose the game.
 
 Use arrow keys to move around the board, Enter or Space for the selected action, and F to toggle a flag. Home and End move to the ends of a row. You can still navigate the board after a game ends. Flag mode and Reveal mode are also regular keyboard-accessible buttons. Larger boards scroll within the playfield; Meadow is the most comfortable phone board.
 

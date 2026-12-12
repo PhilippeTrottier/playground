@@ -21,7 +21,7 @@
   border-radius: 0.4rem;
   padding: 0.55rem 0.8rem;
 }
-.root button:hover:not(:disabled) {
+.root button:hover:where(:not(:disabled, [aria-disabled='true'])) {
   background: #dce8d8;
 }
 .root button:focus-visible {
@@ -60,6 +60,7 @@
   background: transparent;
 }
 .difficulties button[aria-pressed='true'] {
+  cursor: default;
   border-color: #315940;
   background: #315940;
   color: #fff;
@@ -165,6 +166,7 @@
   text-align: center;
 }
 .status {
+  min-height: 1.5em;
   text-align: center;
   margin: 0.6rem 0;
   font-size: 0.85rem;
@@ -180,6 +182,7 @@
   padding: 3px;
 }
 .board {
+  margin-inline: auto;
   display: grid;
   grid-template-columns: repeat(var(--columns), 1fr);
   width: var(--board-width);
@@ -240,7 +243,7 @@
 .game[data-outcome='lost'] {
   border-color: #b67151;
 }
-.board .cell:hover:not(:disabled) {
+.board:not(.ended) .cell:hover:not(:disabled) {
   background: #e0eacb;
 }
 .board .cell:focus-visible {
@@ -252,8 +255,20 @@
   background: #edf0e5;
   border-color: transparent;
 }
-.board .revealed:hover:not(:disabled) {
+.board:not(.ended) .revealed:hover:not(:disabled) {
   background: #e6ebde;
+}
+.board .cell[data-neighbor] {
+  box-shadow: inset 0 0 0 2px #98702d;
+  background: #f9e6ad;
+  border-color: #f9e6ad;
+}
+.board:not(.ended) .cell[data-inspecting]:not(:disabled) {
+  background: #fff5d9;
+  box-shadow: inset 0 0 0 2px #98702d;
+}
+.board.ended .cell {
+  cursor: default;
 }
 .board .flagged {
   color: #a84020;
@@ -389,7 +404,10 @@
     min-width: 0;
   }
   .boardScroll {
-    max-width: calc(100vw - 3rem);
+    max-width: 100%;
+  }
+  .board {
+    width: clamp(calc(var(--columns) * 32px), 100%, var(--board-width));
   }
   .gameBar {
     justify-content: center;
@@ -414,6 +432,9 @@
   .instructions {
     gap: 0.75rem;
   }
+}
+@media (max-width: 345px) {
+  .status { min-height: 3em; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cellPulse { animation-name: restrainedPulse; animation-delay: 0ms !important; }

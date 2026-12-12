@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { act, createGame, neighbors } from './core.ts';
-import { actionFeedback, nextCell } from './feedback.ts';
+import { actionFeedback, inspectNumber, nextCell } from './feedback.ts';
 
 it('keeps directional focus in the same row or column at every edge', () => {
   expect(nextCell(8, 'ArrowRight', 9, 9)).toBe(8);
@@ -50,4 +50,17 @@ it('prioritizes loss and win over the last reveal and ignores exhausted chords',
     if (active.cells[index]?.mine) active = act(active, { type: 'flag', index });
   active = act(active, { type: 'chord', index: target });
   expect(act(active, { type: 'chord', index: target })).toBe(active);
+});
+
+it('previews only visible neighbors, including diagonal flags, without wrapping a row', () => {
+  const visible = [1, 'covered', 'covered', 'flag', 0, 'covered'] as const;
+  expect(inspectNumber([...visible], 3, 0)).toEqual({
+    flags: [3], covered: [1], message: 'Opens 1 · Check your flags first.',
+  });
+  expect(inspectNumber([...visible], 3, 4)).toBeNull();
+  expect(inspectNumber([...visible], 3, 1)).toBeNull();
+  expect(inspectNumber([2, 'covered', 0, 'flag'], 2, 0)).toEqual({
+    flags: [3], covered: [1], message: 'Nearby flags 1/2 · 1 covered',
+  });
+  expect(inspectNumber([1, 'flag'], 2, 0)?.message).toBe('No covered neighbors remain.');
 });
