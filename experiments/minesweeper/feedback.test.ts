@@ -1,6 +1,18 @@
 import { expect, it } from 'vitest';
 import { act, createGame, neighbors } from './core.ts';
-import { actionFeedback, inspectNumber, nextCell } from './feedback.ts';
+import { actionFeedback, inspectNumber, nextCell, resizedOffset } from './feedback.ts';
+
+it('keeps the inspected part of a large field through rotations and expansion', () => {
+  // Mountain's bottom-right opening, then a manual pan back to the top.
+  expect(resizedOffset(112, 112, 187)).toBe(187);
+  expect(resizedOffset(0, 187, 112, 500)).toBe(0);
+  expect(resizedOffset(155, 620, 512)).toBe(128);
+  // If the whole axis used to fit, follow the selected cell within the new limits.
+  expect(resizedOffset(0, 0, 170, 125)).toBe(125);
+  expect(resizedOffset(0, 0, 170, 350)).toBe(170);
+  expect(resizedOffset(0, 0, 170, -100)).toBe(0);
+  expect(resizedOffset(128, 512, 0)).toBe(0);
+});
 
 it('keeps directional focus in the same row or column at every edge', () => {
   expect(nextCell(8, 'ArrowRight', 9, 9)).toBe(8);

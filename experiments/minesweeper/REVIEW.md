@@ -26,3 +26,13 @@ Viewport captures include 1366×768 desktop and 390×844 touch emulation, active
 Progress still resets on refresh; the UI and About say so. Only the sound preference persists. Touch and fullscreen checks use emulation and Chromium, rather than physical Safari/Android devices or a screen-reader listening session. These checks do not prove perceived difficulty or long-term enjoyment.
 
 No shared-code changes are proposed by this review. The browser probe and captures live in ignored `.visual-checks/`; the regression tests, sound implementation, and this evidence remain experiment-local. Root documentation, dependencies, shared infrastructure, and other experiments were left untouched.
+
+## Short screens and rotation · 2026-12-12
+
+At 667×375 the first Meadow square began at y=414. Opening seed 35 in No guess mode at row 5, column 5 and comparing the two numbers at row 3, columns 3 and 4 scrolled Reveal and Flag offscreen. With controls alongside the board the first square begins at y=71. All 81 squares, both counts and the controls stay visible. The first pass still clipped the last row at 640×360. Tighter gaps and a field sized to the available height fixed that. At 568×320 and 320×568, Meadow targets can shrink to 25 CSS pixels. Larger fields keep a 30-pixel minimum and pan within the frame.
+
+On Mountain, try `?level=mountain&mode=logic&seed=35&open=479`. Rotating from 390×844 to 844×390 used to leave the opening below the frame. The frame now retains the relative scroll position on each axis. Verified the opening stays visible after rotation, expansion, exit and rotation back. Panning to the top left before rotating retained that corner. An axis that previously fit in full uses the active cell when it starts scrolling.
+
+Fresh headless Chromium at DPR 1 covered a rejected comparison, the two-clue example, cancelling a rule change, pause and recovery, flagging, a blocked reveal, loss, replay, a 19-move win and history/reload at 1366×768, 390×844, 667×375 and 320×568. Automated wins used the production board as an oracle. Rules, seed order and pacing are unchanged. These checks measure layout and input, with no new human duration or challenge estimate.
+
+The opening pulse changed opacity and scale across a 21-frame desktop sample (317 ms, median interval 16.7 ms). Reduced motion at 320×568 kept scale fixed. Checked recorded Web Audio output for the opening through loss and silence after muting. Physical phones, speakers, screen readers and sustained frame rate remain unverified. A useful next check would be how accurately players hit the smallest Meadow targets on a real phone.

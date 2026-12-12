@@ -13,7 +13,7 @@ import {
 } from './core.ts';
 import type { Action, Difficulty, Settings, VisibleCell } from './core.ts';
 import { MineAudio } from './audio.ts';
-import { actionFeedback, compareNumbers, inspectNumber, nextCell } from './feedback.ts';
+import { actionFeedback, compareNumbers, inspectNumber, nextCell, resizedOffset } from './feedback.ts';
 import type { SoundCue } from './feedback.ts';
 import styles from './styles.module.css';
 
@@ -32,17 +32,61 @@ function pulseDelay(index: number, origin: number, width: number): string {
   return `${Math.min(120, distance * 15)}ms`;
 }
 
+function centeredCell(frame: HTMLElement, cell: HTMLElement) {
+  const target = cell.getBoundingClientRect();
+  const view = frame.getBoundingClientRect();
+  return {
+    left: frame.scrollLeft + target.left - view.left + (target.width - frame.clientWidth) / 2,
+    top: frame.scrollTop + target.top - view.top + (target.height - frame.clientHeight) / 2,
+  };
+}
+
 function centerOpening(board: HTMLDivElement | null, opening: number | null) {
   if (opening === null) return;
   const frame = board?.parentElement;
   const cell = board?.querySelector<HTMLElement>(`[data-cell="${opening}"]`);
-  if (!frame || !cell) return;
-  const target = cell.getBoundingClientRect();
-  const view = frame.getBoundingClientRect();
-  frame.scrollBy(
-    target.left - view.left + (target.width - frame.clientWidth) / 2,
-    target.top - view.top + (target.height - frame.clientHeight) / 2,
-  );
+  if (frame && cell) frame.scrollTo(centeredCell(frame, cell));
+}
+
+// Preserve the part of a large field the player is inspecting across rotation and fullscreen.
+function trackField(board: HTMLDivElement) {
+  const frame = board.parentElement;
+  if (!frame) return;
+  const measure = () => ({
+    x: frame.scrollWidth - frame.clientWidth,
+    y: frame.scrollHeight - frame.clientHeight,
+  });
+  let range = measure();
+  let left = frame.scrollLeft;
+  let top = frame.scrollTop;
+  const remember = () => {
+    // The browser can clamp a scroll position before reporting the resize.
+    const next = measure();
+    if (next.x === range.x && next.y === range.y) {
+      left = frame.scrollLeft;
+      top = frame.scrollTop;
+    }
+  };
+  const observer = new ResizeObserver(() => {
+    const next = measure();
+    if (next.x === range.x && next.y === range.y) return;
+    // A newly scrollable axis has no previous offset. Start at the active cell.
+    const cell = board.querySelector<HTMLElement>('[tabindex="0"]');
+    const center = cell && (!range.x || !range.y) ? centeredCell(frame, cell) : null;
+    frame.scrollTo(
+      resizedOffset(left, range.x, next.x, center?.left),
+      resizedOffset(top, range.y, next.y, center?.top),
+    );
+    range = next;
+    remember();
+  });
+  observer.observe(frame);
+  observer.observe(board);
+  frame.addEventListener('scroll', remember);
+  return () => {
+    observer.disconnect();
+    frame.removeEventListener('scroll', remember);
+  };
 }
 
 function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded }: {
@@ -78,7 +122,9 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
 
   const initialOpening = useRef(settings.opening);
   useLayoutEffect(() => {
+    if (!board.current) return;
     centerOpening(board.current, initialOpening.current);
+    return trackField(board.current);
   }, []);
 
   useEffect(() => {
@@ -325,6 +371,7 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
           <div className={styles['boardScroll']}>
             <div
               ref={board}
+              data-level={game.difficulty}
               className={`${styles['board']} ${ended ? styles['ended'] : ''}`}
               role="group"
               aria-label={`${game.width} by ${game.height} minefield`}

@@ -43,3 +43,10 @@ Use this structure for new proposals; do not modify this template to submit one.
 - Proposal: Add an optional landscape capture to the existing visual check for mobile games. Use it to guide separate local layout passes for Minesweeper and Kakuro. Keep mode switches and clues beside the field, with larger grids still able to pan.
 - Tradeoffs/scope: One more screenshot to inspect per game. The initial capture alone cannot check whether controls stay reachable after a move. A smaller option is to document a manual landscape check in the review instructions.
 - Owner input needed: Should the shared capture script include a landscape phone by default for mobile games? The current release is independent of this decision.
+
+## 2026-12-12 - Rotate a game in progress
+
+- Context/evidence: Follow-up to “Check play in both phone orientations” from 2026-12-12. Fresh landscape loads missed a separate problem. Opening Mountain at the last cell in portrait and rotating to 844×390 hid that cell below the visible field. This review fixes it in Minesweeper.
+- Proposal: Include a rotation during active play in mobile review guidance for scrollable or zoomable games. Start near an edge and verify the player can continue in the same area after rotating and returning.
+- Tradeoffs/scope: One extra manual scenario in existing headless checks. Games can choose a suitable scene without adding a shared test harness or a required browser step in CI.
+- Owner input needed: Should the mobile review guide include this scenario alongside initial viewport checks? The current release is independent of this decision.

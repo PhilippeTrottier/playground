@@ -23,6 +23,12 @@ export function actionFeedback(before: Game, after: Game, action: Action): CellF
   return { cue, cells: changed.length ? changed : [action.index], origin: action.index };
 }
 
+// Keep both ends and the relative pan position, even when the cell size changes.
+export function resizedOffset(offset: number, oldRange: number, newRange: number, center = 0) {
+  const target = oldRange > 0 ? offset / oldRange * newRange : center;
+  return Math.max(0, Math.min(newRange, target));
+}
+
 export function nextCell(index: number, key: string, width: number, height: number): number | null {
   const rowStart = Math.floor(index / width) * width;
   if (key === 'ArrowLeft') return Math.max(rowStart, index - 1);
