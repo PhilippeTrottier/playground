@@ -43,3 +43,11 @@ The wider artwork initially cost more software-GPU fill time. The existing adapt
 ## Remaining limits
 
 Mobile checks use viewport/touch emulation, not physical phones. Native fullscreen was verified in Chromium; unsupported fullscreen was exercised through the fallback. WebGL 2 is required. The paper is an assembly of rigid zero-thickness ribbons, and independent ribbons can intersect at extreme folds and turns. No collision solver or manufacturing template is claimed. All work remains local to this experiment; no shared-infrastructure proposal was needed.
+
+## Follow-up review — camera and paper
+
+The pale reverse disappeared against the plinth at the default angle. The reverse now takes the printed hue with a darker paper tint. Drawing only the three physical hinges per ribbon removes the false seams between rectangles around each window. The gallery thumbnail is a fresh frame of the default sculpture.
+
+Top view makes it possible to compare the radial patterns without dragging. The browser check now compares the center of the scene at an angle, overhead, tilted by keyboard and after Reset view, excluding button focus and hover. In the compact editor the controls originally obscured part of the overhead pattern. They now have their own space above and below the canvas. The short canvas accounts for the projected height of the plinth as the camera tilts.
+
+Reviewed Crown, Bloom and Pinwheel at desktop and emulated phone widths, including intermediate motion into the overhead view and return to the original camera. The software-rendering, simulated touch and audio listening limitations above still apply. Zooming in deliberately crops the scene.

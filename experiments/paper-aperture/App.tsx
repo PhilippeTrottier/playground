@@ -22,7 +22,7 @@ export function App() {
   const [turnChoice, setTurnChoice] = useState<boolean>();
   const [breathing, setBreathing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState('Drag to orbit, or choose Shape to fold the paper.');
+  const [notice, setNotice] = useState('Choose Shape to fold the paper.');
   const [editing, setEditing] = useState(false);
   const [immersed, setImmersed] = useState(false);
   const [shaping, setShaping] = useState(false);
@@ -180,7 +180,7 @@ export function App() {
           aria-describedby="paper-camera-help"
         />
         <div className={styles['viewTools']}>
-          <span id="paper-camera-help">{shaping ? 'Drag up to fold · sideways to turn · arrow keys also work' : 'Drag to orbit · scroll or pinch to zoom'}</span>
+          <span id="paper-camera-help">{shaping ? 'Drag up to fold · sideways to turn · arrow keys also work' : 'Drag or use arrows to orbit · scroll or pinch to zoom'}</span>
           <div className={styles['cameraButtons']} aria-label="Camera controls">
             <button type="button" className={styles['tool']} aria-pressed={!shaping} onClick={() => setShaping(false)}>Orbit</button>
             <button type="button" className={styles['tool']} aria-pressed={shaping} onClick={() => setShaping(true)}>Shape</button>
@@ -191,7 +191,8 @@ export function App() {
             <button type="button" className={styles['home']} onClick={() => controller.current?.camera('home')}>Reset view</button>
           </div>
         </div>
-        <div className={styles['motion']} aria-label="Motion and sound controls">
+        <div className={styles['motion']} aria-label="View, motion and sound controls">
+          <button type="button" onClick={() => controller.current?.camera('top')}>Top view</button>
           <button type="button" aria-pressed={turning} onClick={toggleTurntable}>
             <span aria-hidden="true">{turning ? 'Ⅱ' : '▷'}</span> Turntable
           </button>

@@ -84,6 +84,22 @@ try {
       check(new URL(page.url()).searchParams.get('fold') === '100', 'Keyboard fold change did not update link.');
       await bounds(page, size.height, `${size.name} edited`);
       await page.screenshot({ path: `${output}/${size.name}-bloom.png` });
+      // Sample the artwork alone so button hover and focus rings cannot pass a camera check.
+      const area = await canvas.boundingBox();
+      check(area, 'Missing canvas.');
+      const center = () => page.screenshot({ clip: {
+        x: area.x + area.width / 4, y: area.y + area.height / 4,
+        width: area.width / 2, height: area.height / 2,
+      } });
+      const angled = await center();
+      await page.getByRole('button', { name: 'Top view', exact: true }).click();
+      const overhead = await center();
+      check(!angled.equals(overhead), 'Top view did not change the sculpture projection.');
+      await page.screenshot({ path: `${output}/${size.name}-overhead.png` });
+      await page.locator('[aria-describedby="paper-camera-help"]').press('ArrowDown');
+      check(!overhead.equals(await center()), 'Keyboard tilt did not leave top view.');
+      await page.getByRole('button', { name: 'Reset view', exact: true }).click();
+      check(angled.equals(await center()), 'Reset view did not restore the original angle.');
       await page.getByRole('button', { name: 'Reset current study', exact: true }).click();
       check(await page.locator('#paper-fold').inputValue() === '64', 'Reset did not restore the current study.');
       await page.getByRole('button', { name: 'Crown', exact: true }).click();

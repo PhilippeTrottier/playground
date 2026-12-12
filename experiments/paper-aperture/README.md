@@ -1,6 +1,6 @@
 # Paper aperture
 
-Approved backlog A08. A constrained kirigami sculpture studio with three radial studies, three cut patterns, and three papers. The visual focus is the colored face, pale reverse, and shadows passing through real openings.
+Approved backlog A08. A constrained kirigami sculpture studio with three radial studies, three cut patterns, and three papers. The visual focus is the colored faces, deeper tones on the reverse, and shadows passing through real openings. Top view reveals the radial patterns. Orbit supports arrow-key rotation and tilt.
 
 `core.ts` computes connected rigid rectangular panels without WebGL. The fold controls pitch at shared hinge edges; turn rotates each ribbon's starting direction. Slits and windows are constructed from four border rectangles, rather than painted onto solid geometry. Rendering interpolates hinge angles and control values through a display-synchronized loop. This is a sculpture study, not a fabrication or collision solver; independent ribbons may overlap.
 

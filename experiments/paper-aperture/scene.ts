@@ -4,12 +4,14 @@ import { buildSculpture, foldProfile, palettes, presets } from './core.ts';
 import type { Settings } from './core.ts';
 import { createPaperAudio } from './sound.ts';
 
+type CameraAction = 'left' | 'right' | 'up' | 'down' | 'top' | 'in' | 'out' | 'home';
+
 export interface PaperScene {
   update(settings: Settings, reduced: boolean): void;
   motion(turntable: boolean, breathe: boolean): void;
   sound(enabled: boolean): Promise<void>;
   shaping(enabled: boolean): void;
-  camera(action: 'left' | 'right' | 'in' | 'out' | 'home'): void;
+  camera(action: CameraAction): void;
   print(): Promise<Blob>;
   dispose(): void;
 }
@@ -48,7 +50,7 @@ export function createPaperScene(host: HTMLDivElement, fail: (message: string) =
   const capacity = 18 * 4 * 4 * 6;
   const positions = new Float32Array(capacity * 3);
   const colors = new Float32Array(capacity * 3);
-  const edgePositions = new Float32Array(capacity * 4);
+  const edgePositions = new Float32Array(18 * 3 * 2 * 3);
   const geometry = own(new THREE.BufferGeometry());
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3).setUsage(THREE.DynamicDrawUsage));
@@ -56,7 +58,7 @@ export function createPaperScene(host: HTMLDivElement, fail: (message: string) =
   edgeGeometry.setAttribute('position', new THREE.BufferAttribute(edgePositions, 3).setUsage(THREE.DynamicDrawUsage));
   const front = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .87, metalness: 0, side: THREE.FrontSide }));
   front.shadowSide = THREE.DoubleSide;
-  const back = own(new THREE.MeshStandardMaterial({ color: '#ffe6c2', roughness: .92, side: THREE.BackSide }));
+  const back = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92, side: THREE.BackSide }));
   const paperFront = new THREE.Mesh(geometry, front);
   const paperBack = new THREE.Mesh(geometry, back);
   paperFront.castShadow = true;
@@ -118,10 +120,10 @@ export function createPaperScene(host: HTMLDivElement, fail: (message: string) =
         colors.set([tint.r, tint.g, tint.b], vertex * 3);
         vertex++;
       }
-      for (const index of [0, 1, 1, 2, 2, 3, 3, 0]) {
-        edgePositions.set(facet.corners[index]!, edge * 3);
-        edge++;
-      }
+    }
+    for (const [start, end] of model.creases) {
+      edgePositions.set(start, edge++ * 3);
+      edgePositions.set(end, edge++ * 3);
     }
     geometry.setDrawRange(0, vertex);
     geometry.getAttribute('position').needsUpdate = true;
@@ -131,11 +133,18 @@ export function createPaperScene(host: HTMLDivElement, fail: (message: string) =
     edgeGeometry.setDrawRange(0, edge);
     edgeGeometry.getAttribute('position').needsUpdate = true;
     edgeGeometry.computeBoundingSphere();
-    back.color.set(palette.back);
+    // Tint the reverse with the printed hue so sunlit folds stay visible against the plinth.
+    back.color.set(palette.back).multiplyScalar(.64);
     dirty = true;
   }
 
   function home() {
+    // Clear residual orbit momentum before restoring the original framing.
+    if (controls) {
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = !reduced;
+    }
     camera.position.set(7.2, 8.8, 10.4);
     camera.zoom = 1;
     camera.updateProjectionMatrix();
@@ -144,18 +153,29 @@ export function createPaperScene(host: HTMLDivElement, fail: (message: string) =
     dirty = true;
   }
 
-  function resize() {
-    if (!renderer) return;
-    const width = host.clientWidth;
-    const height = host.clientHeight;
-    if (!width || !height) return;
-    const aspect = width / height;
-    const vertical = Math.max(8.8, 9.6 / aspect);
+  let aspect = 1;
+  let compact = false;
+  function frameCamera() {
+    // On short editing canvases, use the projected height of the plinth to fit
+    // the paper more closely, leaving enough headroom for the upright crown.
+    const tilt = controls?.getPolarAngle() ?? 0;
+    const span = compact ? Math.max(6.6, 8.8 * Math.cos(tilt) + 1.7 * Math.sin(tilt)) : 8.8;
+    const vertical = Math.max(span, 9.6 / aspect);
     camera.left = -vertical * aspect / 2;
     camera.right = vertical * aspect / 2;
     camera.top = vertical / 2;
     camera.bottom = -vertical / 2;
     camera.updateProjectionMatrix();
+  }
+
+  function resize() {
+    if (!renderer) return;
+    const width = host.clientWidth;
+    const height = host.clientHeight;
+    if (!width || !height) return;
+    aspect = width / height;
+    compact = height < 370;
+    frameCamera();
     renderer.setSize(width, height, false);
     dirty = true;
   }
@@ -168,7 +188,7 @@ export function createPaperScene(host: HTMLDivElement, fail: (message: string) =
     fail('The graphics context was interrupted. Reload to reopen the studio; your construction is still in the address bar.');
   }
   function visibility() { hidden = document.hidden; previous = 0; dirty = true; audio?.quiet(hidden); }
-  function onChange() { dirty = true; }
+  function onChange() { if (compact) frameCamera(); dirty = true; }
   function keydown(event: KeyboardEvent) {
     if (event.target !== host) return;
     if (shaping && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
@@ -176,8 +196,8 @@ export function createPaperScene(host: HTMLDivElement, fail: (message: string) =
       shape(settings.fold + (event.key === 'ArrowUp' ? 2 : event.key === 'ArrowDown' ? -2 : 0), settings.turn + (event.key === 'ArrowRight' ? 2 : event.key === 'ArrowLeft' ? -2 : 0));
       return;
     }
-    const actions: Record<string, 'left' | 'right' | 'in' | 'out' | 'home' | undefined> = {
-      ArrowLeft: 'left', ArrowRight: 'right', '+': 'in', '=': 'in', '-': 'out', Home: 'home',
+    const actions: Record<string, CameraAction | undefined> = {
+      ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', '+': 'in', '=': 'in', '-': 'out', Home: 'home',
     };
     const action = actions[event.key];
     if (action) { event.preventDefault(); controlCamera(action); }
@@ -197,11 +217,15 @@ export function createPaperScene(host: HTMLDivElement, fail: (message: string) =
     drag = undefined;
     if (host.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId);
   }
-  function controlCamera(action: 'left' | 'right' | 'in' | 'out' | 'home') {
+  function controlCamera(action: CameraAction) {
     if (action === 'home') home();
     else if (action === 'in' || action === 'out') {
       camera.zoom = THREE.MathUtils.clamp(camera.zoom * (action === 'in' ? 1.15 : 1 / 1.15), .75, 2.1);
       camera.updateProjectionMatrix();
+    } else if (controls && action === 'top') {
+      controls.rotateUp(controls.getPolarAngle());
+    } else if (controls && (action === 'up' || action === 'down')) {
+      controls.rotateUp(action === 'up' ? .2 : -.2);
     } else if (controls) {
       camera.position.sub(controls.target).applyAxisAngle(new THREE.Vector3(0, 1, 0), action === 'left' ? -.22 : .22).add(controls.target);
     }
@@ -279,14 +303,15 @@ export function createPaperScene(host: HTMLDivElement, fail: (message: string) =
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = .94;
     renderer.domElement.setAttribute('aria-hidden', 'true');
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     host.append(renderer.domElement);
     controls = new OrbitControls(camera, renderer.domElement);
+    controls.dampingFactor = .16;
     controls.enablePan = false;
     controls.enableDamping = false;
-    controls.minPolarAngle = .08;
+    controls.minPolarAngle = .001;
     // Keep enough elevation to read the openings and avoid clipping the floor at the horizon.
     controls.maxPolarAngle = Math.PI / 2 - .24;
     controls.minZoom = .75;
