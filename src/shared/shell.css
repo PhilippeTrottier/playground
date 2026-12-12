@@ -7,11 +7,11 @@
 .pg-skip { position: fixed; top: .5rem; left: .5rem; padding: .7rem 1rem; transform: translateY(-200%); z-index: 100; color: #fff; background: #172720; }
 .pg-skip:focus { transform: none; }
 .pg-about { max-width: 62rem; margin: 1rem auto; padding: .75rem 1rem; border: 1px solid #dbe3de; border-radius: .5rem; }
-.pg-about summary { cursor: pointer; font-size: .875rem; }
+.pg-about summary { overflow-wrap: anywhere; cursor: pointer; font-size: .875rem; }
 .pg-about-content { padding-top: .75rem; overflow-wrap: anywhere; }
 .pg-about-content img { max-width: 100%; }
 .pg-about-content pre { overflow: auto; }
-.pg-loading { padding: 2rem; font: 1rem/1.6 system-ui, sans-serif; }
+.pg-loading { overflow-wrap: anywhere; padding: 2rem; font: 1rem/1.6 system-ui, sans-serif; }
 
 .pg-brand { flex-shrink: 0; }
 .pg-experiment-title { flex: 1; min-width: 0; margin: 0; padding-left: 1rem; border-left: 1px solid #dbe3de; font: 650 1rem/1.35 system-ui, sans-serif; overflow-wrap: anywhere; }
@@ -19,8 +19,19 @@
 .pg-topbar nav a { display: inline-flex; align-items: center; min-height: 2.75rem; box-sizing: border-box; }
 @media (max-width: 600px) {
   .pg-topbar { gap: .6rem; padding: .35rem .75rem; }
+}
+@container (max-width: 36rem) {
   .pg-topbar:has(.pg-experiment-title) .pg-brand-name { display: none; }
   .pg-topbar:has(.pg-experiment-title) .pg-brand { min-width: 2.75rem; min-height: 2.75rem; justify-content: center; }
   .pg-experiment-title { padding-left: .6rem; font-size: .95rem; }
   .pg-topbar nav a { font-size: .875rem; padding: .35rem; }
+}
+
+/* Let the title take a full line when text scaling leaves too little room. */
+.pg-topbar { container-type: inline-size; flex-wrap: wrap; }
+@container (max-width: 19rem) {
+  .pg-brand-name { overflow-wrap: anywhere; font-size: 1rem; }
+  .pg-brand { max-width: 100%; min-width: 2.75rem; min-height: 2.75rem; justify-content: center; }
+  .pg-topbar nav { flex-shrink: 1; min-width: 0; overflow-wrap: anywhere; }
+  .pg-experiment-title { order: 1; flex-basis: 100%; border: 0; padding: 0; }
 }
