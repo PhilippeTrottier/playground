@@ -1,6 +1,7 @@
 import styles from './styles.module.css';
 
 const icons = {
+  pin: 'M14 3l7 7m-8-6L8 10l-4 1 9 9 1-4 6-5M8.5 15.5 3 21',
   pencil: 'M4 16 16 4q1-1 2 0l2 2q1 1 0 2L8 20l-5 1Z M14 6l4 4',
   erase: 'M4 16q-1-1 0-2L14 4q1-1 2 0l5 5q1 1 0 2L11 21H9Z M8 10l7 7M10 21h11',
   undo: 'M9 4 3 10l6 6M4 10h10a6 6 0 0 1 6 6v3',

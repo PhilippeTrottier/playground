@@ -8,24 +8,27 @@ type Props = {
   frame: Frame;
   clues: number[];
   selected: number;
+  pinned: number | null;
   select: (cell: number) => void;
   errors: number[];
   celebration: number[];
 };
 
-export function Board({ frame, clues, selected, select, errors, celebration }: Props) {
-  const focusDigit = frame.values[selected];
-  return <div className={styles['board']} role="group" aria-label="Sudoku grid. Use arrow keys to move.">
+export function Board({ frame, clues, selected, pinned, select, errors, celebration }: Props) {
+  const focusDigit = pinned ?? frame.values[selected];
+  const label = pinned ? `Sudoku grid. ${pinned} pinned. Arrows move, Space applies.` : 'Sudoku grid. Use arrow keys to move.';
+  return <div className={styles['board']} role="group" aria-label={label}>
     {cells.map(i => {
       const value = frame.values[i]!;
       const notes = noteDigits(visibleNotes(frame, i));
       const description = value ? (clues[i] ? 'clue ' : 'entered ') + value
         : notes.length ? 'notes ' + notes.join(', ') : 'empty';
       const error = errors.includes(i);
-      const related = peers[selected]!.includes(i);
+      const related = !pinned && peers[selected]!.includes(i);
       const same = value && value === focusDigit;
       return <button key={i} type="button" data-cell={i}
         className={[styles['cell'], related && styles['peer'], same && styles['twin'], error && styles['error'],
+          pinned && notes.includes(pinned) ? styles['traced'] : '',
           selected === i && styles['selected'], celebration.includes(i) && styles['flourish'],
           col(i) % 3 === 2 && col(i) < 8 && styles['east'], row(i) % 3 === 2 && row(i) < 8 && styles['south'],
         ].filter(Boolean).join(' ')}

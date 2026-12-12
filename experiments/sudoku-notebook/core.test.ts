@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyze, bit, cells, digits, generate, grade, levels, peers, possible, search, units } from './puzzle.ts';
 import type { Level } from './puzzle.ts';
-import { clock, complete, conflicts, noteDigits, record, restore, start, travel, visibleNotes, write } from './core.ts';
+import { applyPin, clock, complete, conflicts, noteDigits, record, restore, start, travel, visibleNotes, write } from './core.ts';
 import type { Saved } from './core.ts';
 
 function page(level: Level = 'Steady', seed = 3) {
@@ -75,6 +75,53 @@ describe('puzzle factory', () => {
 });
 
 describe('notebook', () => {
+  it('keeps pinned notes individually reversible and never overwrites ink or clues', () => {
+    const initial = start(page('Intricate', 5));
+    const mark = bit(5);
+    const targets = cells.filter(i => !initial.page.clues[i] && (possible(initial.page.clues, i) & mark));
+    let s = initial;
+    for (const i of targets) s = applyPin(s, i, 5, true).session;
+    expect(s.past).toHaveLength(targets.length);
+    expect(targets.every(i => visibleNotes(s.current, i) === mark)).toBe(true);
+    const last = targets.at(-1)!;
+    const undone = travel(s, false);
+    expect(visibleNotes(undone.current, last)).toBe(0);
+    expect(travel(undone, true).current).toEqual(s.current);
+    expect(applyPin(s, last, 5, true).session.current.notes[last]).toBe(0);
+
+    const placed = applyPin(s, last, 5, false).session;
+    const clue = initial.page.clues.findIndex(Boolean);
+    for (const pencil of [false, true]) {
+      for (const i of [last, clue]) {
+        const tap = applyPin(placed, i, 6, pencil);
+        expect(tap.cue).toBe('blocked');
+        expect(tap.session).toBe(placed);
+      }
+    }
+    expect(write(placed, last, 6, false).session.current.values[last]).toBe(6);
+    expect(travel(placed, false).current).toEqual(s.current);
+  });
+
+  it('finishes by pinning each digit in turn, with ordinary duplicate and recovery rules', () => {
+    let s = start(page());
+    const { first } = search(s.page.clues);
+    const i = s.current.cell;
+    const clue = peers[i]!.find(j => s.page.clues[j])!;
+    const n = s.page.clues[clue]!;
+    expect(applyPin(s, i, n, true).session).toBe(s);
+    const duplicate = applyPin(s, i, n, false);
+    expect(conflicts(duplicate.session.current.values)).toContain(i);
+    s = travel(duplicate.session, false);
+    for (const digit of digits) {
+      for (const j of cells.filter(j => !s.page.clues[j] && first[j] === digit)) {
+        const tap = applyPin(s, j, digit, false);
+        s = tap.session;
+        expect(tap.cue).toBe(s.current.values.includes(0) ? 'ink' : 'win');
+      }
+    }
+    expect(s.current.values).toEqual(first);
+  });
+
   it('hides and restores candidates on ink, replacement, erasure and undo', () => {
     const game = start(page());
     const i = game.current.cell;

@@ -2,8 +2,8 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 're
 import type { ReactNode } from 'react';
 import { Icon } from './art.tsx';
 import { Board } from './Board.tsx';
-import { clock, conflicts, record, travel, visibleNotes, write } from './core.ts';
-import type { Cue, Session } from './core.ts';
+import { applyPin, clock, conflicts, record, travel, visibleNotes, write } from './core.ts';
+import type { Cue, Reaction, Session } from './core.ts';
 import { bit, col, digits, levels, row, search, units } from './puzzle.ts';
 import { useNotebook } from './useNotebook.ts';
 import styles from './styles.module.css';
@@ -21,6 +21,9 @@ function Dialog({ children, close }: { children: ReactNode; close: () => void })
 
 const finishedMessage = 'This page is finished. Choose New page to play.';
 const instructions = 'Use 1–9 once per row, column and 3×3 box.';
+const choosePin = 'Choose a digit on the keypad or grid to pin.';
+const pinInstructions = (digit: number, pencil: boolean) =>
+  pencil ? `Tap squares to add or remove note ${digit}.` : `Tap empty squares to write ${digit} in ink.`;
 const difficulty = {
   Gentle: 'Find singles in squares and lines.',
   Steady: 'Trace hidden singles or locked candidates.',
@@ -33,15 +36,18 @@ export function App() {
   const root = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState(session.current.cell);
+  const [pin, setPin] = useState<number | 'choose' | null>(null);
   const [notice, setNotice] = useState({ text: instructions, id: 0, warn: false });
   const [celebration, setCelebration] = useState<number[]>([]);
   const { page, current, past, future, bookmark } = session;
   const errors = conflicts(current.values);
   const filled = current.values.filter(Boolean).length;
   const won = filled === 81 && !errors.length;
+  const pinned = !won && typeof pin === 'number' ? pin : null;
   const marks = visibleNotes(current, selected);
-  const status = won && !notice.warn ? 'Every row, column and box checks out.' : errors.length && !notice.warn
-    ? 'Duplicate digits are underlined.' : notice.text;
+  const status = notice.warn ? notice.text : won ? 'Every row, column and box checks out.'
+    : errors.length && pin === null ? 'Duplicate digits are underlined.' : notice.text;
+  const keyAction = pin !== null ? 'Pin' : pencil ? 'Note' : 'Enter';
 
   function respond(cue: Cue, text: string, flash: number[] = []) {
     play(cue);
@@ -53,9 +59,18 @@ export function App() {
     root.current?.querySelector<HTMLButtonElement>(`[data-cell="${i}"]`)?.focus();
   }
 
-  function select(i: number, focus = false) {
+  function select(i: number, navigating = false) {
     setSelected(i);
-    if (focus) focusCell(i);
+    if (navigating) focusCell(i);
+    if (pinned) {
+      if (navigating) return respond('select', `Press Space to ${pencil ? 'toggle note' : 'write'} ${pinned}.`);
+      return edit(i, applyPin(session, i, pinned, pencil));
+    }
+    if (!won && pin === 'choose') {
+      const digit = current.values[i];
+      if (digit && !navigating) return pinDigit(digit);
+      return respond(navigating ? 'select' : 'blocked', choosePin);
+    }
     respond('select', page.clues[i] ? 'Printed clue. Matching digits are shaded.' :
       pencil ? 'Pencil on. Choose digits to toggle notes.' :
       current.values[i] ? 'Enter a replacement or erase this digit.' : 'Choose a digit or turn on Pencil.');
@@ -63,10 +78,14 @@ export function App() {
 
   function enter(n: number) {
     if (won) return respond('blocked', finishedMessage);
-    const result = write(session, selected, n, pencil);
+    if (n && pin !== null) return pinDigit(n);
+    edit(selected, write(session, selected, n, pencil));
+  }
+
+  function edit(cell: number, result: Reaction) {
     const values = result.session.current.values;
     setSession(result.session);
-    const finished = units.filter(unit => unit.includes(selected) &&
+    const finished = units.filter(unit => unit.includes(cell) &&
       unit.some(i => !current.values[i]) && new Set(unit.map(i => values[i])).size === 9 && unit.every(i => values[i]));
     if (result.cue === 'win') return respond('win', result.message, finished.flat());
     if (result.cue === 'ink' && finished.length) {
@@ -92,7 +111,26 @@ export function App() {
   function tool() {
     if (won) return respond('blocked', finishedMessage);
     setPencil(!pencil);
+    if (pinned) return respond('pencil', pinInstructions(pinned, !pencil));
+    if (pin === 'choose') return respond('pencil', choosePin);
     respond('pencil', pencil ? 'Ink on. Digits fill the square.' : 'Pencil on. Choose digits to toggle notes.');
+  }
+
+  function pinDigit(n: number) {
+    setPin(n);
+    respond('pin', pinInstructions(n, pencil));
+  }
+
+  function togglePin() {
+    if (won) return respond('blocked', finishedMessage);
+    if (pin !== null) {
+      setPin(null);
+      return respond('unpin', 'Unpinned. Choose a square, then a digit.');
+    }
+    const digit = current.values[selected];
+    if (digit) return pinDigit(digit);
+    setPin('choose');
+    respond('select', choosePin);
   }
 
   function check() {
@@ -103,6 +141,7 @@ export function App() {
   }
 
   function ready(cell: number) {
+    setPin(null);
     setSelected(cell);
     setCelebration([]);
     setNotice(n => ({ text: instructions, id: n.id + 1, warn: false }));
@@ -134,11 +173,19 @@ export function App() {
     if (modifier && k === 'z') history(event.shiftKey);
     else if (modifier && k === 'y') history(true);
     else if (modifier) return;
+    else if (pinned && event.repeat && k === 'enter' && target instanceof Element && target.hasAttribute('data-cell')) {
+      event.preventDefault();
+      return;
+    }
     else if (k === 'escape' && expanded) expand();
     else if (k === 'escape') pause();
     else if (k === 'p' && !event.repeat) tool();
-    else if (k === 'backspace' || k === 'delete') enter(0);
+    else if (k === 'k' && !event.repeat) {
+      focusCell(selected);
+      togglePin();
+    } else if (k === 'backspace' || k === 'delete') enter(0);
     else if (/^[0-9]$/.test(k)) {
+      if (pin !== null && !won) focusCell(selected);
       if (!event.repeat) enter(Number(k));
     } else {
       const dx = Number(k === 'arrowright') - Number(k === 'arrowleft');
@@ -172,7 +219,7 @@ export function App() {
           onClick={expand}><Icon name={expanded ? 'shrink' : 'expand'} /></button>
       </header>
       <div className={styles['paper']}>
-        <Board frame={current} selected={selected} select={select} errors={errors}
+        <Board frame={current} selected={selected} select={select} errors={errors} pinned={pinned}
           clues={page.clues} celebration={celebration} />
       </div>
       <div className={styles['progress']}>
@@ -194,17 +241,23 @@ export function App() {
             session.checks === 1 ? '1 check' : session.checks + ' checks'}</p>
         </div>
       </section> : <>
-        <div className={styles['keys']} role="group" aria-label={pencil ? 'Pencil notes' : 'Enter a digit'}>
+        <div className={styles['keys']} role="group" aria-label={pin !== null ? 'Pin a digit' : pencil ? 'Pencil notes' : 'Enter a digit'}>
           {digits.map(n => {
             const left = 9 - current.values.filter(v => v === n).length;
-            return <button key={n} aria-pressed={pencil ? !!(marks & bit(n)) : undefined} aria-label={`${pencil ? 'Note' : 'Enter'} ${n}, ${Math.max(0, left)} left`}
-              className={left <= 0 ? styles['used'] : ''} onClick={() => enter(n)}>
+            const pressed = pin !== null ? pinned === n : pencil ? Boolean(marks & bit(n)) : undefined;
+            return <button key={n} aria-pressed={pressed} aria-label={`${keyAction} ${n}, ${Math.max(0, left)} left`}
+              className={pinned === n ? styles['pinned'] : left <= 0 ? styles['used'] : ''} onClick={() => enter(n)}>
+              {pinned === n && <Icon name="pin" />}
               {n}<small aria-hidden="true">{left > 0 ? left : left === 0 ? '✓' : '!'}</small>
             </button>;
           })}
         </div>
         <div className={styles['tools']}>
           <button aria-keyshortcuts="P" aria-pressed={pencil} onClick={tool}><Icon name="pencil" />Pencil</button>
+          <button aria-keyshortcuts="K" aria-pressed={pin !== null} onClick={togglePin}
+            title={pin === null ? 'Pin a digit for repeated entry (K)' : 'Unpin digit (K)'}>
+            <Icon name="pin" />{pin === null ? 'Pin' : 'Unpin'}
+          </button>
           <button aria-keyshortcuts="Backspace Delete 0" onClick={() => enter(0)}><Icon name="erase" />Erase</button>
           <button aria-keyshortcuts="Control+Z Meta+Z" aria-disabled={!past.length} onClick={() => history(false)}><Icon name="undo" />Undo</button>
           <button aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z" aria-disabled={!future.length} onClick={() => history(true)}><Icon name="redo" />Redo</button>
@@ -228,6 +281,7 @@ export function App() {
           cancel();
         }}><Icon name="bookmark" />{bookmark ? 'Replace bookmark' : 'Set bookmark'}</button>
         {bookmark && <button onClick={() => {
+          setPin(null);
           move(record(session, bookmark), bookmark.cell, 'Bookmark restored. Undo to go back.');
           cancel();
         }}>Return to bookmark</button>}

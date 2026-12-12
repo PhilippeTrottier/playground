@@ -50,3 +50,12 @@ Another hour would be best spent observing a first-time player on a small physic
 ## Reproduction
 
 Run `npm run test -- experiments/sudoku-notebook` for seeded playthroughs, deduction checks, reversible notes, save validation and dead-end recovery. For a particular page, use `generate(seed, level)` and `analyze(clues)` in puzzle.ts. The tests keep the logical route separate from the independent counting search.
+
+## Pinned digit review
+
+On Intricate seed 5, pencil a 5 in each of its 13 locally legal squares in row order. Previously this took 27 taps including Pencil. Selecting each empty square also removed the trace of the other 5s. With Pencil, Pin and 5 it takes 16 taps, and only existing digits and the player's own matching notes light up. In a fresh 390×844 Chromium context the sum of straight lines between successive target centers fell from 9,071 to 2,357 CSS pixels. This compares input paths, not hand motion or time saved. Ordinary square-first entry is still useful for marking several candidates in one place.
+
+- Pinned taps preserve ink. Every edit has its own undo step. The pin clears on bookmark return, reload and page replacement. The version 1 save, checks, puzzle generator and deduction rules are unchanged.
+- A keyboard replay marked all 209 candidates, then followed the production deduction route through eliminations and 55 entries. It finished in 281 edits in about ten seconds at automation speed. Two touch replays grouped the known solution by digit and finished in 65 taps each at 390×844 and 568×320. The timing study above remains the evidence for deliberate play.
+- On the fully marked board at 667×375, 50 note labels extended outside their squares. Sizing notes by board width brought that count to zero. At 568×320 the keypad initially scrolled the grid away. A compact split view now fits both. Tested blocked notes, duplicates, mute, undo, redo, bookmark recovery, restart and completed-page reload. Listened to captured Web Audio including pin, unpin, pencil and rejection. At 1366×768 DPR 1 a roughly 480 ms sample showed 15 distinct ink offsets. Reduced motion at 667×375 showed one.
+- Touch was emulated. Dense marks remain small in the shortest landscape view. The next test would compare reading them and switching tools on a physical phone, including with a screen reader.

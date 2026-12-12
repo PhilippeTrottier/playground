@@ -2,6 +2,7 @@ import type { Cue } from './core.ts';
 
 const motifs: Record<Cue, number[]> = {
   select: [540], pencil: [960], ink: [440, 660], erase: [300],
+  pin: [660, 990], unpin: [990, 660],
   blocked: [185, 165], unit: [440, 554, 660], undo: [495, 370],
   page: [330, 440, 495], win: [330, 440, 554, 660, 880, 1109], check: [660, 880],
 };
@@ -49,7 +50,7 @@ export class Sounds {
         source.stop(start + duration);
       };
       const lasting = ['unit', 'win', 'page', 'check'].includes(cue);
-      const quiet = ['select', 'pencil', 'erase'].includes(cue);
+      const quiet = ['select', 'pencil', 'erase', 'pin', 'unpin'].includes(cue);
       motifs[cue].forEach((note, k) => {
         const tone = ctx.createOscillator();
         tone.type = cue === 'blocked' ? 'triangle' : 'sine';

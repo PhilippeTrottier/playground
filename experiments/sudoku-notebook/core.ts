@@ -44,8 +44,17 @@ export function travel(s: Session, forward: boolean): Session {
     : { ...s, past: from.slice(0, -1), current: frame, future: [...s.future, s.current] };
 }
 
-export type Cue = 'select' | 'ink' | 'pencil' | 'erase' | 'blocked' | 'unit' | 'undo' | 'page' | 'win' | 'check';
+export type Cue = 'select' | 'ink' | 'pencil' | 'pin' | 'unpin' | 'erase' | 'blocked' | 'unit' | 'undo' | 'page' | 'win' | 'check';
 export type Reaction = { session: Session; cue: Cue; message: string };
+
+// With a digit pinned, even a tap meant to inspect a square is a write.
+// Protect previous entries until the player explicitly erases or unpins.
+export function applyPin(s: Session, cell: number, digit: number, pencil: boolean): Reaction {
+  if (s.current.values[cell] && !s.page.clues[cell]) {
+    return { session: s, cue: 'blocked', message: 'Digit in place. Erase it or unpin to replace.' };
+  }
+  return write(s, cell, digit, pencil);
+}
 
 export function write(s: Session, cell: number, n: number, pencil: boolean): Reaction {
   const blocked = (message: string): Reaction => ({ session: s, cue: 'blocked', message });
