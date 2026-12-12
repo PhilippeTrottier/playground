@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { act, cellRuns, combinations, conflicts, createGame, isComplete, matchingCombinations, runProblem, snapshot, solve } from './core.ts';
+import { act, cellRuns, combinations, conflicts, createGame, emptySumCells, isComplete, matchingCombinations, noteState, runProblem, snapshot, solve } from './core.ts';
 import { puzzles } from './puzzles.ts';
 
 describe('Kakuro pocket production rules', () => {
@@ -86,6 +86,74 @@ describe('Kakuro pocket production rules', () => {
     expect(unchanged.values).toBe(game.values);
     expect(unchanged.notes).toBe(game.notes);
     expect(unchanged.notice).toContain('Erase');
+  });
+
+  it('adds a partial note to the remaining squares, removes a full set and undoes each gesture', () => {
+    const puzzle = puzzles[1]!;
+    let game = act(puzzle, createGame(puzzle), { type: 'pencil' });
+    const cells = emptySumCells(puzzle, game);
+    expect(cells).toEqual([5, 6, 7]);
+    expect(noteState(game, cells, 9)).toBe(false);
+    game = act(puzzle, game, { type: 'digit', digit: 9 });
+    game = act(puzzle, game, { type: 'digit', digit: 3 });
+    const partial = act(puzzle, game, { type: 'wholeSum' });
+    expect(noteState(partial, cells, 9)).toBe('mixed');
+    // A player's own impossible candidate is still a valid note.
+    const full = act(puzzle, partial, { type: 'digit', digit: 9 });
+    expect(full.history.length).toBe(partial.history.length + 1);
+    expect(noteState(full, cells, 9)).toBe(true);
+    expect(full.notes[5]).toBe((1 << 9) | (1 << 3));
+    expect(full.notes[6]).toBe(1 << 9);
+    expect(full.notes[7]).toBe(1 << 9);
+    expect(partial.notes[7]).toBe(0);
+    const removed = act(puzzle, full, { type: 'digit', digit: 9 });
+    expect(noteState(removed, cells, 9)).toBe(false);
+    expect(removed.notes[5]).toBe(1 << 3);
+    game = act(puzzle, removed, { type: 'undo' });
+    expect(game.notes).toEqual(full.notes);
+    expect(act(puzzle, game, { type: 'undo' }).notes).toEqual(partial.notes);
+  });
+
+  it('skips ink and stops at a block when marking or erasing a down sum', () => {
+    const puzzle = puzzles[5]!;
+    let game = createGame(puzzle);
+    game = act(puzzle, game, { type: 'select', cell: 9, direction: 'down' });
+    game = act(puzzle, game, { type: 'digit', digit: 6 });
+    game = act(puzzle, game, { type: 'pencil' });
+    game = act(puzzle, game, { type: 'select', cell: 8 });
+    game = act(puzzle, game, { type: 'digit', digit: 4 });
+    game = act(puzzle, game, { type: 'select', cell: 9 });
+    game = act(puzzle, game, { type: 'wholeSum' });
+    expect(emptySumCells(puzzle, game)).toEqual([15, 21, 27, 33]);
+    const marked = act(puzzle, game, { type: 'digit', digit: 4 });
+    expect(marked.notes.flatMap((mask, index) => mask ? [index] : [])).toEqual([8, 15, 21, 27, 33]);
+    const erased = act(puzzle, marked, { type: 'erase' });
+    expect(erased.notes).toEqual(game.notes);
+    expect(erased.values[9]).toBe(6);
+    expect(act(puzzle, erased, { type: 'erase' })).toBe(erased);
+    expect(act(puzzle, erased, { type: 'undo' }).notes).toEqual(marked.notes);
+    const other = act(puzzle, marked, { type: 'select', cell: 8 });
+    expect(other.wholeSum).toBe(false);
+    expect(emptySumCells(puzzle, other)).toEqual([8, 14]);
+  });
+
+  it('limits whole-sum editing to pencil mode and releases it on navigation or undoing an erased digit', () => {
+    const puzzle = puzzles[0]!;
+    let game = createGame(puzzle);
+    expect(act(puzzle, game, { type: 'wholeSum' })).toBe(game);
+    game = act(puzzle, game, { type: 'digit', digit: 1 });
+    game = act(puzzle, game, { type: 'pencil' });
+    expect(act(puzzle, game, { type: 'wholeSum' })).toBe(game);
+    game = act(puzzle, game, { type: 'erase' });
+    game = act(puzzle, game, { type: 'wholeSum' });
+    expect(game.wholeSum).toBe(true);
+    expect(act(puzzle, game, { type: 'move', dx: 1, dy: 0 }).wholeSum).toBe(false);
+    expect(act(puzzle, game, { type: 'select', cell: game.selected, direction: 'down' }).wholeSum).toBe(false);
+    expect(act(puzzle, game, { type: 'pencil' }).wholeSum).toBe(false);
+    expect(act(puzzle, game, { type: 'restart' }).wholeSum).toBe(false);
+    const undone = act(puzzle, game, { type: 'undo' });
+    expect(undone.wholeSum).toBe(false);
+    expect(undone.values[game.selected]).toBe(1);
   });
 
   it('finds repeated, excessive, impossible, and incorrect completed sums without consulting answers', () => {

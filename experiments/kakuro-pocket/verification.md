@@ -60,3 +60,13 @@ All tracked changes stay inside `experiments/kakuro-pocket/`. No dependency, sha
 Tricky seed 9 has a 7×7 grid. On its first square, mark 7 and 9, move right, then return. Only the player's own notes should be checked on the keypad and announced as pressed. Undo removes the last mark. Entering 1 in the first two squares of column 1 creates two different conflicts at the crossing. Select the first square and switch direction to read each explanation.
 
 Headless Chromium at 1366×768, 390×844 and 360×780 covered those interactions, Escape from clear confirmation, confirmed reset, movement to the bottom-right square with a 24px root font, and completion using the generated solution. These checks cover focus and exposed button state. Physical touch, screen-reader speech and speaker output remain unverified.
+
+## Whole-sum pencil review
+
+On Tricky seed 9, choose row 3, column 4, Down 30 and Pencil. The four different digits that total 30 are 6, 7, 8 and 9. Recording those possibilities in all four empty squares used to take 16 digit presses and three more selections. On the same page, Whole sum and four digit presses produced the identical marks in five actions. No digit is suggested or ruled out. Generation, uniqueness, difficulty and the session-only book are unchanged.
+
+The first pass left a partial mark ambiguous. The keypad now explains its dash and check, and the outlined squares show which notes will change. A dense conflict also exposed the ! covering a penciled 9. The marker now sits beside the notes. Focused tests cover mixed sets, one-step undo, skipped ink, crossing boundaries and leaving the group.
+
+Fresh headless Chromium at 1366×768, 390×844 and 360×780 covered the comparison, partial and full marks, rapid and held keys, group erase, conflict with all nine notes, clear and cancel, completion, undo and browser history. The 19-square answer replay took 0.9–2.6 seconds of automated input. Human solving time remains unknown. A 24px root font allowed panning to the last column on the small phone.
+
+On desktop and the larger phone emulation at DPR 1, 32 animation samples over 517 ms had median and 95th percentile intervals of 16.7 ms. Note opacity rose from 0.3 to 1. Reduced motion removed that animation. A short Web Audio recording of rapid edits contained the paired note cue. The probe observed no new starts after mute. Physical touch, speaker output, screen-reader speech and sustained hardware frame pacing remain unverified. A useful next test would be to watch first-time players discover the partial-mark workflow without instructions.

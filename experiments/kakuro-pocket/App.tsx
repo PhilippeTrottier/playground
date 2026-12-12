@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { updateQuery, useQueryString } from '../../src/shared/query-state.ts';
-import { act, cellRuns, conflicts, createGame, isComplete, runProblem } from './core.ts';
+import { act, cellRuns, conflicts, createGame, emptySumCells, isComplete, noteState, runProblem } from './core.ts';
 import type { Action, Game, Run } from './core.ts';
 import { PocketAudio } from './audio.ts';
 import type { Sound } from './audio.ts';
@@ -135,6 +135,9 @@ function PuzzleDesk({ session, number, onChange, onSound, onNew }: { session: Se
   const complete = isComplete(puzzle, game);
   const runs = cellRuns(puzzle, game.selected);
   const activeRun = runs.find((run) => run.direction === game.direction)!;
+  const emptyCells = emptySumCells(puzzle, game);
+  const targets = game.wholeSum ? emptyCells : [game.selected];
+  const canGroup = game.pencil && emptyCells.length >= 2;
   const bad = conflicts(puzzle, game.values);
   const problems = puzzle.runs.filter((run) => runProblem(run, game.values));
   const problemRun = problems.includes(activeRun) ? activeRun : runs.find((run) => problems.includes(run));
@@ -150,8 +153,9 @@ function PuzzleDesk({ session, number, onChange, onSound, onNew }: { session: Se
       if (!complete && isComplete(puzzle, next)) onSound('win');
       else if (conflicts(puzzle, next.values).size > bad.size) onSound('conflict');
       else if (completedSums(next) > completedSums(game)) onSound('sum');
-      else onSound(action.type === 'digit' ? (game.pencil ? 'note' : 'write') : action.type === 'restart' ? 'turn' : action.type === 'undo' ? 'undo' : 'erase');
-    } else if (action.type === 'pencil') onSound('note');
+      else if (action.type === 'digit') onSound(game.wholeSum ? 'markSum' : game.pencil ? 'note' : 'write');
+      else onSound(action.type === 'restart' ? 'turn' : action.type === 'undo' ? 'undo' : 'erase');
+    } else if (action.type === 'pencil' || action.type === 'wholeSum') onSound('note');
     if (focus) {
       const button = squareButtons.current.get(next.selected);
       button?.focus({ preventScroll: true });
@@ -171,12 +175,18 @@ function PuzzleDesk({ session, number, onChange, onSound, onNew }: { session: Se
     else if (/^[1-9]$/.test(key)) action = { type: 'digit', digit: Number(key) };
     else if (key === 'backspace' || key === 'delete' || key === '0') action = { type: 'erase' };
     else if (key === 'n') action = { type: 'pencil' };
+    else if (key === 's' && canGroup) action = { type: 'wholeSum' };
     else if (key === 'arrowright') action = { type: 'move', dx: 1, dy: 0 };
     else if (key === 'arrowleft') action = { type: 'move', dx: -1, dy: 0 };
     else if (key === 'arrowdown') action = { type: 'move', dx: 0, dy: 1 };
     else if (key === 'arrowup') action = { type: 'move', dx: 0, dy: -1 };
     else if (key === 'escape' && confirming) cancelClear();
-    if (action) { event.preventDefault(); dispatch(action, true); }
+    else if (key === 'escape' && game.wholeSum) action = { type: 'wholeSum' };
+    if (action) {
+      event.preventDefault();
+      if (event.repeat && (action.type === 'digit' || action.type === 'pencil' || action.type === 'wholeSum')) return;
+      dispatch(action, true);
+    }
   }
   function sumCard(run: Run) {
     const sum = run.cells.reduce((value, cell) => value + game.values[cell]!, 0);
@@ -193,6 +203,7 @@ function PuzzleDesk({ session, number, onChange, onSound, onNew }: { session: Se
     );
   }
   const selectedNotes = notesAt(game, game.selected);
+  const hasPartialMarks = game.wholeSum && digits.some((digit) => noteState(game, targets, digit) === 'mixed');
   let status = filled ? `${filled} of ${total} squares filled.` : 'Choose a square, then enter a digit.';
   if (game.pencil) {
     status = selectedNotes.length ? `Pencil notes · ${selectedNotes.join(', ')}` : 'Tap a digit to add a pencil note.';
@@ -201,6 +212,10 @@ function PuzzleDesk({ session, number, onChange, onSound, onNew }: { session: Se
   if (game.notice) status = game.notice;
   if (problemRun) status = `${problemRun.direction === 'across' ? 'Across' : 'Down'} ${problemRun.target} · ${runProblem(problemRun, game.values)}`;
   else if (problems.length) status = `${problems.length === 1 ? '1 sum needs' : `${problems.length} sums need`} attention. Select a ! square.`;
+  if (game.wholeSum) {
+    const guide = hasPartialMarks ? 'Tap − to mark all, ✓ to remove all.' : 'Tap a digit to mark all.';
+    status = `${targets.length} squares · ${game.notice || guide}`;
+  }
   if (complete) status = `Page ${String(number).padStart(2, '0')} complete!`;
 
   return (
@@ -219,6 +234,7 @@ function PuzzleDesk({ session, number, onChange, onSound, onNew }: { session: Se
                 );
                 const cellClues = cellRuns(puzzle, cell);
                 const selected = cell === game.selected;
+                const grouped = game.wholeSum && targets.includes(cell);
                 const inActive = activeRun.cells.includes(cell);
                 const crossing = !inActive && runs.some((run) => run.cells.includes(cell));
                 const noteDigits = selected ? selectedNotes : notesAt(game, cell);
@@ -226,9 +242,9 @@ function PuzzleDesk({ session, number, onChange, onSound, onNew }: { session: Se
                 return (
                   <button type="button" key={cell}
                     ref={(element) => { if (element) squareButtons.current.set(cell, element); else squareButtons.current.delete(cell); }}
-                    className={`${styles['square']} ${selected ? styles['selected'] : ''} ${inActive ? styles['inRun'] : ''} ${crossing ? styles['crossing'] : ''} ${bad.has(cell) ? styles['conflict'] : ''}`}
-                    aria-label={label} aria-pressed={selected} tabIndex={selected ? 0 : -1}
-                    onClick={() => dispatch({ type: 'select', cell, direction: selected ? (game.direction === 'across' ? 'down' : 'across') : game.direction })}>
+                    className={`${styles['square']} ${selected && !game.wholeSum ? styles['selected'] : ''} ${inActive ? styles['inRun'] : ''} ${crossing ? styles['crossing'] : ''} ${bad.has(cell) ? styles['conflict'] : ''} ${grouped ? styles['grouped'] : ''}`}
+                    aria-label={grouped ? `${label}. Marking whole sum` : label} aria-pressed={game.wholeSum ? grouped : selected} tabIndex={selected ? 0 : -1}
+                    onClick={() => dispatch({ type: 'select', cell, direction: selected && !game.wholeSum ? (game.direction === 'across' ? 'down' : 'across') : game.direction })}>
                     {game.values[cell] ? <span className={styles['digit']} key={game.values[cell]}>{game.values[cell]}</span> : <span className={styles['notes']} aria-hidden="true">{digits.map((value) => <span key={value}>{noteDigits.includes(value) ? value : ''}</span>)}</span>}
                     {bad.has(cell) && <span className={styles['conflictMark']} aria-hidden="true">!</span>}
                   </button>
@@ -242,29 +258,38 @@ function PuzzleDesk({ session, number, onChange, onSound, onNew }: { session: Se
         <section className={styles['controls']} aria-label="Puzzle controls">
           <div className={styles['deskHeading']}><h2>Crossing sums</h2><span className={styles['levelBadge']}>{levelLabel(session.difficulty)}</span></div>
           <div className={styles['sumReadout']}>{runs.map(sumCard)}</div>
-          <div className={styles['keypad']} role="group" aria-label={game.pencil ? 'Pencil note digits' : 'Enter a digit'}>
+          <div className={styles['keypad']} role="group" aria-label={game.wholeSum ? `Notes for ${targets.length} empty squares in ${game.direction} ${activeRun.target}` : game.pencil ? 'Pencil note digits' : 'Enter a digit'}>
             {digits.map((digit) => {
-              const marked = selectedNotes.includes(digit);
+              const marked = noteState(game, targets, digit);
               return (
                 <button type="button" key={digit} className={`${styles['numberKey']} ${game.pencil ? styles['pencilKey'] : ''}`}
-                  aria-label={`${game.pencil ? 'Toggle note' : 'Enter'} ${digit}`}
+                  aria-label={game.wholeSum ? `Toggle note ${digit} in all ${targets.length} squares` : `${game.pencil ? 'Toggle note' : 'Enter'} ${digit}`}
+                  aria-description={marked === 'mixed' ? 'Add this note to the remaining squares.' : undefined}
                   aria-pressed={game.pencil ? marked : undefined} disabled={complete}
                   onClick={() => dispatch({ type: 'digit', digit })}>
-                  {digit}{game.pencil && marked && <Icon name="check" />}
+                  {digit}{game.pencil && marked === true && <Icon name="check" />}
+                  {marked === 'mixed' && <span className={styles['mixed']} aria-hidden="true">−</span>}
                 </button>
               );
             })}
-            <button type="button" className={styles['eraseKey']} aria-label="Erase selected square" disabled={complete || (!game.values[game.selected] && !game.notes[game.selected])} onClick={() => dispatch({ type: 'erase' })}><Icon name="erase" /><span>Erase</span></button>
+            <button type="button" className={styles['eraseKey']} aria-label={game.wholeSum ? 'Erase notes in highlighted sum' : 'Erase selected square'} disabled={complete || !targets.some((cell) => game.values[cell] || game.notes[cell])} onClick={() => dispatch({ type: 'erase' })}>
+              <Icon name="erase" /><span>{game.wholeSum ? 'Erase sum notes' : 'Erase'}</span>
+              {game.wholeSum && <b aria-hidden="true">×{targets.length}</b>}
+            </button>
           </div>
           <div className={styles['toolRow']}>
             <button type="button" aria-label="Pencil notes" aria-pressed={game.pencil} aria-keyshortcuts="N" disabled={complete} onClick={() => dispatch({ type: 'pencil' })}><Icon name="pencil" /><span>Pencil</span></button>
             <button type="button" disabled={!game.history.length} onClick={() => dispatch({ type: 'undo' })}><Icon name="undo" /><span>Undo</span></button>
             <button ref={clearButton} type="button" aria-label="Clear current puzzle" aria-expanded={confirming} onClick={() => setConfirming(!confirming)}><Icon name="restart" /><span>Clear</span></button>
           </div>
-          <p className={styles['keyboardNote']}>Arrows to move · 1–9 to write · N for notes<br />Delete to erase · Ctrl/⌘ Z to undo</p>
-          <div className={`${styles['status']} ${complete ? styles['statusWin'] : ''} ${problems.length ? styles['statusProblem'] : ''}`}>
+          <p className={styles['keyboardNote']}>{canGroup ? 'S for whole sum · Esc for one square · N for ink' : 'Arrows to move · 1–9 to write · N for notes'}<br />Delete to erase · Ctrl/⌘ Z to undo</p>
+          <div className={`${styles['status']} ${complete ? styles['statusWin'] : ''} ${problems.length && !game.wholeSum ? styles['statusProblem'] : ''}`}>
             {confirming ? <div className={styles['confirmation']}><span>Clear entries & notes?</span><button type="button" onClick={() => dispatch({ type: 'restart' }, true)}>Clear</button><button type="button" onClick={cancelClear}>Cancel</button></div> : <>
               <p role="status">{complete && <Icon name="check" />}{status}</p>
+              {canGroup && <button type="button" className={styles['wholeSum']} aria-label={`Whole sum, ${game.direction} ${activeRun.target}, ${emptyCells.length} empty squares`}
+                aria-pressed={game.wholeSum} aria-keyshortcuts="S" onClick={() => dispatch({ type: 'wholeSum' })}>
+                <span aria-hidden="true">{game.direction === 'across' ? '→' : '↓'} {activeRun.target}</span> Whole sum
+              </button>}
               {complete && <button type="button" className={styles['nextPage']} onClick={onNew}>New page <span aria-hidden="true">→</span></button>}
             </>}
           </div>

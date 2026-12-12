@@ -22,6 +22,7 @@ export interface Game extends Page {
   selected: number;
   direction: Direction;
   pencil: boolean;
+  wholeSum: boolean;
   history: readonly Page[];
   revision: number;
   notice: string;
@@ -30,7 +31,7 @@ export type Action =
   | { type: 'select'; cell: number; direction?: Direction }
   | { type: 'move'; dx: number; dy: number }
   | { type: 'digit'; digit: number }
-  | { type: 'erase' | 'pencil' | 'undo' | 'restart' };
+  | { type: 'erase' | 'pencil' | 'wholeSum' | 'undo' | 'restart' };
 
 /** The zero border holds the triangular sum clues; zero inside a page is a block. */
 export function makePuzzle(name: string, mood: string, rows: readonly (readonly number[])[]): Puzzle {
@@ -101,10 +102,21 @@ export function cellRuns(puzzle: Puzzle, cell: number): readonly Run[] {
   return puzzle.runs.filter((run) => run.cells.includes(cell));
 }
 
+export function emptySumCells(puzzle: Puzzle, game: Game): readonly number[] {
+  const run = cellRuns(puzzle, game.selected).find((item) => item.direction === game.direction);
+  return run?.cells.filter((cell) => !game.values[cell]) ?? [];
+}
+
+export function noteState(game: Game, cells: readonly number[], digit: number): boolean | 'mixed' {
+  const marked = cells.filter((cell) => game.notes[cell]! & (1 << digit)).length;
+  if (!marked) return false;
+  return marked === cells.length ? true : 'mixed';
+}
+
 export function createGame(puzzle: Puzzle): Game {
   return {
     values: puzzle.solution.map(() => 0), notes: puzzle.solution.map(() => 0),
-    selected: puzzle.solution.findIndex(Boolean), direction: 'across', pencil: false,
+    selected: puzzle.solution.findIndex(Boolean), direction: 'across', pencil: false, wholeSum: false,
     history: [], revision: 0, notice: '',
   };
 }
@@ -119,7 +131,7 @@ function commit(game: Game, values: readonly number[], notes: readonly number[],
 export function act(puzzle: Puzzle, game: Game, action: Action): Game {
   if (action.type === 'select') {
     if (!Number.isInteger(action.cell) || !puzzle.solution[action.cell]) return game;
-    return { ...game, selected: action.cell, direction: action.direction ?? game.direction, notice: '' };
+    return { ...game, selected: action.cell, direction: action.direction ?? game.direction, wholeSum: false, notice: '' };
   }
   if (action.type === 'move') {
     if (![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([x, y]) => x === action.dx && y === action.dy)) return game;
@@ -127,39 +139,51 @@ export function act(puzzle: Puzzle, game: Game, action: Action): Game {
     let y = Math.floor(game.selected / puzzle.width) + action.dy;
     while (x >= 0 && x < puzzle.width && y >= 0 && y < puzzle.height) {
       const cell = y * puzzle.width + x;
-      if (puzzle.solution[cell]) return { ...game, selected: cell, direction: action.dx ? 'across' : 'down', notice: '' };
+      if (puzzle.solution[cell]) return { ...game, selected: cell, direction: action.dx ? 'across' : 'down', wholeSum: false, notice: '' };
       x += action.dx;
       y += action.dy;
     }
     return game;
   }
-  if (action.type === 'pencil') return { ...game, pencil: !game.pencil, notice: game.pencil ? 'Ink mode. Digits fill a square.' : 'Pencil mode. Digits toggle small notes.' };
+  if (action.type === 'pencil') return { ...game, pencil: !game.pencil, wholeSum: false, notice: game.pencil ? 'Ink mode. Digits fill a square.' : 'Pencil mode. Tap digits to mark this square.' };
+  if (action.type === 'wholeSum') {
+    if (!game.pencil || emptySumCells(puzzle, game).length < 2) return game;
+    return { ...game, wholeSum: !game.wholeSum, notice: '' };
+  }
   if (action.type === 'restart') return { ...createGame(puzzle), revision: game.revision + 1, notice: 'Fresh page. All entries and notes cleared.' };
   if (action.type === 'undo') {
     const previous = game.history.at(-1);
-    return previous ? { ...game, ...previous, history: game.history.slice(0, -1), revision: game.revision + 1, notice: 'Last edit undone.' } : game;
+    if (!previous) return game;
+    const next = { ...game, ...previous, history: game.history.slice(0, -1), revision: game.revision + 1, notice: 'Last edit undone.' };
+    if (next.wholeSum && emptySumCells(puzzle, next).length < 2) next.wholeSum = false;
+    return next;
   }
   if (isComplete(puzzle, game)) return game;
   const cell = game.selected;
   if (!puzzle.solution[cell]) return game;
+  const cells = game.wholeSum ? emptySumCells(puzzle, game) : [cell];
   const values = [...game.values];
   const notes = [...game.notes];
   if (action.type === 'erase') {
-    if (!values[cell] && !notes[cell]) return game;
-    values[cell] = 0;
-    notes[cell] = 0;
-    return commit(game, values, notes, 'Square erased.');
+    if (!cells.some((index) => values[index] || notes[index])) return game;
+    for (const index of cells) {
+      values[index] = 0;
+      notes[index] = 0;
+    }
+    return commit(game, values, notes, game.wholeSum ? 'Sum notes erased.' : 'Square erased.');
   }
   if (action.type !== 'digit' || !Number.isInteger(action.digit) || action.digit < 1 || action.digit > 9) return game;
   if (game.pencil) {
-    if (values[cell]) return { ...game, notice: 'Erase this square before adding pencil notes.' };
-    notes[cell] = notes[cell]! ^ (1 << action.digit);
-  } else {
-    if (values[cell] === action.digit) return game;
-    values[cell] = action.digit;
-    notes[cell] = 0;
+    if (!game.wholeSum && values[cell]) return { ...game, notice: 'Erase this square before adding pencil notes.' };
+    const remove = noteState(game, cells, action.digit) === true;
+    const bit = 1 << action.digit;
+    for (const index of cells) notes[index] = remove ? notes[index]! & ~bit : notes[index]! | bit;
+    return commit(game, game.values, notes, `Note ${action.digit} ${remove ? 'removed' : 'added'}.`);
   }
-  return commit(game, values, notes, game.pencil ? `Note ${action.digit} ${notes[cell] & (1 << action.digit) ? 'added' : 'removed'}.` : `${action.digit} written.`);
+  if (values[cell] === action.digit) return game;
+  values[cell] = action.digit;
+  notes[cell] = 0;
+  return commit(game, values, notes, `${action.digit} written.`);
 }
 
 /** Solver uses only the sum clues and the supplied entries, never the answer digits. */

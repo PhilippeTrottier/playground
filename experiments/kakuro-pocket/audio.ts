@@ -1,7 +1,7 @@
-export type Sound = 'write' | 'note' | 'erase' | 'undo' | 'turn' | 'conflict' | 'sum' | 'win';
+export type Sound = 'write' | 'note' | 'markSum' | 'erase' | 'undo' | 'turn' | 'conflict' | 'sum' | 'win';
 
 const scores: Record<Sound, readonly number[]> = {
-  write: [440], note: [660], erase: [260], undo: [330, 294], turn: [330, 440],
+  write: [440], note: [660], markSum: [660, 880], erase: [260], undo: [330, 294], turn: [330, 440],
   conflict: [147, 139], sum: [523, 659], win: [523, 659, 784, 1047],
 };
 
