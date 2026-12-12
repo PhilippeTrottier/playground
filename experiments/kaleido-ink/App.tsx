@@ -41,6 +41,27 @@ const DrawingStroke = memo(function DrawingStroke({ stroke, id }: { stroke: Stro
   );
 });
 
+const starters = patterns.map((name) => ({ name, strokes: starterDrawing(name) }));
+
+// Heavier lines keep the same geometry legible at icon size.
+const PatternPreview = memo(function PatternPreview({ name, strokes }: (typeof starters)[number]) {
+  return (
+    <svg viewBox="-460 -460 920 920" aria-hidden="true">
+      {strokes.map((stroke, index) => {
+        const id = `preview-${name}-${index}`;
+        return (
+          <g key={id} stroke={stroke.color} strokeWidth={stroke.width * 5}>
+            <defs><path id={id} d={pathData(stroke.points)} /></defs>
+            {copyTransforms(stroke).map((transform) => (
+              <use key={transform} href={`#${id}`} transform={transform} />
+            ))}
+          </g>
+        );
+      })}
+    </svg>
+  );
+});
+
 interface ActiveStroke {
   source: number | 'keyboard';
   stroke: Stroke;
@@ -48,13 +69,13 @@ interface ActiveStroke {
 }
 
 export function App() {
-  const [history, setHistory] = useState(() => newHistory(starterDrawing()));
+  const [history, setHistory] = useState(() => newHistory(starters[0]?.strokes));
   const [brush, setBrush] = useState<Brush>(defaultBrush);
   const [liveStroke, setLiveStroke] = useState<Stroke | null>(null);
   const [guides, setGuides] = useState(false);
   const [cursor, setCursor] = useState<Point>({ x: 220, y: -65 });
   const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
+  const [keyboardCursor, setKeyboardCursor] = useState(false);
   const [notice, setNotice] = useState('Export to keep your drawing before leaving.');
   const [immersed, setImmersed] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
@@ -139,11 +160,12 @@ export function App() {
     }
   }
 
-  function loadPattern(pattern: (typeof patterns)[number]): void {
+  function loadPattern(pattern: (typeof starters)[number]): void {
+    if (history.strokes === pattern.strokes) return;
     cancelStroke();
-    setHistory((previous) => replaceDrawing(previous, starterDrawing(pattern)));
+    setHistory((previous) => replaceDrawing(previous, pattern.strokes));
     setRevision((previous) => previous + 1);
-    setNotice(pattern + ' loaded. Undo restores your previous drawing.');
+    setNotice(pattern.name + ' loaded. Undo restores your previous drawing.');
   }
 
   function beginStroke(source: ActiveStroke['source'], point: Point, time: number): void {
@@ -203,6 +225,7 @@ export function App() {
     if (!event.isPrimary || event.button !== 0 || active.current) return;
     event.preventDefault();
     event.currentTarget.focus({ preventScroll: true });
+    setKeyboardCursor(false);
     const point = clientPoint(event);
     setCursor(point);
     beginStroke(event.pointerId, point, event.timeStamp);
@@ -210,10 +233,11 @@ export function App() {
   }
 
   function pointerMove(event: PointerEvent<HTMLDivElement>): void {
-    if (!event.isPrimary) return;
+    if (!event.isPrimary || active.current?.source === 'keyboard') return;
     const point = clientPoint(event);
     setCursor(point);
-    setHovered(true);
+    setKeyboardCursor(false);
+    setHovered(event.pointerType !== 'touch');
     if (active.current?.source !== event.pointerId) return;
     const samples = event.nativeEvent.getCoalescedEvents?.() ?? [];
     extendStroke((samples.length ? samples : [event]).map(clientPoint), event.timeStamp);
@@ -238,6 +262,7 @@ export function App() {
     if (direction || event.key === 'Home') {
       event.preventDefault();
       if (active.current && active.current.source !== 'keyboard') return;
+      setKeyboardCursor(true);
       const step = event.shiftKey ? 2 : 12;
       const next = constrainPoint(direction
         ? { x: cursor.x + direction.x * step, y: cursor.y + direction.y * step }
@@ -246,7 +271,8 @@ export function App() {
       if (active.current) extendStroke([next], event.timeStamp);
     } else if (event.key === ' ') {
       event.preventDefault();
-      if (event.repeat) return;
+      if (event.repeat || (active.current && active.current.source !== 'keyboard')) return;
+      setKeyboardCursor(true);
       if (active.current?.source === 'keyboard') finishStroke();
       else if (!active.current) beginStroke('keyboard', cursor, event.timeStamp);
     } else if (event.key === 'Escape') {
@@ -350,12 +376,11 @@ export function App() {
             onLostPointerCapture={() => {
               if (typeof active.current?.source === 'number') cancelStroke();
             }}
-            onPointerEnter={() => setHovered(true)}
             onPointerLeave={() => setHovered(false)}
             onKeyDown={keyboardDraw}
-            onFocus={() => setFocused(true)}
+            onFocus={(event) => setKeyboardCursor(event.currentTarget.matches(':focus-visible'))}
             onBlur={() => {
-              setFocused(false);
+              setKeyboardCursor(false);
               if (active.current?.source === 'keyboard') finishStroke();
             }}
           >
@@ -387,7 +412,7 @@ export function App() {
                 ))}
                 {liveStroke && <DrawingStroke stroke={liveStroke} id="mark-live" />}
               </g>
-              {(hovered || focused) && (
+              {(hovered || keyboardCursor || drawing) && (
                 <g className={styles['cursors']} stroke={brush.color} fill="none">
                   {copyTransforms(brush).map((transform, index) => (
                     <circle
@@ -403,7 +428,7 @@ export function App() {
                 <path d="M-5 0H5M0-5V5" />
               </g>
             </svg>
-            {!history.strokes.length && !drawing && (
+            {!history.strokes.length && !drawing && !keyboardCursor && (
               <div className={styles['empty']}>
                 <Icon name="spark" /><span>Draw on the sheet.</span>
                 <small>Drag, tap, or use the keyboard.</small>
@@ -412,7 +437,8 @@ export function App() {
             {revision > 0 && <span key={revision} className={styles['ripple']} aria-hidden="true" />}
           </div>
           <p id="drawing-help" className={styles['drawingHint']}>
-            Drag to draw.<span>{copies} copies · {history.strokes.length} {history.strokes.length === 1 ? 'stroke' : 'strokes'}</span>
+            {keyboardCursor ? (drawing ? 'Space to finish · Esc to cancel' : 'Arrows to move · Space to draw') : 'Drag to draw.'}
+            <span>{copies} copies · {history.strokes.length} {history.strokes.length === 1 ? 'stroke' : 'strokes'}</span>
           </p>
           <p id="keyboard-help" className={styles['srOnly']}>
             Keyboard: arrows move the cursor, Shift moves finely, Space starts or ends a stroke,
@@ -482,13 +508,17 @@ export function App() {
               <span className={styles['switch']} aria-hidden="true" />
             </button>
           </div>
-          <details className={styles['patterns']}>
-            <summary>Starting patterns</summary>
-            <div>{patterns.map((pattern) => (
-              <button type="button" key={pattern} disabled={drawing} onClick={() => loadPattern(pattern)}>{pattern}</button>
+          <fieldset className={styles['patterns']}>
+            <legend>Starting patterns <span>Replace sheet · Undo to restore</span></legend>
+            <div>{starters.map((pattern) => (
+              <button type="button" key={pattern.name} disabled={drawing}
+                aria-pressed={history.strokes === pattern.strokes}
+                onClick={() => loadPattern(pattern)}>
+                <PatternPreview {...pattern} />
+                {pattern.name}
+              </button>
             ))}</div>
-            <p>Replaces the sheet. Undo restores your drawing.</p>
-          </details>
+          </fieldset>
           <div className={styles['exports']}>
             <button
               type="button" className={styles['savePng']}

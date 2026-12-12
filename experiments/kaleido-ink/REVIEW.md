@@ -20,3 +20,9 @@ This review adds fullscreen with an expanded-view fallback, a bounded two-tone v
 The headless Windows default audio output left AudioContext.currentTime at zero. Signal verification therefore selected Chromium's silent sink in the test harness and sampled the production graph with an analyser; production code still uses the normal output device. No speaker/headphone listening was available, so audible balance and timbre remain a human review item. Touch/mobile checks are emulation; no physical pen, iOS fullscreen, device suspension, high-DPR phone, or physical display timing was verified. The art remains a static drawing between gestures; it deliberately does not drift or animate completed marks. The three starters are authored compositions, with variation continuing through manual drawing and per-stroke tools rather than random recoloring.
 
 No shared-site changes are proposed by this review.
+
+## Pattern picker and cursor review
+
+The three previews reuse each starter’s paths and mirrored copies with heavier lines at thumbnail size. Only an untouched starter is marked as current. Selecting it again leaves undo and redo intact. Adding a stroke clears the highlight and Undo can restore it.
+
+Fresh headless Chromium checks at 1366×768, 1024×620, 390×844, 375×812, 844×390 and 320×568 covered switching patterns, restoring Orbits, adding mouse or emulated touch marks, and keeping a keyboard stroke on course while moving the mouse. The downloaded SVG retained that stroke without any preview definitions. At 320×568 the tools still scroll vertically. This pass did not evaluate physical touch, pen hardware or sound output.
