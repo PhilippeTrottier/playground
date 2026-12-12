@@ -115,6 +115,7 @@ describe('Minesweeper production rules', () => {
     );
     expect(readSettings('?level=bad&seed=-1&open=99999')).toEqual({
       difficulty: 'meadow',
+      noGuess: false,
       seed: 38239,
       opening: null,
     });

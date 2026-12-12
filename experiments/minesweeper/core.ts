@@ -1,3 +1,5 @@
+import { proveOpening } from './logic.ts';
+
 export const difficulties = {
   meadow: { width: 9, height: 9, mines: 10, title: 'Meadow' },
   hillside: { width: 16, height: 16, mines: 40, title: 'Hillside' },
@@ -6,6 +8,7 @@ export const difficulties = {
 export type Difficulty = keyof typeof difficulties;
 export interface Settings {
   difficulty: Difficulty;
+  noGuess: boolean;
   seed: number;
   opening: number | null;
 }
@@ -17,6 +20,7 @@ export interface Cell {
 }
 export interface Game {
   difficulty: Difficulty;
+  noGuess: boolean;
   width: number;
   height: number;
   mines: number;
@@ -44,6 +48,7 @@ export function readSettings(search: string): Settings {
   const { width, height } = difficulties[difficulty];
   return {
     difficulty,
+    noGuess: params.get('mode') === 'logic',
     seed,
     opening: opening !== null && opening < width * height ? opening : null,
   };
@@ -74,10 +79,11 @@ export function neighbors(index: number, width: number, height: number): number[
   return result;
 }
 
-export function createGame(difficulty: Difficulty, seed: number): Game {
+export function createGame(difficulty: Difficulty, seed: number, noGuess = false): Game {
   const { width, height, mines } = difficulties[difficulty];
   return {
     difficulty,
+    noGuess,
     width,
     height,
     mines,
@@ -96,22 +102,47 @@ export function createGame(difficulty: Difficulty, seed: number): Game {
   };
 }
 
-function plant(game: Game, opening: number): void {
-  const excluded = new Set([opening, ...neighbors(opening, game.width, game.height)]);
-  const positions = game.cells.map((_, index) => index).filter((index) => !excluded.has(index));
-  const next = random(game.seed);
+function shuffle(positions: number[], next: () => number): void {
   for (let i = positions.length - 1; i > 0; i--) {
     const other = Math.floor(next() * (i + 1));
     const held = positions[i];
     positions[i] = positions[other] ?? 0;
     positions[other] = held ?? 0;
   }
-  for (const index of positions.slice(0, game.mines)) {
+}
+
+// Try the classic shuffle first. Rejected layouts consume the next part of
+// the seeded stream, independent of player flags, timing and device speed.
+function selectLayout(game: Game, opening: number, around: number[][], seed: number): number[] | null {
+  const excluded = new Set([opening, ...around[opening]!]);
+  const positions = around.map((_, index) => index).filter((index) => !excluded.has(index));
+  const next = random(seed);
+  const mined = new Uint8Array(around.length);
+  const uncover = (index: number) => around[index]!.reduce((count, i) => count + mined[i]!, 0);
+  for (let attempt = 0; attempt < 256; attempt++) {
+    shuffle(positions, next);
+    const layout = positions.slice(0, game.mines);
+    if (!game.noGuess) return layout;
+    mined.fill(0);
+    for (const i of layout) mined[i] = 1;
+    if (proveOpening(around, game.mines, opening, uncover)) return layout;
+  }
+  return null;
+}
+
+function plant(game: Game, opening: number): void {
+  const around = game.cells.map((_, i) => neighbors(i, game.width, game.height));
+  // Seed zero is exhaustively checked at every possible opening as a
+  // bounded fallback. It goes through the same proof as any other seed.
+  const layout = selectLayout(game, opening, around, game.seed)
+    ?? selectLayout(game, opening, around, 0);
+  if (!layout) throw new Error('Could not find a deduction-only opening.');
+  for (const index of layout) {
     const cell = game.cells[index];
     if (cell) cell.mine = true;
   }
   game.cells.forEach((cell, index) => {
-    cell.adjacent = neighbors(index, game.width, game.height).filter(
+    cell.adjacent = around[index]!.filter(
       (neighbor) => game.cells[neighbor]?.mine,
     ).length;
   });
@@ -188,7 +219,7 @@ export function act(current: Game, action: Action): Game {
 }
 
 export function startSession(settings: Settings): Game {
-  const game = createGame(settings.difficulty, settings.seed);
+  const game = createGame(settings.difficulty, settings.seed, settings.noGuess);
   return settings.opening === null ? game : act(game, { type: 'reveal', index: settings.opening });
 }
 

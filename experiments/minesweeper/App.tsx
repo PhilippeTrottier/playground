@@ -13,7 +13,7 @@ import {
 } from './core.ts';
 import type { Action, Difficulty, Settings, VisibleCell } from './core.ts';
 import { MineAudio } from './audio.ts';
-import { actionFeedback, inspectNumber, nextCell } from './feedback.ts';
+import { actionFeedback, compareNumbers, inspectNumber, nextCell } from './feedback.ts';
 import type { SoundCue } from './feedback.ts';
 import styles from './styles.module.css';
 
@@ -54,8 +54,10 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
   expanded: boolean;
 }) {
   const [game, setGame] = useState(() => startSession(settings));
-  const [mode, setMode] = useState<'reveal' | 'flag'>('reveal');
+  const [mode, setMode] = useState<'reveal' | 'flag' | 'compare'>('reveal');
+  const [pair, setPair] = useState<number[]>([]);
   const [paused, setPaused] = useState(false);
+  const [confirmSwitch, setConfirmSwitch] = useState(false);
   const [focus, setFocus] = useState(settings.opening ?? 0);
   const [inspection, setInspection] = useState<number | null>(null);
   const [blocked, setBlocked] = useState('');
@@ -65,7 +67,9 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
   const playing = game.status === 'playing';
   const ended = game.status === 'won' || game.status === 'lost';
   const visible = visibleCells(game);
-  const preview = playing && !paused && inspection !== null
+  const comparison = playing && !paused && mode === 'compare'
+    ? compareNumbers(visible, game.width, pair) : null;
+  const preview = playing && !paused && !comparison && inspection !== null
     ? inspectNumber(visible, game.width, inspection) : null;
   const highlighted = new Set(feedback?.cells);
   const flags = game.cells.filter((cell) => cell.flagged).length;
@@ -97,8 +101,36 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
     };
   }, [playing, paused]);
 
+  function chooseMode(next: typeof mode) {
+    setMode(next);
+    setPair([]);
+    inspect(null);
+    setConfirmSwitch(false);
+    if (next === 'compare') sound('compare');
+  }
+
+  function compare(index: number) {
+    const group = inspectNumber(visible, game.width, index);
+    const valid = !!group?.covered.length;
+    const cue = valid ? 'compare' : 'reject';
+    sound(cue);
+    setFeedback((previous) => ({ cue, origin: index, cells: [index], id: (previous?.id ?? 0) + 1 }));
+    if (!valid) {
+      setBlocked('Choose a number touching a covered square.');
+      return;
+    }
+    setBlocked('');
+    setPair(pair.includes(index) ? pair.filter((i) => i !== index)
+      : pair.length < 2 ? [...pair, index] : [index]);
+  }
+
   function perform(action: Action): void {
     if (paused || ended) return;
+    setConfirmSwitch(false);
+    if (comparison) {
+      compare(action.index);
+      return;
+    }
     const next = act(game, action);
     const response = actionFeedback(game, next, action);
     setFeedback((previous) => ({ ...response, id: (previous?.id ?? 0) + 1 }));
@@ -118,6 +150,7 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
   }
 
   function keyboard(event: KeyboardEvent<HTMLButtonElement>, index: number): void {
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
     if (event.key.toLowerCase() === 'f') {
       event.preventDefault();
       perform({ type: 'flag', index });
@@ -134,6 +167,7 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
     updateQuery(
       {
         seed: String(settings.seed),
+        mode: settings.noGuess ? 'logic' : null,
         level: settings.difficulty === 'meadow' ? null : settings.difficulty,
         open: game.opening === null ? null : String(game.opening),
       },
@@ -151,8 +185,19 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
     }
   }
 
+  function switchRules() {
+    sound('restart');
+    updateQuery({
+      mode: settings.noGuess ? null : 'logic',
+      seed: game.moves ? newSeed() : String(game.seed),
+      open: null,
+    }, 'push');
+  }
+
   function replayBoard() {
+    setConfirmSwitch(false);
     setGame(startSession({ ...settings, opening: game.opening }));
+    if (mode === 'compare') chooseMode('reveal');
     setPaused(false);
     setFocus(game.opening ?? 0);
     setFeedback(null);
@@ -164,6 +209,7 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
   }
 
   function togglePause() {
+    setConfirmSwitch(false);
     setInspection(null);
     setBlocked('');
     sound(paused ? 'resume' : 'pause');
@@ -181,20 +227,59 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
     if (game.status === 'lost') return 'Mine hit. Replay or choose a new board.';
     if (preview) return preview.message;
     if (blocked) return blocked;
+    if (comparison) return comparison.message;
     if (mode === 'flag') return 'Flag mode · Mark or unmark a covered square.';
     if (game.status === 'ready') return 'Your first reveal and its neighbors are safe.';
-    return 'Numbers count nearby mines, including diagonals.';
+    return settings.noGuess
+      ? 'Compare nearby numbers and count mines left.'
+      : 'Numbers count nearby mines, including diagonals.';
   }
 
   return (
     <>
+      <div className={styles['rules']}>
+        <div className={styles['mode']} role="group" aria-label="Board rules">
+          {[false, true].map((noGuess) => {
+            const selected = settings.noGuess === noGuess;
+            const title = noGuess ? 'No guess' : 'Classic';
+            return (
+              <button
+                key={title}
+                aria-pressed={selected}
+                onClick={() => {
+                  if (selected) setConfirmSwitch(false);
+                  else if (game.moves && !ended) setConfirmSwitch(true);
+                  else switchRules();
+                }}
+              >
+                {title}
+              </button>
+            );
+          })}
+        </div>
+        {confirmSwitch ? (
+          <div className={styles['confirm']} role="group" aria-label="Changing rules resets the board">
+            <button className={styles['primary']} onClick={switchRules}>
+              {settings.noGuess ? 'Start classic' : 'Start no guess'}
+            </button>
+            <button onClick={() => setConfirmSwitch(false)}>Cancel</button>
+          </div>
+        ) : (
+          <span>{comparison
+            ? 'Stripes mark shared squares. Counts assume correct flags.'
+            : settings.noGuess ? 'Every board has a logical solution.' : 'Some boards need a guess.'}</span>
+        )}
+      </div>
       <div className={styles['gameBar']}>
         <div className={styles['mode']} role="group" aria-label="Cell action">
-          <button aria-pressed={mode === 'reveal'} onClick={() => { inspect(null); setMode('reveal'); }}>
+          <button aria-pressed={mode === 'reveal'} onClick={() => chooseMode('reveal')}>
             Reveal
           </button>
-          <button aria-pressed={mode === 'flag'} onClick={() => { inspect(null); setMode('flag'); }}>
+          <button aria-pressed={mode === 'flag'} onClick={() => chooseMode('flag')}>
             ⚑ Flag
+          </button>
+          <button disabled={!playing || paused} aria-pressed={mode === 'compare'} onClick={() => chooseMode('compare')}>
+            Compare
           </button>
         </div>
         <button aria-pressed={soundEnabled} onClick={toggleSound}>
@@ -262,17 +347,18 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
                   data-cell={index}
                   data-neighbor={preview?.covered.includes(index) || preview?.flags.includes(index) || undefined}
                   data-inspecting={preview && inspection === index ? true : undefined}
-                  aria-label={`${label(cell, index, game.width)}${index === game.exploded ? ', exploded' : ''}`}
+                  data-compare={comparison?.marks.get(index)}
+                  aria-label={`${label(cell, index, game.width)}${index === game.exploded ? ', exploded' : ''}${comparison?.marks.has(index) ? ', ' + comparison.marks.get(index) : ''}`}
                   disabled={paused}
                   aria-disabled={ended || paused}
                   tabIndex={focus === index ? 0 : -1}
                   onPointerEnter={(event) => {
-                    if (event.pointerType !== 'touch') inspect(typeof cell === 'number' && cell > 0 ? index : null);
+                    if (!comparison && event.pointerType !== 'touch') inspect(typeof cell === 'number' && cell > 0 ? index : null);
                   }}
-                  onFocus={() => { setFocus(index); inspect(index); }}
+                  onFocus={() => { setFocus(index); if (!comparison) inspect(index); }}
                   onKeyDown={(event) => keyboard(event, index)}
                   onClick={() =>
-                    perform({ type: game.cells[index]?.revealed ? 'chord' : mode, index })
+                    perform({ type: game.cells[index]?.revealed ? 'chord' : mode === 'flag' ? 'flag' : 'reveal', index })
                   }
                   onContextMenu={(event) => {
                     event.preventDefault();
@@ -331,6 +417,9 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
             <strong>Keyboard:</strong> arrows to move · Enter / Space to act · F to flag.
             <br />
             Wide boards scroll horizontally and vertically when needed.
+            <br />
+            <strong>Compare</strong> counts unflagged squares around two numbers. Stripes mean shared squares.
+            Counts assume your flags are right. Choose Reveal or Flag to continue.
           </p>
         </details>
       </div>
@@ -350,7 +439,7 @@ function Session({ settings, sound, soundEnabled, toggleSound, expand, expanded 
         </button>
       </div>
       <p className={styles['notice']} role="status">
-        {notice || 'Some boards require a guess. Progress resets on refresh.'}
+        {notice || 'Progress resets on refresh.'}
       </p>
     </>
   );
@@ -451,7 +540,7 @@ export function App() {
           ))}
         </div>
         <Session
-          key={`${settings.difficulty}:${settings.seed}`}
+          key={`${settings.difficulty}:${settings.seed}:${settings.noGuess}`}
           settings={settings}
           sound={sound}
           soundEnabled={soundEnabled}

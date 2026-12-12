@@ -52,11 +52,11 @@
   justify-content: center;
   gap: 0.5rem;
   max-width: 37rem;
-  margin: 0 auto 0.75rem;
+  margin: 0 auto 0.5rem;
 }
 .difficulties button {
   flex: 1;
-  padding: 0.8rem 0.5rem;
+  padding: 0.55rem 0.5rem;
   background: transparent;
 }
 .difficulties button[aria-pressed='true'] {
@@ -76,6 +76,24 @@
   opacity: 0.85;
   margin-top: 0.2rem;
 }
+.rules {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0 auto 0.5rem;
+  color: #465e47;
+  font-size: 0.82rem;
+}
+.rules > span,
+.confirm {
+  width: 14rem;
+}
+.confirm {
+  display: flex;
+  gap: 0.25rem;
+}
 .gameBar {
   display: flex;
   justify-content: space-between;
@@ -83,7 +101,7 @@
   gap: 0.5rem;
   flex-wrap: wrap;
   margin: 0 auto 0.65rem;
-  max-width: 42rem;
+  max-width: 47rem;
 }
 .mode {
   display: flex;
@@ -107,15 +125,16 @@
   gap: 0.4rem;
   align-items: center;
 }
-.gameActions button:disabled {
+.gameActions button:disabled,
+.mode button:disabled:not([aria-pressed='true']) {
   opacity: 0.4;
 }
-.gameActions .primary {
+.root .primary {
   background: #315940;
   color: #fff;
   border-color: #315940;
 }
-.gameActions .primary:hover {
+.root .primary:hover {
   background: #214b31;
 }
 .game {
@@ -177,7 +196,7 @@
 }
 .boardScroll {
   overflow: auto;
-  max-height: max(12rem, calc(100dvh - 26rem));
+  max-height: max(12rem, calc(100dvh - 27rem));
   max-width: calc(100vw - 5rem);
   padding: 3px;
 }
@@ -243,7 +262,7 @@
 .game[data-outcome='lost'] {
   border-color: #b67151;
 }
-.board:not(.ended) .cell:hover:not(:disabled) {
+.board:not(.ended) .cell:hover:not(:disabled, [data-compare]) {
   background: #e0eacb;
 }
 .board .cell:focus-visible {
@@ -255,7 +274,7 @@
   background: #edf0e5;
   border-color: transparent;
 }
-.board:not(.ended) .revealed:hover:not(:disabled) {
+.board:not(.ended) .revealed:hover:not(:disabled, [data-compare]) {
   background: #e6ebde;
 }
 .board .cell[data-neighbor] {
@@ -266,6 +285,39 @@
 .board:not(.ended) .cell[data-inspecting]:not(:disabled) {
   background: #fff5d9;
   box-shadow: inset 0 0 0 2px #98702d;
+}
+.board .cell[data-compare] {
+  border-color: transparent;
+}
+.board .cell[data-compare]:hover {
+  filter: brightness(0.94);
+}
+.board .cell:is([data-compare='A'], [data-compare='only A']) {
+  background: #bdede4;
+  box-shadow: inset 0 0 0 2px #12776d;
+  border-radius: 50%;
+}
+.board .cell:is([data-compare='B'], [data-compare='only B']) {
+  background: #ffe4ab;
+  box-shadow: inset 0 0 0 2px #935a0b;
+}
+.board .cell:is([data-compare='A'], [data-compare='B'])::after {
+  content: attr(data-compare);
+  position: absolute;
+  top: -4px;
+  right: -2px;
+  padding: 2px;
+  border-radius: 2px;
+  background: #0b6057;
+  font-size: 0.65rem;
+  color: white;
+}
+.board .cell[data-compare='B']::after {
+  background: #844b08;
+}
+.board .cell[data-compare='both'] {
+  background: repeating-linear-gradient(135deg, #bdede4 0 5px, #ffe4ab 5px 10px);
+  box-shadow: inset 0 0 0 2px #505235;
 }
 .board.ended .cell {
   cursor: default;
@@ -394,6 +446,15 @@
   color: #526950;
   min-height: 1.5rem;
 }
+@media (max-width: 790px) {
+  .gameBar {
+    justify-content: center;
+  }
+  .gameActions {
+    flex-basis: 100%;
+    justify-content: center;
+  }
+}
 @media (max-width: 600px) {
   .root {
     padding-top: 0.65rem;
@@ -409,19 +470,34 @@
   .board {
     width: clamp(calc(var(--columns) * 32px), 100%, var(--board-width));
   }
-  .gameBar {
-    justify-content: center;
+  .rules {
+    gap: 0.5rem;
+    font-size: 0.75rem;
   }
-  .gameActions {
-    flex-basis: 100%;
-    justify-content: center;
+  .rules button {
+    padding-inline: 0.45rem;
+    font-size: 0.8rem;
   }
+  .rules > span,
+  .confirm {
+    flex: 1;
+    min-width: 7rem;
+    max-width: 12rem;
+  }
+  .gameBar button {
+    padding-inline: 0.4rem;
+    font-size: 0.8rem;
+  }
+  .gameBar { gap: 0.35rem; }
   .gameActions button {
     padding: 0.55rem 0.6rem;
     font-size: 0.8rem;
   }
   .difficulties {
     gap: 0.3rem;
+  }
+  .difficulties button {
+    padding-inline: 0.2rem;
   }
   .difficulties strong {
     font-size: 0.85rem;
@@ -434,7 +510,13 @@
   }
 }
 @media (max-width: 345px) {
+  .root { padding-inline: 0.35rem; }
+  .game { padding-inline: 0.25rem; }
   .status { min-height: 3em; }
+  .gameBar button, .rules button { padding-inline: 0.2rem; }
+  .gameBar, .gameBar .mode { gap: 0.15rem; }
+  .rules > span { font-size: 0.7rem; }
+  .gameBar .gameActions button { padding-inline: 0.7rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cellPulse { animation-name: restrainedPulse; animation-delay: 0ms !important; }

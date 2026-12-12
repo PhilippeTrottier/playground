@@ -1,7 +1,7 @@
 {
   "slug": "minesweeper",
   "title": "Minesweeper",
-  "description": "A crisp, comfortable Minesweeper with safe openings, three board sizes, touch flagging, keyboard controls, and shareable seeded boards.",
+  "description": "Play classic Minesweeper or pick a no-guess board. Compare two numbers, flag mines and share the same safe opening across three board sizes.",
   "added": "2026-12-10",
   "tags": ["games", "puzzle", "classic"],
   "thumbnail": "assets/thumbnail.svg",

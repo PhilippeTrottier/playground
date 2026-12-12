@@ -45,6 +45,7 @@ export class MineAudio {
               : cue === 'unflag' ? [[560, 0, 0.08, 'sine'], [420, 0.04, 0.08, 'sine']]
                 : cue === 'reject' ? [[155, 0, 0.08, 'triangle']]
                   : cue === 'restart' ? [[330, 0, 0.09, 'sine'], [495, 0.065, 0.13, 'sine']]
+                    : cue === 'compare' ? [[698, 0, 0.09, 'sine'], [932, 0.03, 0.08, 'sine']]
                     : cue === 'pause' ? [[330, 0, 0.12, 'sine'], [247, 0.05, 0.14, 'sine']]
                       : cue === 'resume' ? [[370, 0, 0.1, 'sine'], [495, 0.05, 0.12, 'sine']]
                         : [[520, 0, 0.1, 'sine']];
