@@ -1,0 +1,9 @@
+{
+  "slug": "thimblewick",
+  "title": "Thimblewick",
+  "description": "Find the cats curled up under 126 patchwork quilts. Follow bells, match letters and piece together a winter blanket across nine neighbourhoods.",
+  "added": "2026-12-12",
+  "tags": ["games", "puzzle", "logic", "cats"],
+  "thumbnail": "assets/thumbnail.svg",
+  "devices": ["desktop", "mobile"]
+}

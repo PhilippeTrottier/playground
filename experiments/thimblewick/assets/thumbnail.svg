@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
+  <defs>
+    <pattern id="grid" width="84" height="84" patternUnits="userSpaceOnUse">
+      <path d="M0 84V0H84" stroke="#462b4440" stroke-width="4" fill="none"/>
+      <path d="M8 8H76V76H8Z" stroke="#fff6dd" stroke-width="2" fill="none" stroke-dasharray="6 5" opacity=".66"/>
+    </pattern>
+    <g id="cat" stroke="#382d41" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M13 46Q9 26 14 7Q18 1 39 19Q49 16 61 19Q81 2 86 8Q92 24 87 46C102 85 66 87 50 87S-1 84 13 46Z"/>
+      <path stroke="none" fill="#d76b76" d="M18 31L19 14L32 24ZM82 31L81 14L68 24Z"/>
+      <path stroke="none" fill="#382d42" opacity=".32" d="M37 21Q42 18 44 20L43 30Q38 34 37 21M47 19H54Q51 41 48 31ZM58 21L64 22Q57 40 58 21"/>
+      <path fill="#fff4de" stroke="none" d="M11 61Q13 81 50 84Q87 81 89 61C66 71 61 50 50 45C39 50 34 71 11 61"/>
+      <g fill="#f5827b" stroke="none"><ellipse cx="24" cy="59" rx="8" ry="4"/><ellipse cx="76" cy="59" rx="8" ry="4"/></g>
+      <path stroke-width="4.5" fill="none" d="M21 46Q30 57 38 46M62 46Q71 57 79 46"/>
+      <path fill="#ba5459" stroke-width="2" d="M45 55Q50 53 55 55L50 60Z"/>
+      <path stroke-width="3" fill="none" d="M50 60Q45 69 40 62M50 60Q55 69 60 62M18 59L4 56M18 65L6 68M82 59L96 56M82 65L94 68"/>
+    </g>
+  </defs>
+  <path fill="#235957" d="M0 0H640V400H0Z"/>
+  <g transform="translate(26 -38) rotate(-8 294 252)">
+    <rect x="-17" y="-17" width="622" height="538" rx="23" fill="#ffe3a9" stroke="#382d41" stroke-width="6"/>
+    <path fill="#e78f85" d="M0 0H588V504H0Z"/>
+    <path fill="#74c5be" d="M0 0H252V168H168V252H0Z"/>
+    <path fill="#f8ca62" d="M336 0H588V336H504V252H420V84H336Z"/>
+    <path fill="#a7cc88" d="M0 336H168V420H336V504H0Z"/>
+    <path fill="#a7a0d8" d="M336 336H504V420H588V504H336Z"/>
+    <path fill="url(#grid)" d="M0 0H588V504H0Z"/>
+    <path fill="none" stroke="#382d41" stroke-width="5" d="M0 0H588V504H0ZM252 0V168H168V252H0M336 0V84H420V252H504V336H588M0 336H168V420H336V504M336 420V336H504V420H588"/>
+    <use href="#cat" transform="translate(3 83) scale(1.65)" fill="#fbecd7"/>
+    <use href="#cat" transform="translate(165 122) scale(2.57)" fill="#f69a4f"/>
+    <use href="#cat" transform="translate(400 288) scale(1.75)" fill="#94b2be"/>
+    <path stroke="#382d41" stroke-width="9" stroke-linecap="round" d="M524 112L563 151M563 112L524 151M104 271L148 315M148 271L104 315"/>
+  </g>
+</svg>
