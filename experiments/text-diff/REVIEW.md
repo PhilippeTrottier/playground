@@ -20,3 +20,9 @@ The tool promises a private comparison from pasted text or local files through a
 ## Limits
 
 Phone checks used Chromium viewport/touch emulation, not physical devices. Clipboard success and denial were checked in Chromium on Windows; browser policy may require the provided export fallback. The text report remains a readable comparison rather than an application-ready patch. No shared-site change is proposed by this review.
+
+## Follow-up — compact comparison and repeat navigation
+
+The first example now shows changed lines within 390×844 and 1366×768. The original and revised headers match the removal and addition colors. An example cannot overwrite entered text. Each editor shows its own file name or error, and report feedback stays next to Copy and Export. The section buttons retain keyboard focus, with a blue bar marking the selected lines. The line limit uses the same split as the comparison, so a final newline on line 2,000 is accepted.
+
+Fresh headless Chromium checks at 320×720, 390×844 and 1366×768 used two UTF-8 files of 2,000 lines with edits at lines 11 and 1,901. Checks covered repeated Enter navigation and wraparound, file rejection with content preserved, swap, clear, settings-only sharing, clipboard and downloaded report equality after CRLF normalization. Phone sizes are emulated. Accessibility snapshots and keyboard tests do not establish physical screen reader behavior.

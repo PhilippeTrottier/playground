@@ -1,5 +1,5 @@
 import { diffArrays, diffWordsWithSpace } from 'diff';
-import { inputError } from './settings.ts';
+import { inputError, lines } from './settings.ts';
 
 export interface Segment {
   text: string;
@@ -29,10 +29,6 @@ export interface CompareRequest {
   ignoreSpace: boolean;
 }
 export type CompareResponse = { ok: true; comparison: Comparison } | { ok: false; error: string };
-
-function lines(text: string): string[] {
-  return text.replace(/\r\n?/g, '\n').match(/[^\n]*\n|[^\n]+$/g) ?? [];
-}
 
 function normalized(line: string): string {
   const newline = line.endsWith('\n');

@@ -1,6 +1,6 @@
 ## Compare text, without uploading it
 
-Paste text into Original and Revised, or open two local UTF-8 text files. Changes appear automatically. Removed text is labeled with a minus and highlighted in rose; added text uses a plus and teal. Use Previous and Next to jump between changed sections.
+Paste text into Original and Revised, or open two local UTF-8 text files. Changes appear automatically. Removed text is labeled with a minus and highlighted in rose; added text uses a plus and teal. Use ↑ and ↓ above the comparison to jump between changed sections. Press Enter again to keep moving.
 
 Choose word highlights for small edits or line highlights for structural changes. Ignore spacing treats runs of spaces/tabs and leading/trailing spaces as equivalent, but preserves line boundaries and final-newline changes. Windows and Unix line endings are normalized for comparison. Narrow screens always use the inline view.
 

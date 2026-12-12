@@ -55,6 +55,12 @@ describe('text comparison', () => {
     expect(exportComparison(result)).toContain('+ A');
   });
   it('bounds large and binary inputs and handles a large near-identical document', () => {
+    for (const ending of ['\n', '\r\n', '\r']) {
+      const full = ('line' + ending).repeat(2_000);
+      expect(inputError(full)).toBeNull();
+      expect(inputError(full + 'extra')).toMatch(/2,000/);
+      expect(inputError(full + ending)).toMatch(/2,000/);
+    }
     expect(inputError('x'.repeat(200_001))).toMatch(/200,000/);
     expect(inputError('\n'.repeat(2_001))).toMatch(/2,000/);
     expect(inputError('a\0b')).toMatch(/binary/);
