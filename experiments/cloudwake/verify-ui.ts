@@ -106,7 +106,11 @@ try {
       await page.keyboard.down('Space');
       await page.waitForTimeout(250);
       check((await page.locator('[data-snapshot]').getAttribute('data-snapshot'))?.includes('"held":true'), 'Keyboard hold did not reach flight rules');
+      await page.keyboard.down('ArrowUp');
       await page.keyboard.up('Space');
+      check((await page.locator('[data-snapshot]').getAttribute('data-snapshot'))?.includes('"held":true'), 'Releasing Space cancelled a held arrow');
+      await page.keyboard.up('ArrowUp');
+      check((await page.locator('[data-snapshot]').getAttribute('data-snapshot'))?.includes('"held":false'), 'Final release left lift engaged');
       await page.getByRole('button', { name: 'Mute sound' }).focus();
       await page.keyboard.press('p');
       await page.getByRole('heading', { name: 'Flight paused.' }).waitFor();
@@ -143,6 +147,8 @@ try {
         check((await audioState(page)).loops === 0, 'Muted flight kept its loops');
         await page.getByRole('button', { name: 'Enable sound' }).click();
         // A bounded representative failure uses real rules and no flight input.
+        await page.getByText('↑ Cloud bank').waitFor();
+        await page.screenshot({ path: `${output}/cloud-bank.png` });
         await page.getByRole('heading', { name: 'Hull lost.' }).waitFor({ timeout: 20_000 });
         check((await audioState(page)).loops === 0, 'Flight loops continued after loss');
         await bounds(page, 'desktop loss'); await page.screenshot({ path: `${output}/loss.png` });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { act, ceiling, createGame, floor, gateCenter, gateCount, gateSpark, radius, snapshot, stepSeconds, tick } from './core.ts';
+import { act, boundaryWarning, ceiling, createGame, floor, gateCenter, gateCount, gateSpark, radius, snapshot, stepSeconds, tick } from './core.ts';
 import { fly, steer } from './simulate.ts';
 
 describe('Cloudwake production flight rules', () => {
@@ -31,6 +31,20 @@ describe('Cloudwake production flight rules', () => {
       expect(game.gates.at(-1)!.sway).toBeGreaterThan(0);
     }
     expect(signatures.size).toBe(1000);
+  });
+  it.each(['low', 'high'])('allows time to reverse a fast approach to the %s boundary', (edge) => {
+    const game = createGame();
+    act(game, 'launch');
+    if (edge === 'high') act(game, 'press');
+    expect(boundaryWarning(game)).toBeNull();
+    while (!boundaryWarning(game) && game.time < 2) tick(game);
+    expect(boundaryWarning(game)).toBe(edge);
+    // React after 250 ms, then keep steering away until the turn completes.
+    for (let i = 0; i < 30; i++) tick(game);
+    act(game, edge === 'high' ? 'release' : 'press');
+    for (let i = 0; i < 90; i++) tick(game);
+    expect(game.hearts).toBe(3);
+    expect(boundaryWarning(game)).toBeNull();
   });
   it('does not advance before launch, while paused, or after an outcome', () => {
     const game = createGame();

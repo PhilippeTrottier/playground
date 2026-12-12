@@ -253,8 +253,11 @@ export function createFlightScene(host: HTMLDivElement, options: Options): Fligh
     glider.visible = true;
     nose.material = game.cooldown > 0 ? gold : coral;
     if (animated && !reduced) propeller.rotation.z += dt * (game.held ? 52 : 32);
-    camera.position.set(0, 6.7 + altitude * .3, -distance + 11);
-    camera.lookAt(0, 6.1 + altitude * .18, -distance - 26);
+    // Track more of the vertical travel near the limits so the wings stay
+    // clear of the route above and the distance readout below.
+    const follow = (altitude - 7) * .25;
+    camera.position.set(0, 6.7 + altitude * .3 + follow, -distance + 11);
+    camera.lookAt(0, 6.1 + altitude * .18 + follow, -distance - 26);
     sea.position.z = -distance - 150;
     horizonSun.position.z = -distance - 150;
     for (const [i, hoop] of hoops.entries()) {

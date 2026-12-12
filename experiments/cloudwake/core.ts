@@ -62,6 +62,15 @@ export function gateSpark(gate: Gate, time: number): number {
 export function flightSpeed(game: Game): number {
   return 12 + Math.min(1, game.distance / game.gates.at(-1)!.distance) * 3;
 }
+// Allow time to reverse a fast dive or climb before the hull takes damage.
+// The near-edge band stays lit while the glider turns back.
+export function boundaryWarning({ altitude, velocity }: Game) {
+  const margin = 1 + Math.abs(velocity) * .45;
+  if (altitude - floor <= (velocity < 0 ? margin : 1)) return 'low';
+  if (ceiling - altitude <= (velocity > 0 ? margin : 1)) return 'high';
+  return null;
+}
+
 export function sector(passed: number): string {
   return passed < 6 ? 'SUNLIT STEPS' : passed < 12 ? 'SWITCHBACK REACH' : 'DANCING STRAITS';
 }
