@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 410 200">
+<defs>
+  <linearGradient id="stone" x2="0" y2="1"><stop stop-color="#ffefbb"/><stop offset="1" stop-color="#cf7d83"/></linearGradient>
+  <linearGradient id="shell" x2="0" y2="1"><stop stop-color="#ffd7e2"/><stop offset="1" stop-color="#eb6380"/></linearGradient>
+  <radialGradient id="orb" cx=".36" cy=".3" r=".68"><stop stop-color="#fff"/><stop offset=".6" stop-color="#ffc4db"/><stop offset="1" stop-color="#ff79a0"/></radialGradient>
+  <radialGradient id="light"><stop stop-color="#ffcf8c" stop-opacity=".54"/><stop offset="1" stop-color="#f5a5bf" stop-opacity="0"/></radialGradient>
+  <g id="tower">
+    <path fill="url(#stone)" d="M-23 0h46l-6-99h-34Z"/>
+    <path fill="#135270" d="M-9-45q0-18 9-25 9 7 9 25v11H-9Z"/>
+    <path fill="#f4a46d" d="M-15-96l-12 2v10h54v-10l-12-2Z"/>
+    <path fill="#8cf1d9" d="M-28-94q0-18 28-48 28 30 28 48Z"/>
+    <path fill="#329692" d="M-20-94q5-24 20-48-9 28-9 48h18q0-20-9-48 15 24 20 48Z"/>
+    <circle cy="-141" r="7" fill="#ffdc67"/>
+  </g>
+  <path id="glint" d="M0-14Q2-1 11 0 2 2 0 14-2 2-11 0-2-1 0-14" fill="#fff2c2"/>
+  <path id="kelp" d="M0 0Q-48-24-33-68q2 24 33 45-12-35 19-74-8 26-9 70 19-28 48-30-24 22-42 57Z" fill="#46ccaf"/>
+</defs>
+<ellipse fill="url(#light)" cx="205" cy="105" rx="197" ry="105"/>
+<use href="#tower" transform="translate(101 179) scale(.64)"/>
+<use href="#tower" transform="translate(309 179) scale(.64)"/>
+<use href="#tower" transform="translate(141 178)"/>
+<use href="#tower" transform="translate(269 178)"/>
+<path fill="url(#stone)" d="M148 175V94q56-52 114 0v81Z"/>
+<path fill="#184762" d="M171 175V122q34-56 68 0v53Z"/>
+<path fill="url(#shell)" stroke="#ffda99" stroke-width="4" d="M205 105Q117 70 146 51q7-5 17-2-6-29 21-24 21-28 42 0 28-5 21 24 32-6 20 22-15 19-62 34Z"/>
+<path stroke="#bf5971" fill="none" stroke-width="4" d="M163 49l42 56-21-80m63 24-42 56 21-80"/>
+<circle fill="url(#orb)" stroke="#fff" stroke-width="3" cx="205" cy="82" r="19"/>
+<use href="#glint" x="191" y="65"/><use href="#glint" x="95" y="41"/><use href="#glint" x="331" y="96"/>
+<use href="#kelp" transform="translate(68 177) scale(.7)"/><use href="#kelp" transform="translate(354 180) scale(-.62 .8)"/>
+<path fill="#197c89" d="M8 187Q45 157 92 167t78-5q35 14 79 0 39 17 72 5t78 22Z"/>
+<path fill="#ffc679" d="M170 161h70l24 32H146Z"/><path d="M168 169h74m-84 11h94" stroke="#ba7a68" stroke-width="4"/>
+<g fill="none" stroke="#b3f4f5" stroke-width="3">
+  <circle cx="48" cy="89" r="9"/><circle cx="70" cy="65" r="4"/><circle cx="372" cy="61" r="7"/>
+</g>
+</svg>

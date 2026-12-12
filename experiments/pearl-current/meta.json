@@ -1,0 +1,9 @@
+{
+  "slug": "pearl-current",
+  "title": "Pearl Current",
+  "description": "Trace words to lift pearls from a shifting reef. Follow the starfish, bend the current and choose your route through ten dives.",
+  "added": "2026-12-12",
+  "tags": ["games", "words", "puzzle", "strategy"],
+  "thumbnail": "assets/thumbnail.svg",
+  "devices": ["desktop", "mobile"]
+}
