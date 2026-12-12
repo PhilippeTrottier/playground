@@ -185,6 +185,28 @@ export function aim(rig: Rig, b: Battle, x: number, y: number) {
   return target;
 }
 
+function footprint(ctx: CanvasRenderingContext2D, rig: Rig, p: Point, action: 'sell' | 'build' | 'blocked') {
+  const a = rig.project(p.x - .45, 0, p.z - .45);
+  const d = rig.project(p.x + 1.45, 0, p.z + 1.45);
+  ctx.save();
+  ctx.strokeStyle = action === 'build' ? '#075145' : '#a62143';
+  ctx.lineWidth = 3;
+  if (action === 'sell') {
+    ctx.setLineDash([5, 3]);
+    ctx.strokeRect(a.x, a.y, d.x - a.x, d.y - a.y);
+  } else {
+    const size = (d.x - a.x) * .24;
+    ctx.beginPath();
+    for (const x of [a.x, d.x]) for (const y of [a.y, d.y]) {
+      ctx.moveTo(x + (x === a.x ? size : -size), y);
+      ctx.lineTo(x, y);
+      ctx.lineTo(x, y + (y === a.y ? size : -size));
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function overlay(ctx: CanvasRenderingContext2D, v: View, rig: Rig, fx: Effects) {
   const { game } = v;
   const { width, height } = rig;
@@ -202,21 +224,33 @@ export function overlay(ctx: CanvasRenderingContext2D, v: View, rig: Rig, fx: Ef
       label(ctx, COMPASS[g][0]! + '  ' + (lanes[g]!.length - 1), x, y,
         active ? cream : snow, active ? ink : '#233755ce', 13);
       if (active) dot(ctx, x - 24, y, 5, LANES[g]);
+      const delta = v.preview?.delta[g];
+      if (delta) {
+        const side = g === 1 || g === 3;
+        label(ctx, (delta > 0 ? '+' : '−') + Math.abs(delta), x + (side ? 0 : 47), y + (side ? 23 : 0),
+          snow, delta > 0 ? '#00615c' : '#a62143', 13);
+      }
     }
-    for (const t of game.book.towers) {
+    for (const [i, t] of game.book.towers.entries()) {
+      if (i === v.selected && v.preview?.action === 'sell') {
+        footprint(ctx, rig, t, 'sell');
+        continue;
+      }
       const p = rig.project(t.x + .5, 0, t.z + .5);
       dot(ctx, p.x + 11, p.y + 10, 9, ink);
       ctx.font = 'bold 12px ' + font;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = bright;
       ctx.fillText(String(t.level), p.x + 11, p.y + 10);
     }
-    if (v.cursor) {
+    if (v.cursor && v.preview?.action !== 'sell') {
       const { x, z } = v.cursor;
       if (!v.tool) {
         const a = rig.project(x - .45, .038, z - .45);
         const d = rig.project(x + .45, .038, z + .45);
         ctx.strokeStyle = ink; ctx.lineWidth = 2;
         ctx.strokeRect(a.x, a.y, d.x - a.x, d.y - a.y);
+      } else {
+        footprint(ctx, rig, v.cursor, v.preview?.reason ? 'blocked' : 'build');
       }
       if (v.preview?.reason) {
         const p = rig.project(x + .5, .063, z + .5);

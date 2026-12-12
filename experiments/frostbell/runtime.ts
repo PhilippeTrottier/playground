@@ -5,6 +5,7 @@ import { Campaign, checkpoint, restore } from './campaign.ts';
 import { isPlan, type Find, type Kind } from './catalog.ts';
 import { type View, wrap } from './camera.ts';
 import { aim, closestStar, overlay } from './hud.ts';
+import { compare, site, type Comparison } from './planning.ts';
 import { Stage } from './stage.ts';
 import { ARRIVAL, santaGate } from './waves.ts';
 import { Sound } from './sound.ts';
@@ -17,7 +18,7 @@ const controlKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDo
 
 export type Action = 'pause' | 'mute' | 'music' | 'full' | 'restart' | 'fresh' | 'cancel'
   | 'inspect' | 'undo' | 'sell' | 'upgrade' | 'launch' | 'help' | 'library'
-  | { seed: number } | { choose: Find } | { tool: Kind };
+  | { seed: number } | { choose: Find } | { tool: Kind } | { compare: Comparison };
 export interface Ui {
   view: View;
   full: boolean;
@@ -202,6 +203,7 @@ export class Runtime {
 
   private pause(value: boolean) {
     this.resetInput();
+    if (value && this.view.selected >= 0) this.compareTower('inspect');
     this.view.paused = value;
     this.sound.quiet(value);
     this.panel = 'menu';
@@ -248,9 +250,12 @@ export class Runtime {
 
   private point(p: Point | null) {
     const v = this.view;
-    if (v.cursor && p && same(p, v.cursor)) return;
+    if (v.cursor === p || (v.cursor && p && same(p, v.cursor))) return;
     v.cursor = p;
-    v.preview = p && v.tool ? v.game.preview(v.tool, p) : null;
+    if (v.tool) {
+      v.preview = p ? site(v.game, v.tool, p) : null;
+      this.refresh();
+    }
     this.repaint = Math.max(this.repaint, .04);
   }
 
@@ -258,7 +263,14 @@ export class Runtime {
     const v = this.view;
     v.selected = -1;
     v.tool = null;
+    v.preview = null;
     this.point(null);
+  }
+
+  private compareTower(action: Comparison) {
+    const v = this.view;
+    v.preview = compare(v.game, v.selected, action);
+    this.repaint = Math.max(this.repaint, .04);
   }
 
   private accept() {
@@ -274,6 +286,7 @@ export class Runtime {
       this.notice = '';
     } else {
       this.view.selected = game.book.towers.findIndex(t => contains(t, cursor));
+      this.compareTower('inspect');
       this.sound.ui('select');
     }
     this.refresh();
@@ -292,8 +305,10 @@ export class Runtime {
     const { game, selected } = v;
     const tower = game.book.towers[selected];
     if (typeof action !== 'string' && 'tool' in action) {
+      const cursor = v.tool ? v.cursor : null;
       this.clearTool();
       v.tool = action.tool;
+      if (cursor) this.point(cursor);
       this.sound.ui('select');
     } else if (action === 'undo') {
       if (!game.undo()) return;
@@ -307,6 +322,7 @@ export class Runtime {
         return;
       }
       this.buildEffect('upgrade', tower, tower.kind);
+      this.compareTower('inspect');
     } else if (action === 'sell' && tower) {
       if (!game.sell(selected)) return;
       this.buildEffect('sell', tower, tower.kind);
@@ -334,6 +350,13 @@ export class Runtime {
     if (this.gone) return;
     const v = this.view;
     const { game } = v;
+    if (typeof action !== 'string' && 'compare' in action) {
+      if (!v.paused && v.selected >= 0 && v.preview?.action !== action.compare) {
+        this.compareTower(action.compare);
+        this.refresh();
+      }
+      return;
+    }
     if (!v.paused) this.sound.unlock();
     if (action === 'full') this.toggleFull();
     else if (action === 'mute' || action === 'music') {

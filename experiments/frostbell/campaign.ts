@@ -113,11 +113,18 @@ export class Campaign {
     return true;
   }
 
-  sell(at: number) {
+  sale(at: number) {
     const t = this.book.towers[at];
-    if (this.phase !== 'plan' || !t) return false;
-    this.change(this.book.towers.filter((_, i) => i !== at), refund(t));
-    this.paths = trace(this.board, this.book.towers)!;
+    if (this.phase !== 'plan' || !t) return null;
+    const towers = this.book.towers.filter((_, i) => i !== at);
+    return { towers, credit: refund(t), paths: trace(this.board, towers)! };
+  }
+
+  sell(at: number) {
+    const sale = this.sale(at);
+    if (!sale) return false;
+    this.change(sale.towers, sale.credit);
+    this.paths = sale.paths;
     return true;
   }
 

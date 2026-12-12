@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MID, clamp, type Point } from './board.ts';
-import type { Campaign, Preview } from './campaign.ts';
+import type { Campaign } from './campaign.ts';
+import type { Projection } from './planning.ts';
 import type { Controls } from './battle.ts';
 import { ARRIVAL, santaGate } from './waves.ts';
 import { FINAL } from './catalog.ts';
@@ -10,7 +11,7 @@ export interface View {
   game: Campaign;
   cursor: Point | null;
   tool: Kind | null;
-  preview: Preview | null;
+  preview: Projection | null;
   selected: number;
   yaw: number;
   zoom: number;

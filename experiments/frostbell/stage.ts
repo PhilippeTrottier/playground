@@ -153,11 +153,12 @@ export class Stage {
     const night = plan ? 0 : (game.book.wave - 1) / (FINAL - 1);
     const paths = v.preview?.paths ?? game.paths;
     const cursor = v.cursor && v.tool ? { p: v.cursor, valid: !v.preview?.reason } : null;
-    const key = [game.book.wave, plan, cursor?.p.x, cursor?.p.z, cursor?.valid].join('.');
+    const reach = v.preview?.reach ?? null;
+    const key = [game.book.wave, plan, cursor?.p.x, cursor?.p.z, cursor?.valid, reach?.x, reach?.z, reach?.radius].join('.');
     if (this.paths !== paths || key !== this.routeKey) {
       this.paths = paths;
       this.routeKey = key;
-      paintPaths(this.tracks.ctx, this.surface.ctx.canvas, paths, schedule.gates, cursor, plan, night);
+      paintPaths(this.tracks.ctx, this.surface.ctx.canvas, paths, schedule.gates, cursor, plan, night, v.preview);
       this.tracks.texture.needsUpdate = true;
     }
     this.fog.color.set('#496195').lerp(this.twilight, night);
@@ -209,6 +210,7 @@ export class Stage {
       b.put(b.part('parcel' + id, c => present(c, pair[0], pair[1], 1.875), 16, ghost), p.x, 0, p.z);
     });
     game.book.towers.forEach((tower, i) => {
+      if (i === v.selected && v.preview?.action === 'sell') return;
       const p = center(tower);
       if (!this.rig.sees(p)) return;
       const { kind, level } = tower;
@@ -236,7 +238,7 @@ export class Stage {
           p.x + .246 * (j - (level - 1) / 2), .461, p.z + .77);
       }
       if (!fight && i === v.selected) {
-        b.circle(p.x, p.z, radius(kind, level, game.book.picks), '#ffeba1');
+        b.circle(p.x, p.z, v.preview?.reach?.radius ?? radius(kind, level, game.book.picks), '#ffeba1');
         b.circle(p.x, p.z, 1.36, '#fffadc');
       }
     });

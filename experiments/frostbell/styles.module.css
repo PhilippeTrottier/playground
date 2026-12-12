@@ -69,7 +69,7 @@
 .root button:hover:not(:disabled), .root button:focus-visible { background: #33578b; border-color: #eff7ff; }
 .root button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .root button:active:not(:disabled) { transform: scale(.975); }
-.root button:disabled { opacity: .51; cursor: default; }
+.root button:disabled, .root button[aria-disabled=true] { opacity: .61; cursor: default; }
 .root button[aria-pressed=true] { background: #0c5e67; border-color: var(--sea); }
 .root kbd {
   display: inline-block;
@@ -100,7 +100,7 @@
   justify-content: space-between;
   pointer-events: none;
 }
-.meters, .tools, .progress, .skills, .drive, .notice, .begin {
+.meters, .tools, .progress, .skills, .drive, .notice, .begin, .projection {
   display: flex;
   align-items: center;
   background-color: #0b2040f0;
@@ -247,6 +247,19 @@
 .begin span { font: 700 15px system-ui, sans-serif; margin-top: 6px; }
 .notice { top: 14px; padding: 9px 18px; color: var(--paper); }
 .notice:empty { display: none; }
+.projection {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  flex-direction: column;
+  padding: 4px 16px;
+  color: var(--quiet);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.projection strong { color: var(--gold); font-size: 15px; }
 .shade {
   display: grid;
   place-items: center;

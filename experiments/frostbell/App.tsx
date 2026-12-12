@@ -126,6 +126,14 @@ function Shop({ ui, send }: Props) {
   const level = tower?.level ?? 1;
   const next = tower ? price(tower.kind, level + 1) : 0;
   const stock: Kind[] = ['cane', ...picks.filter(isPlan)];
+  function preview(compare: 'upgrade' | 'sell') {
+    return {
+      onPointerEnter: () => send({ compare }),
+      onFocus: () => send({ compare }),
+      onPointerLeave: () => send({ compare: 'inspect' }),
+      onBlur: () => send({ compare: 'inspect' }),
+    };
+  }
   return <aside className={s['shop'] + ' ' + s['glass']}>
     <div className={s['shopTitle']}><h2>{tower ? 'Tower' : 'Build'}</h2>
       <button type="button" disabled={!history.length} title="Undo (Z)" onClick={() => send('undo')}><Icon name="undo"/> Undo</button></div>
@@ -147,16 +155,34 @@ function Shop({ ui, send }: Props) {
         {tower.casts !== undefined && <p>Last wave · {tower.casts} attacks</p>}
         {level < 3 ? <>
           <p>Upgrade to {attack(book.seed, kind, level + 1, picks).toFixed(1)} damage and {radius(kind, level + 1, picks).toFixed(1)} range.</p>
-          <button type="button" onClick={() => send('upgrade')} disabled={next > gold}>
+          <button type="button" {...preview('upgrade')} onClick={() => send('upgrade')} aria-disabled={next > gold}>
             Upgrade <Coin n={next}/><kbd>U</kbd></button>
         </> : <b>Fully upgraded</b>}
-        <button type="button" onClick={() => send('sell')}>Sell <Coin n={refund(tower)}/><kbd>Del</kbd></button>
+        <button type="button" {...preview('sell')} onClick={() => send('sell')}>Sell <Coin n={refund(tower)}/><kbd>Del</kbd></button>
         <button type="button" onClick={() => send('inspect')}>← Build</button>
       </div>}
     </div> : <p>Select a built tower to upgrade or sell it. Pick a plan to preview its range and the new routes.</p>}
     {!tower && tool && book.wave <= 4 && <p className={s['foot']}>Click an empty 2 × 2 space. Keep a path from every gate. Esc to inspect.</p>}
     <button className={s['primary']} type="button" onClick={() => send('launch')}>Start wave {book.wave} <kbd>L</kbd></button>
   </aside>;
+}
+
+function PlanReadout({ ui }: { ui: Ui }) {
+  const { game, selected, preview } = ui.view;
+  if (!preview) return null;
+  const { action, balance, dividend, covered, delta } = preview;
+  const shortened = COMPASS.filter((_, g) => delta[g]! < 0).map(name => name[0]).join(' · ');
+  const lanes = covered.map(g => COMPASS[g][0]).join(' · ');
+  const coverage = lanes ? 'In range · ' + lanes : 'No active route in range';
+  const shortcuts = shortened ? 'Shorter routes · ' + shortened : 'No routes shortened';
+  const options = game.book.towers[selected]?.level === 3 ? 'Sell' : 'Upgrade or Sell';
+  const after = action === 'build' ? 'If built' : action === 'upgrade' ? 'If upgraded' : 'If sold';
+  return <div className={s['projection']} role="status">
+    <strong>{action === 'sell' ? shortcuts : coverage}</strong>
+    {action === 'inspect' ? <span>{ui.notice || 'Hover or focus ' + options + ' to preview'}</span> :
+      balance < 0 ? <span>{-balance} coins short</span> :
+        <span>{after} · {balance} coins{dividend !== null && ' · +' + dividend + ' interest'}</span>}
+  </div>;
 }
 
 function Fight({ ui }: { ui: Ui }) {
@@ -203,7 +229,8 @@ function Help() {
     <h2>Protect the tree</h2>
     <p>Stop the toys before they reach the center. Empty health ends the run. If Santa gets through, you lose even at full health.</p>
     <h3>Build between waves</h3>
-    <p>Place 2 × 2 towers next to the wrapped gifts to change the shortest routes. Gate numbers show steps to the tree. Bright lanes are active this wave. Towers fire over walls.</p>
+    <p>Place 2 × 2 towers next to wrapped gifts to change routes. Gate numbers show steps to the tree and any change. Bright lanes are active this wave. Gold edges show where the tower can fire, even over walls.</p>
+    <p>Inspect a tower and hover or focus Upgrade or Sell to preview the change. A sale can open a shortcut. Move away to see the current layout.</p>
     <p>Use 1–5 to pick a tower, arrows to move, Enter to place. Use 0 to inspect, then select a tower to upgrade (U) or sell (Delete). Z undoes changes on this turn. L launches.</p>
     <h3>Skate and cast</h3>
     <p>WASD or arrows move relative to the camera. Turn with Q/E or right drag, C faces the lead toy or closest gold star. The wheel zooms. Hold F to target the nearest toy within 5.7 cells. Hold the left mouse button over a toy to focus it.</p>
@@ -308,7 +335,8 @@ function Interface({ ui, send }: Props) {
       phase === 'draft' ? <Draft ui={ui} send={send}/> :
         phase === 'plan' ? <><Forecast ui={ui} send={send}/><Shop ui={ui} send={send}/></> :
           phase === 'fight' ? <Fight ui={ui}/> : <End ui={ui} send={send}/>}
-    <div className={s['notice']} role="status">{ui.audioError ? 'Audio unavailable' : ui.notice}</div>
+    {!paused && ui.view.preview?.paths ? <PlanReadout ui={ui}/> :
+      <div className={s['notice']} role="status">{ui.audioError ? 'Audio unavailable' : ui.notice}</div>}
   </>;
 }
 

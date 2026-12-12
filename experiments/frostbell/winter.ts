@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BRASS, GOLD, INK, LIGHT, MINT, RED, SNOW, TAU, type Craft } from './craft.ts';
 import { GATES, LANES, MID, random, SIZE, type Board, type Gate, type Paths, type Point } from './board.ts';
 import { fir } from './toys.ts';
+import type { Projection } from './planning.ts';
 
 const villages = ['#7041a5', '#124787', '#983451', '#00665b'];
 const roofs = ['#503477', '#c82646', '#205593', '#24507f'];
@@ -177,7 +178,8 @@ export function ice(ctx: CanvasRenderingContext2D, board: Board) {
 }
 
 export function paintPaths(ctx: CanvasRenderingContext2D, snow: HTMLCanvasElement, paths: Paths,
-  active: Gate[], preview: { p: Point; valid: boolean } | null, planning: boolean, night: number) {
+  active: Gate[], preview: { p: Point; valid: boolean } | null, planning: boolean, night: number,
+  projection: Projection | null) {
   const s = ctx.canvas.width / SIZE;
   ctx.setTransform(s, 0, 0, s, 0, 0);
   ctx.drawImage(snow, 0, 0, SIZE, SIZE);
@@ -197,6 +199,27 @@ export function paintPaths(ctx: CanvasRenderingContext2D, snow: HTMLCanvasElemen
   }
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
+  // Paint the reachable stretches beneath all lanes so merges retain their arrows.
+  if (projection?.reach && projection.covered.length) {
+    const { reach } = projection;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(reach.x + .5, reach.z + .5, reach.radius, 0, TAU);
+    ctx.clip();
+    ctx.beginPath();
+    for (const gate of projection.covered) {
+      const lane = paths.lanes[gate]!;
+      ctx.moveTo(lane[0]!.x + .5, lane[0]!.z + .5);
+      for (const p of lane) ctx.lineTo(p.x + .5, p.z + .5);
+    }
+    ctx.strokeStyle = '#63330f';
+    ctx.lineWidth = .98;
+    ctx.stroke();
+    ctx.strokeStyle = '#ffd048';
+    ctx.lineWidth = .86;
+    ctx.stroke();
+    ctx.restore();
+  }
   for (const g of [...GATES].sort((a, b) => Number(active.includes(a)) - Number(active.includes(b)))) {
     const lane = paths.lanes[g]!;
     const lit = active.includes(g);
