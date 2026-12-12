@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { cascade, findEasy, spell, squares } from './board.ts';
-import { casts, current, play, problem, restore, reward, route, start, type Dive } from './core.ts';
+import { canSwitch, casts, current, opening, play, problem, restore, reward, route, start, switchRoute, type Dive } from './core.ts';
 
 const words = new Set(readFileSync(new URL('./assets/words.txt', import.meta.url), 'utf8').trim().split(/\r?\n/));
 const path = (text: string) => [...text].map(a => a.charCodeAt(0) - 65);
@@ -71,6 +71,28 @@ describe('Tracing the reef', () => {
 });
 
 describe('Voyages', () => {
+  it('lets players compare openings without farming tools, changing the draw or adding replay steps', () => {
+    const initial = start(24);
+    expect(switchRoute(initial)).toBe(initial);
+    const cleared = sequence(initial, 'MNHB FLMSNH EJN ICBGA IONR GHCID OIJED BGCDJI WQRLFB VUPLK');
+    const shallow = play(cleared, { kind: 'next', deep: false }, words);
+    const deep = switchRoute(shallow);
+    expect(deep).toEqual(play(cleared, { kind: 'next', deep: true }, words));
+    expect(deep).toMatchObject({ tools: 4, score: 82, reef: 1, words: [], points: 0 });
+    expect(deep.letters).not.toBe(shallow.letters);
+    const saved = JSON.stringify({ version: 1, seed: deep.seed, log: deep.log, muted: false });
+    expect(switchRoute(restore(saved, words).dive)).toEqual(shallow);
+    expect(canSwitch(play(deep, { kind: 'swap', a: 0, b: 0 }, words))).toBe(true);
+    for (const locked of [
+      sequence(deep, 'PQRNOT'),
+      play(deep, { kind: 'swap', a: 0, b: 1 }, words),
+      play(deep, { kind: 'stir' }, words),
+    ]) {
+      expect(canSwitch(locked)).toBe(false);
+      expect(switchRoute(locked)).toBe(locked);
+    }
+  });
+
   it('finishes ten reefs via the deep routes, including twins, and restores the same board from a versioned replay', () => {
     // One trace per word. A–Y enumerate board squares in reading order.
     const saved = [
@@ -87,7 +109,11 @@ describe('Voyages', () => {
     ];
     let s = start(24);
     for (const [i, steps] of saved.entries()) {
-      if (i) s = play(s, { kind: 'next', deep: true }, words);
+      if (i) {
+        const preview = opening(s, true);
+        s = switchRoute(play(s, { kind: 'next', deep: false }, words));
+        expect(s).toMatchObject(preview);
+      }
       expect(s.reef).toBe(i);
       expect(s.pearls.length - new Set(s.pearls).size).toBe(Math.floor(i / 3));
       s = sequence(s, steps);
@@ -111,6 +137,7 @@ describe('Voyages', () => {
     expect(lost.words).toHaveLength(casts);
     expect(lost.phase).toBe('lost');
     const retry = play(lost, { kind: 'retry' }, words);
+    expect(switchRoute(retry)).toBe(retry);
     expect(retry).toMatchObject({ letters: s.letters, points: 0, words: [], retries: 1, score: 0 });
     expect(() => restore('broken', words)).toThrow();
     expect(() => restore(JSON.stringify({ version: 1, seed: 1, log: [{ kind: 'retry' }], muted: false }), words)).toThrow();

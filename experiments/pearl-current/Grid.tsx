@@ -16,7 +16,9 @@ type GridProps = {
 
 function animate(grid: HTMLDivElement, before: Dive, after: Dive) {
   const move = after.log.at(-1);
-  if (!move || after.log.length !== before.log.length + 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!move || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const switching = move.kind === 'next' && before.reef === after.reef && before.route.deep !== after.route.deep;
+  if (!switching && after.log.length !== before.log.length + 1) return;
   const animations: Animation[] = [];
   const width = grid.getBoundingClientRect().width / 5;
   const travel = (node: Element, dx: number, dy: number, enter: boolean, duration: number) => {
@@ -25,7 +27,12 @@ function animate(grid: HTMLDivElement, before: Dive, after: Dive) {
       { transform: 'translate(0,0)', opacity: 1 },
     ], { duration, easing: 'cubic-bezier(.2,.7,.28,1.1)' }));
   };
-  if (move.kind === 'word' || move.kind === 'stir' || move.kind === 'swap') {
+  if (switching) {
+    // Keep every hit target still during a rapid switch and first trace.
+    grid.querySelectorAll('[data-face]').forEach((node, i) => {
+      travel(node, 0, after.route.deep ? .2 : -.2, true, 165 + x(i) * 16);
+    });
+  } else if (move.kind === 'word' || move.kind === 'stir' || move.kind === 'swap') {
     const dir = current(before);
     const sources = move.kind === 'swap'
       ? squares.map(i => i === move.a ? move.b : i === move.b ? move.a : i)
@@ -69,6 +76,7 @@ export function Grid({ dive, path, swap, choose, cancel, submit, back }: GridPro
   useLayoutEffect(() => {
     const before = last.current;
     last.current = dive;
+    pointer.current = null;
     if (grid.current && before !== dive) return animate(grid.current, before, dive);
   }, [dive]);
 

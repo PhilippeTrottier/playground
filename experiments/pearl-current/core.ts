@@ -7,7 +7,7 @@ export const names = ['Sunlit Shoal', 'Shell Beach', 'Ribbon Reef', 'Blue Arch',
   'Kelp Forest', 'Jade Lagoon', 'Wreck Bay', 'Moon Garden', 'Pearl Palace'];
 
 export const bonuses = [
-  'Finish on a pearl', 'Use a corner tile', 'Use tiles above and below center',
+  'Finish on a pearl', 'Use a corner tile', 'Above and below row 3',
   'Use a letter twice', 'Trace 5+ tiles', 'Start and end on vowels',
   'Use two diagonal steps', 'Collect two pearls', 'Avoid diagonal steps',
 ] as const;
@@ -104,10 +104,29 @@ export function retryScore(s: Dive) {
   return Math.max(0, s.score - s.points - 25);
 }
 
+export function canSwitch(s: Dive) {
+  return s.phase === 'playing' && s.log.at(-1)?.kind === 'next';
+}
+
+// Scouting replaces only an untouched opening. The saved voyage still
+// contains exactly one route choice, even after switching back and forth.
+export function switchRoute(s: Dive): Dive {
+  if (!canSwitch(s)) return s;
+  const deep = !s.route.deep;
+  return {
+    ...s, ...enter(s.seed, s.reef, deep, s.tools),
+    log: [...s.log.slice(0, -1), { kind: 'next', deep }],
+  };
+}
+
+export function opening(s: Dive, deep: boolean) {
+  return enter(s.seed, s.reef + 1, deep, s.tools + 1);
+}
+
 export function play(s: Dive, move: Move, words: Dictionary): Dive {
   const log = [...s.log, move];
   if (move.kind === 'next' && s.phase === 'choice' && typeof move.deep === 'boolean') {
-    return { ...s, log, ...enter(s.seed, s.reef + 1, move.deep, s.tools + 1) };
+    return { ...s, log, ...opening(s, move.deep) };
   }
   if (move.kind === 'retry' && s.phase === 'lost') {
     return {

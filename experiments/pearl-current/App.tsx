@@ -3,8 +3,8 @@ import { storageKey } from '../../src/shared/storage.ts';
 import license from './assets/WORDS-LICENSE.txt?raw';
 import octopus from './assets/octopus.svg';
 import palace from './assets/palace.svg';
-import { adjacent, arrows, flows } from './board.ts';
-import { bonuses, casts, current, depths, maxTools, names, play, problem, restore, retryScore, reward, route, start } from './core.ts';
+import { adjacent, arrows, face, flows, squares } from './board.ts';
+import { bonuses, canSwitch, casts, current, depths, names, opening, play, problem, restore, retryScore, reward, start, switchRoute } from './core.ts';
 import type { Dictionary, Dive, Move } from './core.ts';
 import { Grid } from './Grid.tsx';
 import { Chimes } from './sound.ts';
@@ -24,12 +24,65 @@ function load(dictionary: Dictionary) {
   }
 }
 
-function Heading({ dive }: { dive: Dive }) {
+type Trace = { path: number[]; points: number; pearls: number };
+
+function Heading({ dive, change, other }: { dive: Dive; change: () => void; other: Trace | undefined }) {
+  const scouting = canSwitch(dive);
+  const route = dive.route.deep ? 'Deep' : 'Shallows';
   return <div className={css['heading']}>
-    <div><small>Reef {dive.reef + 1} / {depths}{dive.route.deep && ' · Deep'}</small>
+    <div><small>Reef {dive.reef + 1}{!scouting && ' / ' + depths}{(scouting || dive.route.deep) && ' · ' + route}</small>
       <h2>{names[dive.reef]}</h2></div>
-    <img src={octopus} alt="" />
+    {scouting
+      ? <button type="button" onClick={change}>
+        Try {dive.route.deep ? 'Shallows' : 'Deep'}
+        {!!other?.points && <span>+{other.points} · {pearlCount(other.pearls)}</span>}
+      </button>
+      : <img src={octopus} alt="" />}
   </div>;
+}
+
+function RouteChoice({ dive: s, act }: { dive: Dive; act: (move: Move) => void }) {
+  const next = s.reef + 1;
+  const shallows = opening(s, false);
+  const deep = opening(s, true);
+  return <section className={css['choice']} aria-live="polite">
+    <div className={css['report']}>
+      <img src={octopus} alt="" />
+      <div>
+        <h2>{names[s.reef]} cleared!</h2>
+        <p>{s.points} pts · +{(casts - s.words.length) * 3} for unused words{s.route.deep && ' · +25 deep'}</p>
+      </div>
+    </div>
+    <h3>Reef {next + 1} / {depths} · {names[next]}</h3>
+    <div className={css['routes']}>
+      {[shallows, deep].map(board => {
+        const r = board.route;
+        const name = r.deep ? 'Deep +25' : 'Shallows';
+        const goals = pearlCount(board.pearls.length) + ' · ' + r.goal + ' pts';
+        return <button key={name} type="button" data-deep={r.deep}
+          aria-label={name + ', flow ' + flows[r.flow] + ', ' + goals + ', +2 ' + bonuses[r.bonus]}
+          onClick={() => act({ kind: 'next', deep: r.deep })}>
+          <strong>{name} {arrows[r.flow]}</strong>
+          <span className={css['chart']} aria-hidden="true">
+            {squares.map(i => {
+              const count = board.pearls.filter(p => p === i).length;
+              return <span key={i}>
+                <span className={css['face']}>{face(board.letters.charAt(i)).toUpperCase()}</span>
+                {count > 0 && <span className={css['pearls']}><i />{count === 2 && <i />}</span>}
+                {i === board.star && <span className={css['star']}>★</span>}
+              </span>;
+            })}
+          </span>
+          <b>{goals}</b>
+          <span>+2 · {bonuses[r.bonus]}</span>
+        </button>;
+      })}
+    </div>
+    <div className={css['tips']}>
+      <p>Try both boards. Play a word or spend a tool to lock your route.</p>
+      <p>{shallows.tools} {shallows.tools === 1 ? 'tool' : 'tools'}{next >= 3 && ' · Twin pearls need two words'}{next >= 5 && ' · Flow turns each word'}</p>
+    </div>
+  </section>;
 }
 
 function Outcome({ dive: s, act, reset, record }: {
@@ -38,25 +91,11 @@ function Outcome({ dive: s, act, reset, record }: {
   const next = s.reef + 1;
   const missing = Math.max(s.route.goal - s.points, 0);
   const win = s.phase === 'won';
+  if (s.phase === 'choice') return <RouteChoice dive={s} act={act} />;
   return <section className={css['outcome']} aria-live="polite">
     {win ? <img className={css['palace']} src={palace} alt="" /> : <img src={octopus} alt="" />}
     <small>Reef {next} / {depths} · {s.score} voyage points</small>
-    <h2>{win ? 'Pearl Palace reached!' : s.phase === 'choice' ? names[s.reef] + ' cleared!' : 'Out of words'}</h2>
-    {s.phase === 'choice' && <>
-      <p>{s.points} points · +{(casts - s.words.length) * 3} for unused words{s.route.deep && ' · +25 deep bonus'}</p>
-      <h3>Next up · {names[next]}</h3>
-      <div className={css['routes']}>
-        {[false, true].map(deep => {
-          const r = route(s.seed, next, deep);
-          return <button key={String(deep)} onClick={() => act({ kind: 'next', deep })}>
-            <strong>{deep ? 'Deep · +25' : 'Shallows'} {arrows[r.flow]}</strong>
-            <span>{r.pearls + Math.floor(next / 3)} pearls · {r.goal} points</span>
-            <span>+2 · {bonuses[r.bonus]}</span>
-          </button>;
-        })}
-      </div>
-      <p>{Math.min(s.tools + 1, maxTools)} tools available next reef. {next >= 3 && 'Twin pearls take two words.'} {next >= 5 && 'The current turns after every word.'}</p>
-    </>}
+    <h2>{win ? 'Pearl Palace reached!' : 'Out of words'}</h2>
     {s.phase === 'lost' && <>
       <p>Still needed {[
         s.pearls.length > 0 && s.pearls.length + (s.pearls.length === 1 ? ' pearl' : ' pearls'),
@@ -71,10 +110,10 @@ function Outcome({ dive: s, act, reset, record }: {
       <p>{s.log.filter(m => m.kind === 'word').length} words played · Longest word <b>{s.longest.toUpperCase()}</b></p>
       <h3>{record === s.score ? 'Best voyage!' : 'Personal best'} · {record}</h3>
     </>}
-    {s.phase !== 'choice' && <div className={css['buttons']}>
+    <div className={css['buttons']}>
       <button onClick={() => reset(true)}>Replay voyage</button>
       <button onClick={() => reset(false)}>New voyage</button>
-    </div>}
+    </div>
   </section>;
 }
 
@@ -83,6 +122,7 @@ export function App({ dictionary }: { dictionary: Dictionary }) {
   const { dive: s, muted, warning } = state;
   const [chimes] = useState(() => new Chimes());
   const [path, setPath] = useState<number[]>([]);
+  const [other, setOther] = useState<Trace>();
   const [swap, setSwap] = useState(false);
   const [stir, setStir] = useState(false);
   const [message, setMessage] = useState('');
@@ -144,8 +184,20 @@ export function App({ dictionary }: { dictionary: Dictionary }) {
   function restart(same: boolean, forgetRecord = false) {
     menu.current?.close();
     clear();
+    setOther(undefined);
     sound('start');
     persist(same ? start(s.seed) : fresh(), muted, forgetRecord ? 0 : state.record);
+  }
+
+  function changeRoute() {
+    const next = switchRoute(s);
+    if (next === s) return;
+    setOther(swap ? undefined : { path, points: blocked ? 0 : selected.total, pearls: selected.pearls });
+    setPath(other?.path ?? []);
+    setSwap(false);
+    notice(next.route.deep ? 'Deep · +25 on clear' : 'Shallows');
+    sound(next.route.deep ? 'dive' : 'surface');
+    persist(next);
   }
 
   function act(move: Move) {
@@ -155,6 +207,7 @@ export function App({ dictionary }: { dictionary: Dictionary }) {
       return;
     }
     clear();
+    setOther(undefined);
     persist(next);
     if (move.kind === 'word') {
       sound(next.phase === 'playing' ? selected.pearls ? 'pearl' : 'word' : next.phase === 'choice' ? 'clear' : next.phase);
@@ -200,6 +253,7 @@ export function App({ dictionary }: { dictionary: Dictionary }) {
   const hint = swap ? path.length ? 'Choose a second letter' : 'Choose any two letters · 1 tool'
     : path.length ? blocked || [extras, selected.pearls && '+' + pearlCount(selected.pearls)].filter(Boolean).join(' · ') || 'Ready to play'
     : left === 1 ? 'Last word! Need ' + remaining
+    : canSwitch(s) ? 'Play a word or use a tool to lock this route.'
     : s.words.length ? 'Still needed · ' + remaining : 'Drag or tap 3+ tiles, including diagonals.';
   const preview = path.length ? selected.word.toUpperCase() + (blocked ? '' : '  +' + selected.total)
     : swap ? 'Swap letters' : message && !error ? message : 'Collect all pearls and hit the points goal';
@@ -219,7 +273,7 @@ export function App({ dictionary }: { dictionary: Dictionary }) {
     {warning && <div role="alert" className={css['warning']}>{warning}</div>}
     {playing ? <div className={css['layout']}>
       <div className={css['info']}>
-        <Heading dive={s} />
+        <Heading dive={s} change={changeRoute} other={other} />
         <div className={css['stats']}>
           <div><b>{total - s.pearls.length}/{total}</b> {!s.pearls.length && '✓ '}Pearls</div>
           <div><b>{s.points}/{s.route.goal}</b> {!needed && '✓ '}Points</div>
@@ -283,6 +337,7 @@ export function App({ dictionary }: { dictionary: Dictionary }) {
         <div className={css['buttons']}><h2>How to dive</h2><button onClick={() => menu.current?.close()}>Resume</button></div>
         <p>Trace neighboring letters, including diagonals. Visit each tile once. Retrace to undo. Play each word once per reef.</p>
         <p>Use pink pearls and reach the points goal within {casts} words. Twin pearls need separate words. The arrow shows which way letters slide.</p>
+        <p>From reef 2, try both routes and compare your opening words. Switch back to see your trace. Playing a word or spending a tool locks your route. Clear Deep for +25 voyage points.</p>
         <p>3, 4 and 5 tiles earn 2, 4 and 7 points. Each extra tile adds 4. Start on ★ for +2. It moves to your last tile. J, Qu, X and Z add 2 each.</p>
         <p>Spend a tool to swap any two letters or stir in a new board. Pearls stay put. Gain one tool per reef, up to five.</p>
         <p>Arrows move, Space selects, Enter plays, Backspace undoes and Escape clears.</p>
