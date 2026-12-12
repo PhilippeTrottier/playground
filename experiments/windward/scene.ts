@@ -7,7 +7,7 @@ import { towerPose, impactSeconds } from './motion.ts';
 
 export interface TowerScene { view(action: 'left' | 'right' | 'home'): void; dispose(): void }
 interface Options { read(): { game: Game; selected: number }; step(dt: number): void; select(floor: number): void; fail(message: string): void; sound(sound: Sound): void; wind(amount: number): void }
-interface Bay { group: THREE.Group; deck: THREE.Mesh; beams: THREE.Mesh[]; braces: THREE.Mesh[]; collar: THREE.Mesh | null; select: THREE.LineSegments }
+interface Bay { group: THREE.Group; deck: THREE.Mesh; beams: THREE.Mesh[]; braces: THREE.Mesh[]; collar: THREE.Mesh | null; opening: THREE.Mesh }
 
 export function createTowerScene(host: HTMLDivElement, options: Options): TowerScene {
   const scene = new THREE.Scene();
@@ -31,6 +31,7 @@ export function createTowerScene(host: HTMLDivElement, options: Options): TowerS
   let impactPlayed = false;
   let floorCount = 4;
   let bayObjects: THREE.Object3D[] = [];
+  let openings: THREE.Mesh[] = [];
   let bays: Bay[] = [];
   let smoothX: number[] = [];
   let renderCount = 0;
@@ -45,13 +46,15 @@ export function createTowerScene(host: HTMLDivElement, options: Options): TowerS
   const start = new THREE.Vector3();
   const end = new THREE.Vector3();
   const direction = new THREE.Vector3();
-  const beamGeometry = own(new THREE.CylinderGeometry(.035, .035, 1, 6));
+  const beamGeometry = own(new THREE.CylinderGeometry(.048, .048, 1, 6));
   const deckGeometry = own(new THREE.BoxGeometry(1.7, .14, 1.45));
   const collarGeometry = own(new THREE.BoxGeometry(1.49, .52, 1.25));
-  const selectionGeometry = own(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.86, .22, 1.61)));
+  const openingGeometry = own(new THREE.BoxGeometry(1.48, .86, 1.2).translate(0, .5, 0));
   const deckMaterial = own(new THREE.MeshStandardMaterial({ color: '#fff3cf', roughness: .8 }));
   const darkMaterial = own(new THREE.MeshStandardMaterial({ color: '#18546b', roughness: .8 }));
-  const selectionMaterial = own(new THREE.LineBasicMaterial({ color: '#09374d', linewidth: 2 }));
+  const selectedDeck = own(new THREE.MeshStandardMaterial({ color: '#ff9038', roughness: .7 }));
+  const selectedTint = own(new THREE.MeshBasicMaterial({ color: '#ffc544', transparent: true, opacity: .22, depthWrite: false }));
+  const hoverTint = own(new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .32, depthWrite: false }));
   const materials = Object.fromEntries(Object.entries(pieces).map(([key, piece]) => [key, own(new THREE.MeshStandardMaterial({ color: piece.color, roughness: .65, metalness: .05 }))])) as Record<keyof typeof pieces, THREE.MeshStandardMaterial>;
   scene.add(new THREE.HemisphereLight('#fff9dd', '#31879b', 2.5));
   const sun = new THREE.DirectionalLight('#fff3cc', 3.5);
@@ -80,18 +83,19 @@ export function createTowerScene(host: HTMLDivElement, options: Options): TowerS
   water.castShadow = false;
   scene.add(water);
   const rockMat = own(new THREE.MeshStandardMaterial({ color: '#d9ab7c', flatShading: true, roughness: 1 }));
-  const island = solid(own(new THREE.CylinderGeometry(3.4, 2.5, 1.2, 7)), rockMat, 0, -.67, 0);
+  const island = solid(own(new THREE.CylinderGeometry(3.4, 2.5, 1.7, 7)), rockMat, 0, -.92, 0);
   scene.add(island);
   const groundMaterial = own(new THREE.MeshStandardMaterial({ color: '#c6d687', roughness: 1 }));
   const ground = solid(own(new THREE.CylinderGeometry(3.5, 3.4, .15, 7)), groundMaterial, 0, -.08, 0);
   scene.add(ground);
   scene.add(solid(own(new THREE.CylinderGeometry(1.5, 1.7, .2, 8)), own(new THREE.MeshStandardMaterial({ color: '#ff8663', roughness: .8 })), 0, .06, 0));
   scene.add(solid(own(new THREE.BoxGeometry(1.95, .2, 1.75)), deckMaterial, 0, .24, 0));
+  const shore = new THREE.Group(); scene.add(shore);
   const pebbleGeo = own(new THREE.IcosahedronGeometry(.43, 0));
   for (const [x, z, size] of [[-2.3, .5, .8], [2.1, 1.2, 1], [-1.7, -1.6, .6], [1.4, -1.9, .8]] as const) {
     const rock = solid(pebbleGeo, rockMat, x, .1, z);
     rock.scale.set(size, size * .8, size);
-    scene.add(rock);
+    shore.add(rock);
   }
   const grassMat = own(new THREE.MeshStandardMaterial({ color: '#639e65', roughness: 1 }));
   const grassGeo = own(new THREE.ConeGeometry(.12, .5, 4));
@@ -101,10 +105,15 @@ export function createTowerScene(host: HTMLDivElement, options: Options): TowerS
     const radius = 2.2 + Math.sin(i * 4) * .6;
     const tuft = solid(grassGeo, grassMat, Math.cos(angle) * radius, .2, Math.sin(angle) * radius);
     tuft.rotation.z = Math.sin(i) * .3;
-    scene.add(tuft);
+    shore.add(tuft);
     grasses.push(tuft);
   }
   const landscape = new THREE.Group(); scene.add(landscape);
+  const surf = own(new THREE.MeshBasicMaterial({ color: '#d1fff7', transparent: true, opacity: .65, depthWrite: false }));
+  const shallows = own(new THREE.CircleGeometry(1, 5, -Math.PI / 2).rotateX(-Math.PI / 2));
+  const shoreline = new THREE.Mesh(own(new THREE.CircleGeometry(2.88, 7, -Math.PI / 2).rotateX(-Math.PI / 2)), surf);
+  shoreline.position.y = -1.54;
+  scene.add(shoreline);
   const landscapeGeo = own(new THREE.CylinderGeometry(1, .72, 1, 5));
   const boxGeo = own(new THREE.BoxGeometry(1, 1, 1));
   const roofGeo = own(new THREE.ConeGeometry(.8, .6, 4));
@@ -123,6 +132,8 @@ export function createTowerScene(host: HTMLDivElement, options: Options): TowerS
     waterMaterial.color.set(palette[1]!); rockMat.color.set(palette[2]!); groundMaterial.color.set(palette[3]!);
     island.scale.set(game.site === 3 ? 1.35 : game.site === 1 ? .85 : 1, 1, game.site === 3 ? .8 : 1);
     ground.scale.copy(island.scale);
+    shore.scale.copy(island.scale);
+    shoreline.scale.copy(island.scale);
     grasses.forEach((grass) => { grass.visible = game.site === 0 || game.site === 3; });
     landscape.clear();
     const variation = (game.seed % 7) * .17;
@@ -134,6 +145,9 @@ export function createTowerScene(host: HTMLDivElement, options: Options): TowerS
       if (game.site === 2) {
         const dock = solid(boxGeo, darkMaterial, x, -1.45, z); dock.scale.set(2.1, .2, 1.1); landscape.add(dock);
         const house = solid(boxGeo, landscapeMaterials[i % 3]!, x, -.85, z); house.scale.set(.9, 1, .8); landscape.add(house);
+        const windowLight = solid(boxGeo, landscapeMaterials[3]!, x, -.8, z);
+        windowLight.scale.set(.32, .32, .82);
+        landscape.add(windowLight);
         const roof = solid(roofGeo, i % 2 ? materials.collar : materials.truss, x, -.15, z); roof.rotation.y = Math.PI / 4; landscape.add(roof);
       } else {
         const height = game.site === 1 ? 1.2 + i % 4 * .85 : game.site === 3 ? 1.4 + i % 3 * .8 : .3 + i % 3 * .3;
@@ -141,10 +155,14 @@ export function createTowerScene(host: HTMLDivElement, options: Options): TowerS
         rock.scale.set(game.site === 0 ? 1.5 : .8 + i % 2 * .5, height, game.site === 3 ? 1.7 : .8);
         rock.rotation.y = angle; rock.rotation.z = game.site === 4 ? .25 * Math.sin(i) : 0;
         landscape.add(rock);
+        const wash = new THREE.Mesh(shallows, surf);
+        wash.position.set(x, -1.54, z);
+        wash.scale.set(rock.scale.x * .94, 1, rock.scale.z * .94);
+        wash.rotation.y = angle;
+        landscape.add(wash);
         if (game.site === 3) { const cap = solid(boxGeo, groundMaterial, x, height - 1.5, z); cap.scale.set(1.7, .14, 2.5); cap.rotation.y = angle; landscape.add(cap); }
       }
     }
-    // A windsock makes direction legible even with the sound muted.
     sun.color.set(game.site === 1 || game.site === 3 ? '#ffcead' : '#fff3cc');
   }
   // Thin turquoise arcs give the sea a composed, gently moving surface.
@@ -167,8 +185,17 @@ export function createTowerScene(host: HTMLDivElement, options: Options): TowerS
   halo.rotation.x = Math.PI / 2;
   beacon.add(halo);
   scene.add(beacon);
-  const berth = new THREE.Mesh(own(new THREE.TorusGeometry(.57, .035, 6, 48)), own(new THREE.MeshBasicMaterial({ color: '#fff4b0', transparent: true, opacity: .9, depthTest: false })));
-  berth.rotation.y = Math.PI / 2; berth.renderOrder = 3; scene.add(berth);
+  // A camera-facing sight stays legible even when the crown overlaps its berth.
+  const berth = new THREE.Group();
+  const rim = own(new THREE.MeshBasicMaterial({ color: '#10384c', depthTest: false, depthWrite: false, transparent: true }));
+  const gold = own(new THREE.MeshBasicMaterial({ color: '#ffe173', depthTest: false, depthWrite: false, transparent: true }));
+  berth.add(new THREE.Mesh(own(new THREE.RingGeometry(.36, .5, 48)), rim),
+    new THREE.Mesh(own(new THREE.RingGeometry(.395, .465, 48)), gold),
+    new THREE.Mesh(own(new THREE.CircleGeometry(.09, 16)), rim),
+    new THREE.Mesh(own(new THREE.CircleGeometry(.055, 16)), gold));
+  berth.renderOrder = 3;
+  berth.children.forEach((mesh, i) => { mesh.renderOrder = i; });
+  scene.add(berth);
   const crackMaterial = own(new THREE.MeshBasicMaterial({ color: '#fff2a0', transparent: true }));
   const crack = new THREE.Mesh(own(new THREE.TorusGeometry(.8, .08, 4, 12)), crackMaterial);
   crack.rotation.x = Math.PI / 2; scene.add(crack);
@@ -190,7 +217,7 @@ export function createTowerScene(host: HTMLDivElement, options: Options): TowerS
     return mesh;
   });
 
-  function clearTower() { tower.clear(); bays = []; bayObjects = []; }
+  function clearTower() { tower.clear(); bays = []; bayObjects = []; openings = []; }
   function rebuild(game: Game) {
     clearTower();
     floorCount = game.floors.length;
@@ -205,12 +232,15 @@ export function createTowerScene(host: HTMLDivElement, options: Options): TowerS
       if (braces.length) group.add(...braces);
       const collar = floor.piece === 'collar' ? solid(collarGeometry, materials.collar, 0, .45, 0) : null;
       if (collar) group.add(collar);
-      const select = new THREE.LineSegments(selectionGeometry, selectionMaterial);
-      select.position.y = 1;
-      group.add(select);
       group.traverse((object) => { object.userData['floor'] = i; if (object instanceof THREE.Mesh) { object.castShadow = true; bayObjects.push(object); } });
+      // Use the same sheared volume for feedback and picking through open frames.
+      const opening = new THREE.Mesh(openingGeometry, selectedTint);
+      opening.matrixAutoUpdate = false;
+      opening.userData['floor'] = i;
+      openings.push(opening);
+      group.add(opening);
       tower.add(group);
-      bays.push({ group, deck, beams, braces, collar, select });
+      bays.push({ group, deck, beams, braces, collar, opening });
     }
   }
   function beam(mesh: THREE.Mesh, x1: number, y1: number, z1: number, x2: number, y2: number, z2: number) {
@@ -239,20 +269,34 @@ export function createTowerScene(host: HTMLDivElement, options: Options): TowerS
   function view(action: 'left' | 'right' | 'home') {
     if (action === 'home') home();
     else if (controls) camera.position.sub(controls.target).applyAxisAngle(up, action === 'left' ? -.35 : .35).add(controls.target);
+    clearHover();
     controls?.update();
   }
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   let downX = 0; let downY = 0;
   function pointerDown(event: PointerEvent) { downX = event.clientX; downY = event.clientY; }
-  function pointerUp(event: PointerEvent) {
-    if (Math.hypot(downX - event.clientX, downY - event.clientY) > 7) return;
+  let hovered: number | undefined;
+  function pick(event: PointerEvent) {
+    if (options.read().game.mode !== 'build') return;
     const bounds = host.getBoundingClientRect();
     pointer.set((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
-    const hit = raycaster.intersectObjects(bayObjects, false)[0];
+    // Always respect a visible deck, brace or post before filling in the gaps.
+    const hit = raycaster.intersectObjects(bayObjects, false)[0] ?? raycaster.intersectObjects(openings, false)[0];
     const index: unknown = hit?.object.userData['floor'];
-    if (typeof index === 'number') options.select(index);
+    return typeof index === 'number' ? index : undefined;
+  }
+  function clearHover() { hovered = undefined; host.style.cursor = ''; }
+  function pointerMove(event: PointerEvent) {
+    if (event.buttons || event.pointerType === 'touch') return clearHover();
+    hovered = pick(event);
+    host.style.cursor = hovered === undefined ? '' : 'pointer';
+  }
+  function pointerUp(event: PointerEvent) {
+    if (Math.hypot(downX - event.clientX, downY - event.clientY) > 7) return;
+    const index = pick(event);
+    if (index !== undefined) options.select(index);
   }
   function keydown(event: KeyboardEvent) {
     if (event.target !== host) return;
@@ -274,8 +318,8 @@ export function createTowerScene(host: HTMLDivElement, options: Options): TowerS
     const { game, selected } = options.read();
     const key = game.floors.map((f) => f.piece).join(',');
     if (signature !== key) { rebuild(game); signature = key; }
-    if (oldSite !== game.site || oldSeed !== game.seed) { oldSite = game.site; oldSeed = game.seed; composeCoast(game); home(); }
-    if (lastMode !== game.mode) { outcomeTime = 0; lastMode = game.mode; impactPlayed = false; }
+    if (oldSite !== game.site || oldSeed !== game.seed) { oldSite = game.site; oldSeed = game.seed; clearHover(); composeCoast(game); home(); }
+    if (lastMode !== game.mode) { clearHover(); outcomeTime = 0; lastMode = game.mode; impactPlayed = false; }
     if (!game.paused) { visualTime += dt; outcomeTime += dt; }
     const targetX = positions(game.floors);
     const site = siteFor(game);
@@ -296,8 +340,12 @@ export function createTowerScene(host: HTMLDivElement, options: Options): TowerS
       bay.group.position.set(baseX, pose.y, 0);
       bay.group.rotation.z = pose.angle;
       bay.deck.position.x = dx;
-      bay.select.position.x = dx;
-      bay.select.visible = selected === i && game.mode === 'build';
+      const editing = selected === i && game.mode === 'build';
+      bay.deck.material = editing ? selectedDeck : deckMaterial;
+      bay.opening.visible = editing || hovered === i;
+      bay.opening.material = editing ? selectedTint : hoverTint;
+      bay.opening.matrix.makeShear(0, 0, dx, 0, 0, 0);
+      bay.opening.matrixWorldNeedsUpdate = true;
       for (let p = 0; p < 4; p++) {
         const px = p % 2 === 0 ? -.69 : .69;
         const pz = p < 2 ? -.55 : .55;
@@ -316,7 +364,6 @@ export function createTowerScene(host: HTMLDivElement, options: Options): TowerS
     beacon.rotation.z = top.group.rotation.z;
     berth.position.set(site.reach, floorCount + .72, 0);
     berth.visible = game.mode === 'build' && !aligned(game);
-    berth.rotation.y = reduced ? 0 : visualTime * .6;
     const broken = game.mode === 'lost';
     const weakPose = poses[weak]!;
     const fractureX = weak === 0 ? 0 : targetX[weak - 1]!;
@@ -353,6 +400,7 @@ export function createTowerScene(host: HTMLDivElement, options: Options): TowerS
     }
     for (const [i, ring] of rings.entries()) ring.scale.setScalar(reduced ? 1 : 1 + Math.sin(visualTime * .6 + i) * .018);
     controls?.update();
+    berth.quaternion.copy(camera.quaternion);
     renderer?.render(scene, camera);
     host.dataset['renderFrame'] = String(++renderCount);
     host.dataset['towerTop'] = `${beacon.position.x.toFixed(3)},${beacon.position.y.toFixed(3)}`;
@@ -371,7 +419,9 @@ export function createTowerScene(host: HTMLDivElement, options: Options): TowerS
     if (disposed) return;
     disposed = true; cancelAnimationFrame(frame); observer?.disconnect();
     options.wind(0);
+    clearHover();
     controls?.dispose();
+    host.removeEventListener('pointermove', pointerMove); host.removeEventListener('pointerleave', clearHover);
     host.removeEventListener('pointerdown', pointerDown); host.removeEventListener('pointerup', pointerUp); host.removeEventListener('keydown', keydown);
     document.removeEventListener('visibilitychange', visibility); media.removeEventListener('change', reduce);
     renderer?.domElement.removeEventListener('webglcontextlost', contextLost);
@@ -390,10 +440,13 @@ export function createTowerScene(host: HTMLDivElement, options: Options): TowerS
     host.append(renderer.domElement);
     renderer.domElement.addEventListener('webglcontextlost', contextLost);
     controls = new OrbitControls(camera, renderer.domElement);
+    // OrbitControls sets an inline cursor on setup. Keep the floor hover cue.
+    renderer.domElement.style.cursor = 'inherit';
     controls.enablePan = false; controls.enableDamping = !reduced;
     controls.minPolarAngle = .4; controls.maxPolarAngle = Math.PI / 2 - .06;
     controls.minZoom = .7; controls.maxZoom = 1.6;
     observer = new ResizeObserver(resize); observer.observe(host);
+    host.addEventListener('pointermove', pointerMove); host.addEventListener('pointerleave', clearHover);
     host.addEventListener('pointerdown', pointerDown); host.addEventListener('pointerup', pointerUp); host.addEventListener('keydown', keydown);
     document.addEventListener('visibilitychange', visibility); media.addEventListener('change', reduce);
     frame = requestAnimationFrame(animate);

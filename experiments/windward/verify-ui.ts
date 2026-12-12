@@ -92,6 +92,19 @@ try {
       await bounds(page, `${size.name} build`);
       await page.screenshot({ path: `${output}/${size.name}-build.png` });
       check((await signal(page, 80)).contexts === 0, 'Audio initialized before user activation');
+      // Pick between the posts, away from the deck, with mouse and touch.
+      const canvas = page.locator('canvas');
+      const box = await canvas.boundingBox(); check(box, 'Missing build canvas');
+      const position = { x: box.width * .5, y: box.height * .53 };
+      if (size.touch) await canvas.tap({ position });
+      else {
+        await canvas.hover({ position });
+        check(await canvas.evaluate((element) => getComputedStyle(element).cursor) === 'pointer', 'Floor hover cursor missing');
+        await canvas.click({ position });
+      }
+      check(await page.getByRole('button', { name: 'Floor 2', exact: true }).getAttribute('aria-pressed') === 'true', 'Open frame did not select floor 2');
+      await floor(page, 1);
+
       if (!size.touch) {
         // Capture normal-motion intermediate frames, not only logical endpoints.
         const failureSignal = signal(page, 4300);

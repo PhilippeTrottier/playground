@@ -85,13 +85,13 @@
   .progress { display: none; }
   .tools { gap: 4px; margin-left: auto; }
   .tools button { max-width: 65px; }
-  .siteHeading { top: 13px; left: 14px; }
-  .siteHeading > span { font-size: 8px; }
-  .siteHeading h2 { font-size: 25px; margin: 4px 0; }
-  .siteHeading p { font-size: 10px; max-width: 165px; }
-  .windForecast { top: 15px; right: 12px; }
-  .windForecast > span { font-size: 8px; }
-  .windForecast > div { gap: 3px; }
+  .siteHeading { top: 7px; left: 12px; }
+  .siteHeading > span { display: block; font-size: 9px; }
+  .siteHeading h2 { font-size: 17px; margin: 1px 0; }
+  .siteHeading p { display: none; }
+  .windForecast { top: 7px; right: 12px; }
+  .windForecast > span { display: block; font-size: 9px; }
+  .windForecast > div { gap: 3px; margin-top: 1px; }
   .windForecast strong { padding: 4px 5px; font-size: 10px; }
   .windForecast b { font-size: 14px; }
   .sceneFooter { bottom: 10px; left: 12px; right: 12px; }
@@ -127,6 +127,6 @@
   .trialCard p { font-size: 11px; margin: 3px 0; line-height: 1.4; }
   .panel[data-building='false'] { min-height: 176px; }
 }
-@media (max-width: 380px) { .siteBar select { width: 113px; } .siteBar button { padding: 0 5px; } .floorButtons { gap: 2px; } .windForecast strong { padding: 4px 3px; } .siteHeading h2 { font-size: 23px; } }
+@media (max-width: 380px) { .siteBar select { width: 113px; } .siteBar button { padding: 0 5px; } .floorButtons { gap: 2px; } .windForecast strong { padding: 4px 3px; } }
 @media (max-width: 800px) and (max-height: 700px) { .root { height: auto; min-height: 0; grid-template-rows: 54px 260px auto; } }
 @media (prefers-reduced-motion: reduce) { .root button { transition: none; } .root button:hover:not(:disabled), .root button:active:not(:disabled) { transform: none; } }
