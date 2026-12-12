@@ -44,7 +44,7 @@ Use focused tests for calculations, file handling, URL restoration, persistence,
 
 Use the owner-requested headless Playwright workflow in README.md, with a fresh context and owned local server. Do not use personal browser profiles or request desktop takeover. Keep browser checks purposeful: direct input, representative transitions, full outcomes where useful, downloads, and actual scene rendering. Inspect intermediate motion with a short capture or sampled rendered states, not just endpoint screenshots. Review actual audio output when available; wiring tests do not establish audible quality, and any listening limitation must be explicit. Avoid spending most effort on browser manipulation or building an extensive gallery-wide UI suite.
 
-Before release, follow the review loop in GAMEDEV.md. Record what changed after playtesting, how duration and challenge were assessed, and what remains unverified. A missing core behavior is unfinished work.
+For new games, follow NEWGAME.MD and record both independent reviews and the evidence required by GAMEDEV.md. For existing games, follow POLISH.MD and verify the affected experience. A missing core behavior or required review means the work is unfinished.
 
 ## Isolation, dependencies, and maintainability
 
@@ -68,7 +68,7 @@ Creation, polish and maintenance must be serialized for the whole run by orchest
 
 Before publishing:
 
-1. Fulfill the central promise and refine the experience using the reviews above; verify meaningful behavior and edge cases.
+1. Check that the final build still supports the gameplay, pacing and challenge claims. Retest consequential changes and edge cases.
 2. Review supported-device layouts, representative transitions, sound coverage, thumbnail, instructions, and metadata. Record material verification limits.
 3. Run npm run check on the final integrated working tree: strict TypeScript, zero-warning lint, tests, metadata/isolation validation, and production build must pass.
 4. Review the diff for unrelated changes, generated artifacts, secrets, and dependency changes. Update the backlog only for a completed game.

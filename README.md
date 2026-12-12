@@ -1,17 +1,17 @@
 # Playground
 
-[Playground](https://philippetrottier.github.io/playground/) is a library of independent browser games. Build complete games with a distinct identity, satisfying controls, fair challenges and a reason to keep playing. Each new game commits to one of two formats.
+[Playground](https://philippetrottier.github.io/playground/) is a library of independent browser games. Build games worth remembering. Give players a skill to master, decisions with visible consequences and moments they want to recount or try again. Each new game commits to one of two formats.
 
 | Format | Player promise | Evidence |
 | --- | --- | --- |
 | Replayable | A typical complete round takes **10–45 minutes**. Different decisions, mastery or discoveries change the next run. | Time representative runs at normal speed. Compare approaches and show how play changes across runs. |
-| Linear puzzle or adventure | A first playthrough of the main path offers **at least 3 hours** of meaningful play and a real ending. | Map progression and time each chapter. Verify completion, recovery and resume across sessions. |
+| Linear puzzle or adventure | A first playthrough of the main path offers **at least 3 hours** of meaningful play and a real ending. | Map chapter pacing and sample unfamiliar play throughout the campaign. Verify completion, recovery and resume across sessions. |
 
 These are player time targets, separate from development budgets. Existing classics stay playable at their natural pace. Do not stretch short games with timers, grind, repetition or slow transitions. A failed attempt can end early.
 
 ## Design principles
 
-Choose 2D, 3D or a combination for the way the game plays. A precise grid, expressive sprites, a hand-drawn scene and a spatial world are equally valid. Preserve each game's own visual language. The shared navigation is the only required common styling.
+Give the library variety in pace, mood, controls and the skills games reward. Choose 2D, 3D or a combination for the way the game plays. A precise grid, expressive sprites, a hand-drawn scene and a spatial world are equally valid. Preserve each game's own visual language. The shared navigation is the only required common styling.
 
 Every deliberate input gets an immediate, readable reaction, including blocked actions. Let players understand consequences, learn from failure and improve. Give motion, sound, art direction, content variety and difficulty the same critical attention as code. A simulation can prove that a win exists. It cannot tell us whether earning it feels good.
 
@@ -87,7 +87,7 @@ Both build and check run the complete validation gate. The internal build:compil
 
 ## Autonomous work
 
-Read AGENTS.md before starting. NEWGAME.MD is the sole creation prompt. POLISH.MD reviews an existing game. MAINTENANCE.MD handles dependencies. BACKLOG.md contains candidate games. Keep feedback.md append-only for owner proposals. Schedules are managed outside the repo.
+Read AGENTS.md before starting. NEWGAME.MD guides creation through two development phases, each followed by an independent playtest. GAMEDEV.md defines the evidence needed for release. POLISH.MD reviews an existing game. MAINTENANCE.MD handles dependencies. BACKLOG.md contains candidate games. Keep feedback.md append-only for owner proposals. Schedules are managed outside the repo.
 
 Serialize the whole run across creation, polish and maintenance. The runner must ensure exclusive access or use a shared lock. Skip overlapping triggers. Only publish complete work after review and final validation. Main deploys to GitHub Pages after CI passes.
 
