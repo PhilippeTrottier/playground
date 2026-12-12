@@ -54,3 +54,9 @@ These are headless viewport/touch emulations, not physical-phone, screen-reader,
 `npm run check`: strict TypeScript, zero-warning ESLint, metadata/assets/import isolation, 275 tests in 40 files, and production compilation. The existing production warning about large unrelated experiment chunks remains. `git diff --check` reviews whitespace.
 
 All tracked changes stay inside `experiments/kakuro-pocket/`. No dependency, shared-code, manifest, lockfile, root-document, deployment, or schedule changes were needed.
+
+## Pencil and crossing feedback review
+
+Tricky seed 9 has a 7×7 grid. On its first square, mark 7 and 9, move right, then return. Only the player's own notes should be checked on the keypad and announced as pressed. Undo removes the last mark. Entering 1 in the first two squares of column 1 creates two different conflicts at the crossing. Select the first square and switch direction to read each explanation.
+
+Headless Chromium at 1366×768, 390×844 and 360×780 covered those interactions, Escape from clear confirmation, confirmed reset, movement to the bottom-right square with a 24px root font, and completion using the generated solution. These checks cover focus and exposed button state. Physical touch, screen-reader speech and speaker output remain unverified.
