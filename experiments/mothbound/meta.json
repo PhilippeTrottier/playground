@@ -1,0 +1,9 @@
+{
+  "slug": "mothbound",
+  "title": "Mothbound",
+  "description": "Guide three moths through 168 moonlit gardens. Glide from flower to flower, ride the wind and turn a friend's wings into a landing place.",
+  "added": "2026-12-12",
+  "tags": ["games", "puzzle", "adventure", "logic"],
+  "thumbnail": "assets/thumbnail.svg",
+  "devices": ["desktop", "mobile"]
+}
