@@ -1,0 +1,9 @@
+{
+  "slug": "bellhaven",
+  "title": "Bellhaven",
+  "description": "Flip railway switches to guide tiny trains through eight valley towns. Handle paired departures, spring switches and express mail on the way to Bellhaven Central.",
+  "added": "2026-12-12",
+  "tags": ["games", "strategy", "trains", "arcade"],
+  "thumbnail": "assets/thumbnail.webp",
+  "devices": ["desktop", "mobile"]
+}
