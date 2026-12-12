@@ -1,0 +1,9 @@
+{
+  "slug": "sudoku-notebook",
+  "title": "Sudoku notebook",
+  "description": "Solve a fresh Sudoku by the koi pond. Pencil in candidates, bookmark a line of thought and try three levels of deduction, from singles to pairs.",
+  "added": "2026-12-12",
+  "tags": ["games", "puzzle", "numbers", "logic"],
+  "thumbnail": "assets/thumbnail.svg",
+  "devices": ["desktop", "mobile"]
+}

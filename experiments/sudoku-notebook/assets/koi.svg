@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-105 -185 230 420">
+<defs>
+  <pattern id="scales" width="20" height="20" patternUnits="userSpaceOnUse">
+    <path fill="none" stroke="#9b5630" opacity=".3" d="M0 0q0 10 10 10T20 0m-10 10q0 10 10 10M0 20q10 0 10-10"/>
+  </pattern>
+</defs>
+  <g id="koi" stroke-linecap="round">
+    <path fill="#082f42" opacity=".35" transform="translate(16 22)" d="M40-151C-57-136-68 8 29 97Q53 128 22 194Q44 187 59 162L97 199Q87 151 68 122C58 44-3 16 45-65C69-119 69-149 40-151"/>
+    <g fill="#f6dcac" stroke="#f8da9b" stroke-width="2">
+      <path d="M48 99Q65 131 25 176Q60 171 68 142Q78 175 113 188Q99 172 94 145Q91 128 62 102Z"/>
+      <path d="M-24-74Q-87-94-92-24Q-70-41-37-32M35-61Q81-35 58 12Q48-10 18-22M-15 38Q-37 65-23 84L11 55M31 26Q69 31 72 58Q42 58 18 52"/>
+    </g>
+    <g stroke="#bd8755" opacity=".65" stroke-width="1.8" fill="none">
+      <path d="M-31-62Q-73-75-84-37M-31-55Q-61-58-76-44M-31-45L-61-44M35-49Q65-28 58 0M31-39Q55-23 55-7M26-32L48-16M58 100Q77 141 43 166M64 109Q85 148 97 172M71 117Q89 142 91 154"/>
+    </g>
+    <path id="body" fill="#ffebbc" d="M51-158C-2-162-63-83-35 0C-14 64 44 72 53 118L73 122C69 63 11 25 22-36C31-86 91-151 51-158Z"/>
+    <g fill="#f06736">
+      <path d="M-17-119Q12-159 46-158Q60-153 57-138Q31-129 31-110Q12-99-17-119M-38-65Q-20-79-12-66T31-66Q18-44 21-27Q4-7-9-23T-40-19Q-44-47-38-65M-26 20Q-19 3 6 7L36 29L55 55Q47 75 21 72Q-13 46-26 20M51 101Q49 87 62 86L73 122L53 118"/>
+      <path fill="#213c4b" d="M-28-94Q-18-106-5-96T-13-77T-28-94M-39-34Q-31-48-17-30L-7-9Q-18 7-35 0ZM4 40Q19 22 32 36L42 55Q24 54 4 40"/>
+    </g>
+    <path fill="url(#scales)" d="M-17-94C-69 3-3 24 59 106C37 48 0 18 35-80Z"/>
+    <path fill="#fff6d1" d="M-7-72Q-4-44-10-21T17 38Q5 20 2-16Q7-49-7-72" opacity=".8"/>
+    <path stroke="#deac71" fill="none" stroke-width="2.5" d="M6-137Q-16-152-14-170M59-147Q84-157 79-175M-18-105Q3-84 32-90"/>
+    <g fill="#162f3b" stroke="#fff1ce" stroke-width="2"><circle cx="6" cy="-136" r="5"/><circle cx="58" cy="-121" r="5"/></g>
+  </g>
+</svg>

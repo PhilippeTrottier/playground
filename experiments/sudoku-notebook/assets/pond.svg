@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="960" viewBox="0 0 1600 960" preserveAspectRatio="xMidYMid slice">
+<defs>
+  <linearGradient id="water" x1=".05" x2=".9" y1="1" y2="0">
+    <stop stop-color="#154557"/><stop offset=".45" stop-color="#20636c"/><stop offset="1" stop-color="#367f7a"/>
+  </linearGradient>
+  <linearGradient id="gold" x2="0" y2="1">
+    <stop stop-color="#ffd69a"/><stop offset="1" stop-color="#eea141"/>
+  </linearGradient>
+  <pattern id="eddies" width="220" height="132" patternUnits="userSpaceOnUse">
+    <g fill="none" stroke="#aed5ba" opacity=".12">
+      <path id="arc" d="M-55 44a55 44 0 0 1 110 0m-104-9a50 40 0 0 1 98 0m-90-7a44 35 0 0 1 82 0m-72-4a38 32 0 0 1 62 0m-53-3a32 29 0 0 1 44 0"/>
+      <use xlink:href="#arc" x="110"/><use xlink:href="#arc" x="220"/>
+      <use xlink:href="#arc" x="55" y="33"/><use xlink:href="#arc" x="165" y="33"/>
+      <use xlink:href="#arc" y="66"/><use xlink:href="#arc" x="110" y="66"/><use xlink:href="#arc" x="220" y="66"/>
+      <use xlink:href="#arc" x="55" y="99"/><use xlink:href="#arc" x="165" y="99"/>
+    </g>
+  </pattern>
+  <g id="ripple" fill="none" stroke="#b6d6c1" stroke-width="2">
+    <ellipse rx="126" ry="102" stroke-dasharray="90 24 140 64 110 62 30 14" opacity=".32"/>
+    <ellipse rx="117" ry="95" stroke-dasharray="134 54 144 21 56 30" opacity=".4"/>
+    <ellipse rx="146" ry="120" stroke-dasharray="50 24 140 64 30 82" opacity=".18"/>
+  </g>
+
+  <g id="leaf">
+    <path fill="#10394c" opacity=".5" transform="translate(4 12)" d="M0 0L80-31C37-109-101-71-86 6Q-72 84 20 68Q80 60 84 5Z"/>
+    <path fill="#619781" d="M0 0L80-31C37-109-101-71-86 6Q-72 84 20 68Q80 60 84 5Z"/>
+    <path fill="#8eaf82" d="M0 0L80-31Q34-103-57-51L-56-44Q-1-70 50-37Z"/>
+    <path fill="none" stroke="#366d66" opacity=".8" stroke-width="2" d="M66-31L0 0L-70 17M-36-54L0 0L17-55M-32 57L0 0L28 51M-64-24L0 0L65 25"/>
+  </g>
+  <g id="lotus">
+    <g id="petals" fill="#ffc5ac">
+      <path id="petal" d="M0 0Q-32-26 0-63Q25-26 0 0"/>
+      <use xlink:href="#petal" transform="rotate(60)"/><use xlink:href="#petal" transform="rotate(120)"/>
+      <use xlink:href="#petal" transform="rotate(180)"/><use xlink:href="#petal" transform="rotate(240)"/><use xlink:href="#petal" transform="rotate(300)"/>
+    </g>
+    <g fill="#ffedd0" transform="rotate(27) scale(.72)">
+      <use xlink:href="#petal"/><use xlink:href="#petal" transform="rotate(60)"/><use xlink:href="#petal" transform="rotate(120)"/>
+      <use xlink:href="#petal" transform="rotate(180)"/><use xlink:href="#petal" transform="rotate(240)"/><use xlink:href="#petal" transform="rotate(300)"/>
+    </g>
+    <circle r="14" fill="url(#gold)"/>
+  </g>
+</defs>
+<path fill="url(#water)" d="M0 0H1600V960H0Z"/>
+<path fill="url(#eddies)" d="M0 0H1600V960H0Z"/>
+<use xlink:href="#ripple" x="175" y="480"/>
+<use xlink:href="#ripple" x="1410" y="390"/>
+<use xlink:href="#ripple" transform="translate(1340 882) scale(.6)"/>
+<use xlink:href="#leaf" transform="translate(44 75) rotate(-45) scale(1.5)"/>
+<use xlink:href="#leaf" transform="translate(245 15) rotate(130)"/>
+<use xlink:href="#leaf" transform="translate(171 176) rotate(38) scale(.73)"/>
+<use xlink:href="#lotus" transform="translate(130 145) rotate(-20)"/>
+<use xlink:href="#leaf" transform="translate(15 839) rotate(-90) scale(.9)"/>
+<use xlink:href="#leaf" transform="translate(170 940) rotate(-130) scale(1.4)"/>
+<use xlink:href="#leaf" transform="translate(1419 806) rotate(120)"/>
+<use xlink:href="#leaf" transform="translate(1560 905) rotate(13) scale(1.5)"/>
+<use xlink:href="#lotus" transform="translate(1498 805) rotate(21)"/>
+<use xlink:href="#leaf" transform="translate(1524 12) rotate(142) scale(1.35)"/>
+<path fill="#ffbd6b" d="M275 263q43-27 22-46q-19 6-22 46M48 317q20-14 19-40q-32 15-19 40M1282 675q12 31 36 22q0-16-36-22M1394 102q23 17 39-5q-22-7-39 5"/>
+</svg>

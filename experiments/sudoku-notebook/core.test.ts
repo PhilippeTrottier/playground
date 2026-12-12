@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import { analyze, bit, cells, digits, generate, grade, levels, peers, possible, search, units } from './puzzle.ts';
+import type { Level } from './puzzle.ts';
+import { clock, complete, conflicts, noteDigits, record, restore, start, travel, visibleNotes, write } from './core.ts';
+import type { Saved } from './core.ts';
+
+function page(level: Level = 'Steady', seed = 3) {
+  return { clues: generate(seed, level), level };
+}
+
+describe('puzzle factory', () => {
+  it('distinguishes ambiguous, contradictory and finished boards', () => {
+    const empty = cells.map(() => 0);
+    expect(search(empty).count).toBe(2);
+    const filled = search(empty, 1).first;
+    expect(complete(filled)).toBe(true);
+    expect(search(filled).count).toBe(1);
+    filled[0] = filled[1]!;
+    expect(complete(filled)).toBe(false);
+    expect(search(filled).count).toBe(0);
+    expect(conflicts(filled)).toEqual(expect.arrayContaining([0, 1]));
+  });
+
+  it.each(levels)('replays distinct unique %s pages with sound deductions', level => {
+    const layouts = new Set<string>();
+    for (const seed of [0, 1, 3, 5, 9, 12, 18, 42, 178, 0xffffffff]) {
+      const clues = generate(seed, level);
+      if (seed === 0) expect(clues).toEqual(generate(seed, level));
+      layouts.add(clues.map(Number).map(Boolean).join());
+      const { count, first } = search(clues);
+      expect(count).toBe(1);
+      expect(units.every(unit => new Set(unit.map(i => first[i])).size === 9)).toBe(true);
+      const steps = analyze(clues)!;
+      expect(grade(steps)).toBe(level);
+      const moves = steps.filter(step => step.kind === 'single' || step.kind === 'hidden');
+      expect(moves.length).toBe(clues.filter(n => !n).length);
+      const board = [...clues];
+      for (const step of steps) {
+        if (step.kind === 'lock' || step.kind === 'pair') {
+          // Every elimination must preserve the unique solution at that square.
+          expect(step.targets.every(i => !(step.mask & bit(first[i]!)))).toBe(true);
+        } else {
+          const i = step.targets[0]!;
+          expect(board[i]).toBe(0);
+          board[i] = Math.log2(step.mask);
+        }
+      }
+      expect(board).toEqual(first);
+      if (level === 'Intricate') expect(steps.some(s => s.kind === 'pair')).toBe(true);
+    }
+    expect(layouts.size).toBe(10);
+  }, 20_000);
+
+  it('provides a full play path including a locally legal dead end and recovery', () => {
+    const puzzle = page();
+    let game = start(puzzle);
+    const { first } = search(puzzle.clues);
+    const i = game.current.cell;
+    const wrong = noteDigits(possible(puzzle.clues, i)).find(n => n !== first[i])!;
+    expect(wrong).toBeDefined();
+    const mistake = write(game, i, wrong, false);
+    expect(mistake.cue).toBe('ink');
+    expect(conflicts(mistake.session.current.values)).toEqual([]);
+    expect(search(mistake.session.current.values).count).toBe(0);
+    game = travel(mistake.session, false);
+    const moves = analyze(puzzle.clues)!.filter(s => s.kind === 'single' || s.kind === 'hidden');
+    for (const [k, move] of moves.entries()) {
+      const next = write(game, move.targets[0]!, Math.log2(move.mask), false);
+      expect(next.cue).toBe(k === moves.length - 1 ? 'win' : 'ink');
+      game = next.session;
+    }
+    expect(complete(game.current.values)).toBe(true);
+    expect(start(puzzle).current.values).toEqual(puzzle.clues);
+  });
+});
+
+describe('notebook', () => {
+  it('hides and restores candidates on ink, replacement, erasure and undo', () => {
+    const game = start(page());
+    const i = game.current.cell;
+    const n = noteDigits(possible(game.page.clues, i))[0]!;
+    const j = peers[i]!.find(j => !game.page.clues[j] && (possible(game.page.clues, j) & bit(n)))!;
+    const noted = write(game, i, n, true).session;
+    const placed = write(noted, j, n, false).session;
+    expect(visibleNotes(placed.current, i)).toBe(0);
+    expect(write(placed, i, n, true).cue).toBe('blocked');
+    for (const state of [travel(placed, false), write(placed, j, 0, false).session,
+      write(placed, j, n === 9 ? 1 : n + 1, false).session]) {
+      expect(visibleNotes(state.current, i)).toBe(bit(n));
+    }
+    const ink = write(noted, i, n, false).session;
+    expect(visibleNotes(ink.current, i)).toBe(0);
+    const erased = write(ink, i, 0, false).session;
+    expect(visibleNotes(erased.current, i)).toBe(bit(n));
+    expect(visibleNotes(write(erased, i, 0, true).session.current, i)).toBe(0);
+    expect(write(noted, i, n, true).session.current.notes[i]).toBe(0);
+  });
+
+  it('protects printed digits and rejects impossible notes without creating history', () => {
+    const s = start(page());
+    const i = s.current.cell;
+    const clue = peers[i]!.find(j => s.page.clues[j])!;
+    const n = s.page.clues[clue]!;
+    expect(write(s, clue, 0, false).session).toBe(s);
+    expect(write(s, i, n, true).session).toBe(s);
+    const duplicate = write(s, i, n, false);
+    expect(duplicate.cue).toBe('blocked');
+    expect(conflicts(duplicate.session.current.values)).toContain(i);
+    expect(travel(duplicate.session, false).current).toEqual(s.current);
+  });
+
+  it('round-trips a bookmark, a redo branch, notes and preferences, and supports undo after returning', () => {
+    const initial = start(page());
+    const i = initial.current.cell;
+    const noted = write(initial, i, noteDigits(possible(initial.page.clues, i))[0]!, true).session;
+    const s = travel(write(noted, i, 4, false).session, false);
+    const save: Saved = {
+      version: 1, seconds: 815, pencil: true, muted: true, session: { ...s, bookmark: initial.current },
+    };
+    const restored = restore(JSON.stringify(save))!;
+    expect(restored).toEqual(save);
+    const redo = travel(restored.session, true);
+    expect(redo.current.values[i]).toBe(4);
+    const back = record(redo, redo.bookmark!);
+    expect(back.current).toEqual(initial.current);
+    expect(travel(back, false).current).toEqual(redo.current);
+    expect(write(s, i, 7, false).session.future).toEqual([]);
+    expect(clock(3662)).toBe('1:01:02');
+  });
+
+  it('bounds history and rejects invalid or corrupted saves', () => {
+    let s = start(page());
+    for (let i = 0; i < 410; i++) s = write(s, s.current.cell, digits[i % 9]!, false).session;
+    expect(s.past.length).toBe(400);
+    const save = { session: s, version: 1, muted: false, pencil: false, seconds: 12 };
+    expect(restore(JSON.stringify(save))).toBeTruthy();
+    expect(restore('{')).toBeNull();
+    expect(restore(JSON.stringify({ ...save, seconds: -1 }))).toBeNull();
+    expect(restore(JSON.stringify({ ...save, version: 2 }))).toBeNull();
+    s.past[0]!.values[s.page.clues.findIndex(Boolean)] = 0;
+    expect(restore(JSON.stringify(save))).toBeNull();
+  });
+});

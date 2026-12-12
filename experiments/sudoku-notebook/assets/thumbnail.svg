@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
+<defs>
+  <linearGradient id="pond" x1="0" x2="1" y2="1"><stop stop-color="#14465b"/><stop offset="1" stop-color="#33837c"/></linearGradient>
+  <pattern id="lines" width="70" height="30" patternUnits="userSpaceOnUse"><path d="M0 27Q35-18 70 27M6 29Q35-9 64 29" fill="none" stroke="#efedbe" opacity=".12"/></pattern>
+</defs>
+<rect width="640" height="400" fill="url(#pond)"/>
+<rect width="640" height="400" fill="url(#lines)"/>
+<g stroke="#9bd1c3" stroke-width="2" fill="none" opacity=".45"><ellipse cx="498" cy="188" rx="110" ry="88" stroke-dasharray="88 20 148 33"/><ellipse cx="498" cy="188" rx="121" ry="97" stroke-dasharray="77 30 154 39"/></g>
+<g transform="translate(493 192) rotate(204)">
+  <path d="M-32-39Q-84-30-77 17Q-46-6-22-1M27-51Q79-34 65 7Q32-10 14-20M43 78Q52 124 22 145Q48 148 62 118Q78 150 112 150Q88 122 80 99L58 76" fill="#efce87"/>
+  <path d="M36-127C-20-129-75-14-15 32Q40 73 45 101L78 109Q69 55 35 19C-9-56 97-119 36-127" fill="#fff2cb"/>
+  <path d="M-7-101Q14-128 39-127Q62-114 34-88Q11-78-7-101M-34-47Q-26-66-10-59Q19-44 32-62L22-24Q9-10-7-23L-37-11ZM-22 24Q-11 3 24 13L52 42Q56 62 29 67Z" fill="#f07434"/>
+  <path d="M-25-65Q-4-88 4-71Q2-53-25-65M-37-17Q-11-37-4-4L-29 9ZM9 30Q29 14 35 41Q13 49 9 30" fill="#1a4353"/>
+  <circle cx="2" cy="-105" r="4" fill="#183d4b"/><circle cx="51" cy="-95" r="4" fill="#183d4b"/>
+</g>
+<g transform="translate(68 53) rotate(-7 150 150)">
+  <rect x="-24" y="-21" width="355" height="362" rx="14" fill="#102f40"/>
+  <rect x="-18" y="-18" width="337" height="340" rx="10" fill="#f5dfb1"/>
+  <rect x="-18" y="-18" width="337" height="335" rx="10" fill="#fff9e9"/>
+  <path fill="#d8eee5" d="M0 100H300V200H0ZM100 0H200V300H100Z"/>
+  <rect x="100" y="100" width="100" height="100" fill="#ffd784"/>
+  <path stroke="#173c4a" fill="none" stroke-width="5" d="M0 0H300V300H0ZM100 0V300M200 0V300M0 100H300M0 200H300"/>
+  <g text-anchor="middle" font-family="Georgia,serif" fill="#173c4a" font-size="80" font-weight="bold"><text x="50" y="78">8</text><text x="249" y="78">3</text><text x="49" y="181">2</text><text x="149" y="278">5</text></g>
+  <g text-anchor="middle" font-family="sans-serif" fill="#3b5364" font-size="26" font-weight="bold"><text x="118" y="127">1</text><text x="118" y="159">4</text><text x="181" y="189">9</text></g>
+  <path fill="none" stroke="#0b658d" stroke-linecap="round" stroke-linejoin="round" stroke-width="8" d="M225 221L273 219Q254 250 245 282M235 247L264 244"/>
+</g>
+</svg>
