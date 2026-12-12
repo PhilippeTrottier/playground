@@ -1,0 +1,17 @@
+{
+  "slug": "frostbell",
+  "title": "Frostbell",
+  "description": "Build a Christmas maze, draft tower plans and skate into each wave as a fox. Protect the tree through 18 waves, all the way to Santa Claus.",
+  "added": "2026-12-12",
+  "tags": [
+    "games",
+    "3d",
+    "strategy",
+    "tower-defense",
+    "christmas"
+  ],
+  "thumbnail": "assets/thumbnail.webp",
+  "devices": [
+    "desktop"
+  ]
+}
