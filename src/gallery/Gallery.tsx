@@ -2,7 +2,7 @@ import type { GalleryItem } from '../shared/metadata.ts';
 import { updateQuery, useQueryString } from '../shared/query-state.ts';
 import { filterGallery, galleryTag } from './filter.ts';
 
-const categories = ['games', 'art', 'tools'];
+const categories = ['puzzle', 'strategy', 'adventure'];
 
 function chooseTag(tag: string) {
   updateQuery({ tag: tag || null }, 'push');
@@ -11,17 +11,17 @@ function chooseTag(tag: string) {
 export function Gallery({ items, base = '/' }: { items: GalleryItem[]; base?: string }) {
   const { tags, tag, search, visible } = filterGallery(items, useQueryString());
   const shortcuts = categories.filter((value) => tags.includes(value));
-  const otherTags = tags.filter((value) => !categories.includes(value));
+  const otherTags = tags.filter((value) => value !== 'games' && !categories.includes(value));
 
   return <section className="collection" aria-labelledby="collection-title">
     <div className="collection-heading">
-      <h1 id="collection-title">Experiments</h1>
-      <span role="status" aria-label="Matching experiments" className="result-count">
+      <h1 id="collection-title">Games</h1>
+      <span role="status" aria-label="Matching games" className="result-count">
         {visible.length}{tag || search ? ` of ${items.length}` : ''}
       </span>
       <span className="collection-order">A–Z by title</span>
     </div>
-    {items.length > 0 && <div className="filters" role="search" aria-label="Experiments">
+    {items.length > 0 && <div className="filters" role="search" aria-label="Games">
       <div className="shortcuts">
         {['', ...shortcuts].map((value) => <button key={value} data-tag={value}
           aria-pressed={tag === value} onClick={() => chooseTag(value)}>
@@ -33,11 +33,11 @@ export function Gallery({ items, base = '/' }: { items: GalleryItem[]; base?: st
         <option value="">More tags</option>
         {otherTags.map((value) => <option key={value} value={value}>{value}</option>)}
       </select>}
-      <input type="search" aria-label="Search experiments" placeholder="Search" maxLength={100}
+      <input type="search" aria-label="Search games" placeholder="Search" maxLength={100}
         value={search} onChange={(event) => updateQuery({ q: event.target.value || null })} />
     </div>}
     {visible.length === 0 ? <div className="empty-state">
-      {items.length === 0 ? 'No experiments yet.' : <>
+      {items.length === 0 ? 'No games yet.' : <>
         No matches.
         <button onClick={() => updateQuery({ tag: null, q: null }, 'push')}>Clear filters</button>
       </>}
@@ -47,7 +47,7 @@ export function Gallery({ items, base = '/' }: { items: GalleryItem[]; base?: st
           <img src={previewUrl} alt="" width="640" height="400" loading={index < 4 ? 'eager' : 'lazy'} />
           <div className="card-heading">
             <h2 id={`title-${meta.slug}`}>{meta.title}</h2>
-            <div className="card-tags">{meta.tags.map(galleryTag).join(' · ')}</div>
+            <div className="card-tags">{meta.tags.filter((value) => value !== 'games').map(galleryTag).join(' · ')}</div>
           </div>
           <p>{meta.description}</p>
           {meta.devices.length === 1 && <strong>{meta.devices.includes('desktop') ? 'Desktop' : 'Mobile'} only</strong>}

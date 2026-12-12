@@ -1,9 +1,0 @@
-{
-  "slug": "palette-workshop",
-  "title": "Palette workshop",
-  "description": "Create complementary, triadic, and other color palettes from a seed. Refine light/dark themes, check AAA text contrast, and save editable palettes or CSS.",
-  "added": "2026-12-10",
-  "tags": ["tools", "color", "design", "accessibility"],
-  "thumbnail": "assets/thumbnail.svg",
-  "devices": ["desktop", "mobile"]
-}

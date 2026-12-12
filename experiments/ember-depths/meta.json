@@ -1,9 +1,0 @@
-{
-  "slug": "ember-depths",
-  "title": "Ember depths",
-  "description": "Pilot a tiny drill ship through a glowing 3D mine. Bank ore, upgrade your rig, and recover the buried sun before your fuel or hull runs out.",
-  "added": "2026-12-11",
-  "tags": ["games", "3d", "strategy", "mining"],
-  "thumbnail": "assets/thumbnail.svg",
-  "devices": ["desktop", "mobile"]
-}

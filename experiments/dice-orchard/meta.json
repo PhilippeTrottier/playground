@@ -1,9 +1,0 @@
-{
-  "slug": "dice-orchard",
-  "title": "Dice orchard",
-  "description": "Hold fruit, reroll for pairs and full houses, and fill six market orders. Bank your hand before three locked crows spoil the harvest.",
-  "added": "2026-12-10",
-  "tags": ["games", "dice", "strategy"],
-  "thumbnail": "assets/thumbnail.svg",
-  "devices": ["desktop", "mobile"]
-}

@@ -1,6 +1,6 @@
 # Update dependencies
 
-Read and follow AGENTS.md. This run maintains dependencies; it does not create an experiment.
+Read and follow AGENTS.md. This run maintains dependencies; it does not create a game.
 
 Inspect the repository and package-manager configuration, then run npm update within the declared version ranges. Review package and lockfile changes, relevant release notes, and security advisories. Do not force major upgrades, run automated force fixes, or weaken checks.
 

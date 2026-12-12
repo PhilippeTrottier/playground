@@ -1,7 +1,0 @@
-Hold **Space / ↑**, the **climb** button, or the sky to climb. Release to descend. Forward flight is automatic. Thread **18 hoops** through three sections: broad sunlit steps, tighter switchbacks, and moving hoops in the final straits. A voyage takes about 37 seconds.
-
-A clean hoop scores **100 points**, increasing by 25 for each consecutive clean passage up to **200**. A gold spark near the edge adds **75**. Choose between a safer center crossing and the smaller bonus target. Three hull hearts allow two strikes; a hoop, the low cloud bank, or the upper sky costs one. A strike breaks the clean chain. Each remaining heart adds **100 points** at the finish.
-
-Use **P / Escape** or the pause button to pause. Leaving the window or switching tabs pauses automatically. **Fly this sky again** repeats the course; **Find a new sky** changes the climbs, dives, distances, and hoop motion. You can also change skies before launch. The first course is repeatable for practice.
-
-Sound begins after launching or enabling it with a gesture. The sound control mutes the engine, air, and effects. Pause stops flight sound. Expand the view for fullscreen flight; use the exit control to return. Reduced motion removes decorative bobbing, propeller spin, trails, and particles; forward travel and moving hoops remain because they define the challenge. Requires WebGL 2. Touch and keyboard layouts are supported; phone verification uses emulation.

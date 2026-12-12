@@ -1,9 +1,0 @@
-{
-  "slug": "second-shift",
-  "title": "Second Shift",
-  "description": "Jump conveyors and reverse lifts across six seeded factory floors. Deliver the cogs, collect optional aerial stamps, and replay Standard or Overtime shifts for a cleaner run.",
-  "added": "2026-12-11",
-  "tags": ["games", "3d", "platformer", "keyboard", "touch"],
-  "thumbnail": "assets/thumbnail.svg",
-  "devices": ["desktop", "mobile"]
-}

@@ -1,9 +1,0 @@
-{
-  "slug": "text-diff",
-  "title": "Text diff desk",
-  "description": "Compare two texts privately, spot line and word changes, and export a readable comparison. Nothing leaves your browser.",
-  "added": "2026-12-10",
-  "tags": ["tools", "text"],
-  "thumbnail": "assets/thumbnail.svg",
-  "devices": ["desktop", "mobile"]
-}

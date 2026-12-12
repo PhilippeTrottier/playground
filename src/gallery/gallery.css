@@ -18,13 +18,13 @@ button:hover, select:hover, input:hover { border-color: #264b38; }
 .filters select { max-width: 100%; flex: 0 1 9rem; }
 .shortcuts { gap: .375rem; }
 .shortcuts button { border-radius: 2rem; font-weight: 650; flex: auto; }
-.shortcuts button[data-tag="games"] { background: #ffded4; border-color: #f7b8a3; color: #792d17; }
-.shortcuts button[data-tag="art"] { background: #e9e2ff; border-color: #ccbcff; color: #52328b; }
-.shortcuts button[data-tag="tools"] { background: #e6f4b5; border-color: #c7de78; color: #385005; }
+.shortcuts button[data-tag="strategy"] { background: #ffded4; border-color: #f7b8a3; color: #792d17; }
+.shortcuts button[data-tag="puzzle"] { background: #e9e2ff; border-color: #ccbcff; color: #52328b; }
+.shortcuts button[data-tag="adventure"] { background: #e6f4b5; border-color: #c7de78; color: #385005; }
 .shortcuts button:hover { border-color: currentColor; }
 .shortcuts button[aria-pressed="true"] { color: white; border-color: #244d3a; background: #244d3a; }
 .empty-state { justify-content: center; background: #edf2eb; min-height: 10rem; padding: 1rem; border: 1px dashed #bac9b8; border-radius: 1rem; }
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 1rem; }
 .card { container-type: inline-size; }
 .card a { display: grid; align-content: start; gap: .65rem; height: 100%; padding-bottom: 1rem; color: inherit; text-decoration: none; border: 1px solid #d7e0d8; border-radius: 1rem; background: #fff; }
 .card a:hover, .card a:focus-visible { border-color: #648675; box-shadow: 0 5px 15px #244d3a19; }

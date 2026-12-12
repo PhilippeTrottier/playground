@@ -1,9 +1,0 @@
-{
-  "slug": "harmonograph",
-  "title": "Clockwork harmonograph",
-  "description": "Two swinging axes and a turning sheet make intricate ink drawings. Tune a mechanical study, scrub its time, and save a print.",
-  "added": "2026-12-10",
-  "tags": ["art", "drawing", "generative", "geometry"],
-  "thumbnail": "assets/thumbnail.svg",
-  "devices": ["desktop", "mobile"]
-}

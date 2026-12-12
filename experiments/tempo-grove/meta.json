@@ -1,9 +1,0 @@
-{
-  "slug": "tempo-grove",
-  "title": "Tempo grove",
-  "description": "Tune five colorful pendulums into a soft repeating melody. Orbit a kinetic 3D sculpture, mix its rhythms, and save your own little music machine.",
-  "added": "2026-12-11",
-  "tags": ["art", "3d", "music", "interactive"],
-  "thumbnail": "assets/thumbnail.svg",
-  "devices": ["desktop", "mobile"]
-}

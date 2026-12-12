@@ -1,9 +1,0 @@
-{
-  "slug": "pocket-archipelago",
-  "title": "Pocket archipelago",
-  "description": "Turn a tiny voxel island in your hands. Discover seeded villages, change the season and light, shape the land, and send a postcard.",
-  "added": "2026-12-10",
-  "tags": ["art", "3d", "generative", "relaxing"],
-  "thumbnail": "assets/thumbnail.png",
-  "devices": ["desktop", "mobile"]
-}

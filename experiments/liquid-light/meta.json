@@ -1,9 +1,0 @@
-{
-  "slug": "liquid-light",
-  "title": "Liquid light",
-  "description": "Move through an iridescent field of liquid light. Shape the flow, change its palette, and save a one-of-a-kind still.",
-  "added": "2026-12-10",
-  "tags": ["art", "shader", "interactive"],
-  "thumbnail": "assets/thumbnail.svg",
-  "devices": ["desktop", "mobile"]
-}

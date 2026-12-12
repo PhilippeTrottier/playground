@@ -13,7 +13,7 @@ export function escapeHtml(value: string): string {
 }
 
 function topbar(base: string, experimentTitle?: string): string {
-  return `<a class="pg-skip pg-shell" href="#main">Skip to content</a><header class="pg-topbar pg-shell"><a class="pg-brand" href="${escapeHtml(base)}" aria-label="${escapeHtml(site.name)} home"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="3" fill="#244d3a"/><circle cx="18" cy="6" r="5" fill="#b4a4e7"/><path d="M1 23V17a5 5 0 0 1 10 0v6Z" fill="#e98165"/><rect x="13" y="13" width="10" height="10" rx="3" fill="#b8d449"/></svg><span class="pg-brand-name">${escapeHtml(site.name)}</span></a>${experimentTitle ? `<h1 class="pg-experiment-title" id="experiment-title">${escapeHtml(experimentTitle)}</h1><nav aria-label="Main navigation"><a href="${escapeHtml(base)}">Gallery</a></nav>` : ''}</header>`;
+  return `<a class="pg-skip pg-shell" href="#main">Skip to content</a><header class="pg-topbar pg-shell"><a class="pg-brand" href="${escapeHtml(base)}" aria-label="${escapeHtml(site.name)} home"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="3" fill="#244d3a"/><circle cx="18" cy="6" r="5" fill="#b4a4e7"/><path d="M1 23V17a5 5 0 0 1 10 0v6Z" fill="#e98165"/><rect x="13" y="13" width="10" height="10" rx="3" fill="#b8d449"/></svg><span class="pg-brand-name">${escapeHtml(site.name)}</span></a>${experimentTitle ? `<h1 class="pg-experiment-title" id="experiment-title">${escapeHtml(experimentTitle)}</h1><nav aria-label="Main navigation"><a href="${escapeHtml(base)}">All games</a></nav>` : ''}</header>`;
 }
 
 function document(options: { title: string; description: string; route: string; body: string; entry: string; shellCss: string; siteUrl?: string; image?: string; experimentTitle?: string }): string {
@@ -30,7 +30,7 @@ ${siteUrl && image ? `<meta property="og:image" content="${escapeHtml(siteUrl + 
 
 export function galleryPage(items: GalleryItem[], siteUrl?: string): string {
   const data = JSON.stringify(items).replace(/</g, '\\u003c');
-  return document({ title: `${site.name} — Tools, games & interactive art`, description: site.description, route: '/', body: `<main id="main"><div id="gallery-root">${renderToString(<Gallery items={items} base={siteBasePath(siteUrl)} />)}</div></main><script type="application/json" id="gallery-data">${data}</script>`, entry: '/src/gallery/entry.tsx', shellCss: '/src/shared/shell.css', ...(siteUrl ? { siteUrl } : {}) });
+  return document({ title: `${site.name} — Browser games`, description: site.description, route: '/', body: `<main id="main"><div id="gallery-root">${renderToString(<Gallery items={items} base={siteBasePath(siteUrl)} />)}</div></main><script type="application/json" id="gallery-data">${data}</script>`, entry: '/src/gallery/entry.tsx', shellCss: '/src/shared/shell.css', ...(siteUrl ? { siteUrl } : {}) });
 }
 
 export function experimentPage(experiment: Experiment, previewUrl: string, siteUrl?: string): string {
@@ -40,7 +40,7 @@ export function experimentPage(experiment: Experiment, previewUrl: string, siteU
     allowedAttributes: { a: ['href', 'title'] },
     allowedSchemes: ['https', 'http', 'mailto'],
   });
-  return document({ experimentTitle: meta.title, title: `${meta.title} · ${site.name}`, description: meta.description, route: `/experiments/${meta.slug}/`, body: `<main id="main" aria-labelledby="experiment-title"><div id="experiment-root"><p class="pg-loading" role="status">Loading ${escapeHtml(meta.title)}…</p></div><noscript><p class="pg-loading">This experiment needs JavaScript. The instructions below are still available.</p></noscript><details class="pg-about pg-shell"><summary>About ${escapeHtml(meta.title)} &amp; how to use it</summary><div class="pg-about-content">${content}</div></details></main>`, entry: './boot.ts', shellCss: '/src/shared/shell.css', image: previewUrl, ...(siteUrl ? { siteUrl } : {}) });
+  return document({ experimentTitle: meta.title, title: `${meta.title} · ${site.name}`, description: meta.description, route: `/experiments/${meta.slug}/`, body: `<main id="main" aria-labelledby="experiment-title"><div id="experiment-root"><p class="pg-loading" role="status">Loading ${escapeHtml(meta.title)}…</p></div><noscript><p class="pg-loading">This game needs JavaScript. The instructions below are still available.</p></noscript><details class="pg-about pg-shell"><summary>About ${escapeHtml(meta.title)} &amp; how to use it</summary><div class="pg-about-content">${content}</div></details></main>`, entry: './boot.ts', shellCss: '/src/shared/shell.css', image: previewUrl, ...(siteUrl ? { siteUrl } : {}) });
 }
 
 export function sitemap(routes: string[], siteUrl: string): string {

@@ -1,5 +1,0 @@
-Clear all 35 face-up cards from seven columns. Play a bottom card one rank above or below the discard, regardless of suit. **A and K connect.** Draw from the sixteen stock cards when you want a new discard. There is no stock recycle, and random deals are not guaranteed solvable.
-
-Drag a bottom card or the stock’s top card onto the discard. You can also tap/click a card, or Tab to it and press Enter or Space. The column’s accessible label lists its exposed card and the face-up cards behind it, from nearest to deepest. Plan which cards a move will uncover. No solution hints or automatic move outlines are shown.
-
-Undo is unlimited, including after a deal ends. Replay repeats the shuffle; New deal changes it. Choose Play with sound or Play quietly, then use the Sound control at any time. Full view expands the table, using fullscreen where supported. Pause conceals the cards; switching away pauses automatically. Reduced motion removes automatic flights while direct dragging still follows your hand. The game needs WebGL 2. Your deal lasts until you leave or reload; no data is sent or saved.

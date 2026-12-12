@@ -1,9 +1,0 @@
-{
-  "slug": "mosslight-pack",
-  "title": "Mosslight Pack",
-  "description": "Pack a tiny backpack and descend through seven lush 3D dungeon chambers. Read enemy intentions, choose your equipment, and carry your relics home.",
-  "added": "2026-12-11",
-  "tags": ["games", "3d", "strategy", "inventory"],
-  "thumbnail": "assets/thumbnail.svg",
-  "devices": ["desktop", "mobile"]
-}

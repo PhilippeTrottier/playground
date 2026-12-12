@@ -1,9 +1,0 @@
-Clear every colored ring within the shot budget. Rings collect on contact; walls and pink bumpers reflect the ball. Every shot travels at the same speed and lasts up to 1,800 field units or 12 reflections. The flight ends early when you collect the last ring. There is no timer or gravity.
-
-**Aim:** drag anywhere on the field, or use the Aim slider. Its arrow keys and the minus/plus buttons adjust a quarter degree for precise aiming on phones too. Zero degrees points straight up. The small arrow at the launcher shows only your direction. No bounce path or solution is previewed.
-
-**Learn from the flight:** watch the ball and its short fading trail. Pause freezes travel, collections, and effects; Resume continues from that point. Switching away pauses an active flight. Undo restores the last shot and its budget, including during flight. Restart keeps the room and your aim.
-
-**Keep exploring:** Casual has four rings and three shots; Standard has five rings and two shots; Expert has six rings and two shots, requiring at least two rings in each successful chain. New room changes the ring positions and bumper geometry. All rooms are checked for two-shot solutions and usable aim windows. The room number and difficulty live in the URL, so bookmark or share that link to replay the same geometry. Browser back and forward restore room choices, starting them fresh. Progress is not saved.
-
-Sound begins after a gesture. Sound on/off controls short launch, wall, bumper, ring, outcome, and restart effects; the mute preference stays on this device. Reduced motion retains continuous flight but removes the trail and expanding contact effects. Expand offers fullscreen when available and a larger view otherwise; Exit or Escape returns to the page. Desktop and phone controls use the same rules.

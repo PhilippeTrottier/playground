@@ -1,9 +1,0 @@
-{
-  "slug": "paper-aperture",
-  "title": "Paper aperture",
-  "description": "Fold colorful paper into a crown, bloom, or pinwheel. Shape the creases directly, cut windows, and export a print of your sculpture.",
-  "added": "2026-12-11",
-  "tags": ["art", "3d", "paper", "geometry"],
-  "thumbnail": "assets/thumbnail.png",
-  "devices": ["desktop", "mobile"]
-}
