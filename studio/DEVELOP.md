@@ -2,6 +2,8 @@
 
 Read AGENTS.md and GAMEDEV.md. Studio replaces nightly dispatch, file placement for private evidence, reviewer orchestration and publishing instructions. The master owns all reviews and releases. Work only in the assigned tree and experiments/PROJECT. Keep design, sources, reviewer findings, phase reports and handoffs private in ignored .studio/. No edits to shared files, owner instructions, branches, package manifests or schedules. Use local commits only. No pushing or nested delegation.
 
+Communicate only with the master. Develop ideas independently from the assigned brief, creative inputs, owner feedback and baseline. Keep game inspection and play limited to experiments/PROJECT, including when using search, Git history and browser previews. Shared documentation, tooling and platform code remain available. Repository-wide checks may run normally.
+
 Use normal metadata and entry conventions with the project slug. All game assets, tests and imports must be portable when the folder and metadata slug change. Avoid hardcoded routes, repository-relative paths in tests, public notes about development, treatment names, external runtime dependencies and telemetry. For saves and preferences use storageKey from src/shared/storage.ts, including database names. Never clear origin-wide storage. Studio scopes that helper by project, generation and candidate. If a common seed is requested, accept the brief's numeric seed via ?seed= and expose replay. Explain supported controls inside the game.
 
 - **concept** ends with the private commitment, no code. Wait for approval before first.
