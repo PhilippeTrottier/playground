@@ -8,7 +8,7 @@ import { Sound } from './sound.ts';
 const messages: Record<Cue, string> = {
   steer: '', edge: 'Edge of the track', empty: 'Collect gold pollen first', flying: 'Already in flight',
   launch: 'Wings out!', pollen: '+1 flight', full: 'Full pollen · speed up!', burr: 'Burr! Fly to recover',
-  snail: 'Snail! Slowed down', leaf: 'Leaf boost!', hoop: 'Hoop! +1 flight', clear: 'Clear!', land: '', skip: 'Touchdown! +1 flight',
+  snail: 'Snail! Slowed down', leaf: 'Pad boost!', hoop: 'Hoop! +1 flight', clear: 'Clear!', land: '', skip: 'Touchdown! +1 flight',
 };
 type Mode = 'ready' | 'running' | 'paused' | 'finished' | 'confirm';
 export type Snapshot = ReturnType<Game['inspect']>;
@@ -50,7 +50,8 @@ export class Game {
     const index = r.splits.length - 1;
     const split = r.splits[index];
     const best = this.run.best?.[index];
-    const rival = r.riders.slice(1).sort((a, b) => Math.abs(a.d - me.d) - Math.abs(b.d - me.d))[0]!;
+    const rivals = r.riders.slice(1).sort((a, b) => a.d - b.d);
+    const rival = rivals.find(b => b.d > me.d) ?? rivals.at(-1)!;
     const gap = Math.round(me.d - rival.d);
     const comparison = split && r.time - split < 4 ? (best ?
       Math.abs(best - split).toFixed(2) + 's ' + (best >= split ? 'faster' : 'slower') + ' than best' :
@@ -80,6 +81,7 @@ export class Game {
     if (['launch', 'burr', 'snail', 'pollen', 'full', 'hoop', 'leaf', 'skip'].includes(cue)) {
       this.flash = { time, cue, lane: this.me.x };
     }
+    if (cue === 'land' && this.message === messages.flying) this.until = 0;
     if (cue === 'steer' || cue === 'land') return;
     this.message = cue === 'burr' && !this.me.charges ? 'Burr! Slowed down' : messages[cue];
     this.until = time + .95;

@@ -27,6 +27,7 @@ export interface Rider {
   row: number;
   plan: number;
   finish: number;
+  atThreeQuarters?: number;
   hits: number;
   flights: number;
   pickups: number;
@@ -34,7 +35,7 @@ export interface Rider {
   leaves: number;
 }
 export interface Race { time: number; riders: Rider[]; splits: number[] }
-export interface Result { times: number[]; hits: number; flights: number; pickups: number; hoops: number; leaves: number; skips: number }
+export interface Result { times: number[]; hits: number; flights: number; pickups: number; hoops: number; leaves: number; skips: number; closing?: number }
 export type Cue = 'steer' | 'edge' | 'launch' | 'empty' | 'flying' | 'land' | 'skip' | 'pollen' | 'full' | 'burr' | 'leaf' | 'hoop' | 'snail' | 'clear';
 export type Signal = (cue: Cue) => void;
 
@@ -165,6 +166,8 @@ export function tick(track: Course, race: Race, signal?: Signal) {
     rider.air = Math.max(0, rider.air - dt);
     rider.rush = Math.max(0, rider.rush - dt);
     rider.stun = Math.max(0, rider.stun - dt);
+    const split = track.length * .75;
+    if (rider.d >= split) rider.atThreeQuarters ??= race.time - (rider.d - split) / rider.speed;
     const mark = track.length * (race.splits.length + 1) / 4;
     if (!id && rider.d >= mark) race.splits.push(race.time - (rider.d - mark) / rider.speed);
     if (rider.d >= track.length) rider.finish = race.time - (rider.d - track.length) / rider.speed;
@@ -178,7 +181,14 @@ export function result(track: Course, race: Race): Result {
   const copy = structuredClone(race);
   while (copy.riders.some(r => !r.finish)) tick(track, copy);
   const { hits, flights, pickups, hoops, leaves, skips } = copy.riders[0]!;
-  return { times: copy.riders.map(r => r.finish), hits, flights, pickups, hoops, leaves, skips };
+  const times = copy.riders.map(r => r.finish);
+  const me = copy.riders[0]!;
+  const rival = copy.riders[order(times).find(id => id !== 0)!]!;
+  const score: Result = { times, hits, flights, pickups, hoops, leaves, skips };
+  if (me.atThreeQuarters !== undefined && rival.atThreeQuarters !== undefined) {
+    score.closing = (rival.finish - rival.atThreeQuarters) - (me.finish - me.atThreeQuarters);
+  }
+  return score;
 }
 
 export function standings(results: Result[]) {
@@ -199,4 +209,24 @@ export function rank(race: Race) {
 export function clock(seconds: number) {
   const n = Math.round(seconds * 100);
   return Math.floor(n / 6000) + ':' + String(Math.floor(n / 100) % 60).padStart(2, '0') + '.' + String(n % 100).padStart(2, '0');
+}
+
+
+// Rival drives repeat on a retry. Re-score the cup at each pass, including
+// the rival's lost points and the combined-time tie-break.
+export function retryGoal(results: Result[]) {
+  const last = results.at(-1)!;
+  const race = order(last.times);
+  const place = race.indexOf(0);
+  const position = (scores: Result[]) => standings(scores).findIndex(r => !r.id);
+  const cup = position(results);
+  for (let i = place - 1; i >= 0; i--) {
+    const time = Math.floor(last.times[race[i]!]! * 100) / 100;
+    const changed = { ...last, times: [time, ...last.times.slice(1)] };
+    const next = position([...results.slice(0, -1), changed]);
+    if (next < cup) return 'Beat ' + clock(time) + ' for ' + places[next] + ' in the cup.';
+  }
+  if (!place) return '';
+  const rival = race[place - 1]!;
+  return 'Beat ' + racers[rival]!.name + ' for ' + places[place - 1] + ' in the race.';
 }

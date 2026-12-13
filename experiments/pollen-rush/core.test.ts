@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { course, tracks, type Course } from './course.ts';
-import { dt, landing, launch, order, points, result, standings, start, steer, tick, type Cue } from './core.ts';
+import { dt, landing, launch, order, points, result, retryGoal, standings, start, steer, tick, type Cue } from './core.ts';
 import { decode, stageOf, type Run } from './save.ts';
 import { trackTest, trial } from './trials.ts';
 
@@ -96,6 +96,25 @@ describe('racing lines', () => {
     const results = [{ ...sample, times: [100, 99, 110, 115, 120] }, { ...sample, times: [95, 97, 111, 115, 120] }];
     expect(standings(results)[0]).toEqual({ id: 0, score: points[0]! + points[1]!, total: 195 });
     expect(order(sample.times)).toHaveLength(5);
+  });
+  it('sets a reachable retry target and measures the closing quarter', () => {
+    const track = course(523137, 0);
+    const race = start();
+    const outcome = result(track, race);
+    expect(outcome.closing).toBeLessThan(0);
+    const previous = { ...outcome, times: [100.003, 100, 102, 103, 104] };
+    const last = { ...outcome, times: [105, 100.019, 107, 108, 110] };
+    expect(retryGoal([previous, last])).toBe('Beat 1:40.01 for 1st in the cup.');
+    expect(retryGoal([{ ...outcome, times: [99, 100, 101, 102, 103] }])).toBe('');
+  });
+  it('lets the player dodge each follow-up in the first-course weave', () => {
+    const { rows } = course(148, 0);
+    const pairs = rows.filter((r, i) => i && Math.abs(r.d - rows[i - 1]!.d - 19) < .001);
+    expect(pairs.length).toBeGreaterThan(3);
+    for (const pair of pairs) {
+      const [burr, pollen] = pair.items;
+      expect(Math.abs(burr!.lane - pollen!.lane)).toBe(1);
+    }
   });
   it('reaches both cup outcomes and rewards looking beyond a single held action', () => {
     const deliberate = trial(trackTest(19805, 'read'));

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { tracks } from './course.ts';
-import { clock, order, places, points, racers, standings } from './core.ts';
+import { clock, order, places, points, racers, retryGoal, standings } from './core.ts';
 import { Game, type Snapshot } from './race.ts';
 import { load } from './save.ts';
 import s from './styles.module.css';
@@ -26,6 +26,11 @@ function Results({ ui, game }: { ui: Snapshot; game: Game }) {
   const winner = ranks[0]!.id;
   const cupPlace = ranks.findIndex(r => !r.id);
   const margin = Math.abs(last.times[0]! - last.times[race[place ? 0 : 1]!]!);
+  const target = retryGoal(ui.results);
+  const count = (n: number, label: string) => n + ' ' + label + (n === 1 ? '' : 's');
+  const details = [count(last.hits, 'hit'), count(last.flights, 'flight')];
+  if (ui.stage >= 2) details.push(count(last.hoops, 'hoop'));
+  if (ui.stage > 0) details.push(count(last.skips, 'touchdown'));
   const won = final ? winner === 0 : place === 0;
   return <>
     {won && <div aria-hidden="true" className={s['confetti']}>
@@ -41,7 +46,9 @@ function Results({ ui, game }: { ui: Snapshot; game: Game }) {
       <h2>{final ? winner ? places[cupPlace] + ' in the cup' : 'You won the cup!' : place ? places[place] + ' place' : 'First across!'}</h2>
       <p>{places[place]} · {margin.toFixed(2)}s {place ? 'behind ' + racers[race[0]!]!.name : 'ahead of ' + racers[race[1]!]!.name}</p>
       {ui.best !== undefined && <b>{Math.abs(ui.best - last.times[0]!).toFixed(2)}s {ui.best > last.times[0]! ? 'faster' : 'off your best'}</b>}
-      <p>{last.hits} hits · {last.flights} flights · {last.hoops} hoops · {last.skips} touchdowns</p>
+      {last.closing !== undefined && <div>Last quarter · {Math.abs(last.closing).toFixed(2)}s {last.closing > 0 ? 'gained' : 'lost'}</div>}
+      <p>{details.join(' · ')}</p>
+      {target && <b className={s['target']}>{target}</b>}
     </div>
     <table>
       <thead><tr><th>Cup</th><th>Race time</th><th>Won</th><th>Total</th></tr></thead>
@@ -138,7 +145,8 @@ export function App() {
         {ui.stage > 0 && leader.id !== 0 && <div>{racers[leader.id]!.name} leads with {leader.score}</div>}
         <h2>{ui.stage ? track.name : 'Race for the cup'}</h2>
         <p>{track.tip}</p>
-        <small>{ui.best !== undefined ? 'Your best here · ' + clock(ui.best) : 'Carry up to two flights. Brackets show where you’ll land.'}</small>
+        {ui.best !== undefined ? <small>Your best here · {clock(ui.best)}</small> :
+          ui.stage === 0 && <small>Carry up to two flights. Brackets show where you’ll land.</small>}
         <div className={s['actions']}>
           <button className={s['go']} onClick={game.begin}>Start race</button>
           <button onClick={game.train}>Try controls</button>
@@ -159,7 +167,7 @@ export function App() {
       </section>}
       {ui.mode === 'finished' && <Results ui={ui} game={game}/>}
     </div>
-    {running ? <Controls game={game} ui={ui}/> : <div className={s['help']}>
+    {running ? <Controls game={game} ui={ui}/> : ui.mode !== 'finished' && <div className={s['help']}>
       <span>Tap or hold <kbd>←</kbd> <kbd>→</kbd> or drag across lanes</span>
       <span><kbd>Space</kbd> to fly · <kbd>P</kbd> to pause</span>
     </div>}

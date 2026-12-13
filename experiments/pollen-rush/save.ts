@@ -33,6 +33,7 @@ export function decode(value: string): Run | null {
     if (!Array.isArray(run.race.splits) || run.race.splits.length > 4 || !run.race.splits.every(finite)) return null;
     if (run.best !== undefined && (!Array.isArray(run.best) || run.best.length !== 4 || !run.best.every(finite))) return null;
     for (const item of run.results) {
+      if (item.closing !== undefined && !Number.isFinite(item.closing)) return null;
       if (!Array.isArray(item.times) || item.times.length !== 5 || !item.times.every(finite) ||
         ![item.hits, item.flights, item.pickups, item.leaves, item.hoops, item.skips].every(finite)) return null;
     }
@@ -40,6 +41,7 @@ export function decode(value: string): Run | null {
     if (stage < 0 || stage >= tracks.length) return null;
     const track = course(run.seed, stage);
     for (const r of run.race.riders) {
+      if (r.atThreeQuarters !== undefined && !finite(r.atThreeQuarters)) return null;
       if (![r.air, r.rush, r.stun, r.speed, r.hits, r.flights, r.pickups, r.hoops, r.leaves, r.skips, r.touchdown, r.finish, r.charges].every(finite) ||
         !Number.isInteger(r.charges) || r.charges > 2 || !Number.isInteger(r.lane) || Math.abs(r.lane) > 2 ||
         !Number.isFinite(r.x) || Math.abs(r.x) > 2 || !Number.isFinite(r.d) || r.d < 0 || r.d > track.length + 1 ||

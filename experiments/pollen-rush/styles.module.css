@@ -39,7 +39,7 @@
 .bar { padding: .45rem clamp(.4rem, 2vw, 1.5rem); }
 .bar strong { margin-right: auto; font-size: clamp(.97rem, 1.7vw, 1.32rem); font-weight: 900; }
 .bar strong span { color: #ffd44c; margin-right: .3rem; font-variant-numeric: tabular-nums; }
-.bar button { font-size: .89rem; }
+.bar button { flex-shrink: 0; font-size: .89rem; }
 .play {
   min-height: 0;
   flex: 1;
@@ -108,6 +108,17 @@
 .readout strong { color: #ffdc51; }
 .readout strong:empty { visibility: hidden; }
 .results { max-width: min(calc(100% - 1rem), 31rem); }
+.results p { margin: .4rem 0; }
+.results .target { display: block; color: #fbdd66; }
+@media(max-width: 340px) {
+  .root:not(.wide) { height: max(28rem, calc(100svh - 5.6rem)); }
+  .root .bar button { padding: .2rem .35rem; }
+  .root .ready, .root .results { padding: .65rem; font-size: .82rem; }
+  .root .results td { padding: .12rem; }
+  .root .trophy { width: 3.25rem; }
+  .root .results table { margin: .45rem 0; }
+  .root .results button { min-width: 0; font-size: .84rem; }
+}
 .results table { margin: .75rem auto; text-align: right; font-variant-numeric: tabular-nums; width: 100%; border-collapse: collapse; }
 .results th { font-size: .86rem; color: #d6cdee; }
 .results th:first-child, .results td:first-child { text-align: left; }
@@ -129,7 +140,7 @@
   .results, .actions button { font-size: .9rem; }
 }
 @media(max-height: 530px) and (min-width: 540px) {
-  .root { height: max(18rem, calc(100svh - 3.9rem)); }
+  .root { height: max(15rem, calc(100svh - 3.9rem)); }
   .wide, .root:fullscreen { height: 100dvh; }
   .bar { padding: .16rem .5rem; }
   .bar button { min-height: 2.2rem; }
@@ -142,6 +153,7 @@
   .results .actions { grid-column: 1 / -1; }
   .results table { margin: 0; }
   .results td { padding: .1rem; }
+  .results p { margin: .1rem 0; }
   .trophy { position: absolute; width: 2rem; top: .2rem; left: .3rem; }
   .hud { top: .2rem; width: min(62%,26rem); padding: .1rem .6rem; font-size: .8rem; }
   .hud strong { font-size: 1rem; }
