@@ -5,6 +5,8 @@ import { discoverExperiments } from './catalog.ts';
 import { experimentPage, galleryPage, normalizeSiteUrl, sitemap } from './pages.tsx';
 import { siteBasePath } from './site-url.ts';
 import { comparison, studioRoute } from './studio/routes.ts';
+import { playtestCard } from './studio/card.ts';
+import type { StudioItem } from './studio/routes.ts';
 import type { GalleryItem } from '../src/shared/metadata.ts';
 
 async function writeChanged(file: string, content: string | Uint8Array): Promise<void> {
@@ -35,7 +37,7 @@ export async function generate(root: string, rawSiteUrl?: string): Promise<strin
     await writeChanged(target, content);
   }
   const items: GalleryItem[] = [];
-  const studios = new Map<string, GalleryItem[]>();
+  const studios = new Map<string, StudioItem[]>();
   const privateRoutes: string[] = [];
   for (const experiment of experiments) {
     const image = await readFile(experiment.thumbnail);
@@ -47,7 +49,11 @@ export async function generate(root: string, rawSiteUrl?: string): Promise<strin
     const route = studio?.route ?? `/experiments/${experiment.meta.slug}/`;
     if (studio) {
       const group = studios.get(studio.project) ?? [];
-      group.push(item);
+      const raw = await readFile(path.join(experiment.directory, 'studio-card.json'), 'utf8').catch((e: unknown) => {
+        if (e instanceof Error && 'code' in e && e.code === 'ENOENT') return undefined;
+        throw e;
+      });
+      group.push(raw === undefined ? item : { ...item, card: playtestCard(raw) });
       studios.set(studio.project, group);
       privateRoutes.push(route);
     } else items.push(item);

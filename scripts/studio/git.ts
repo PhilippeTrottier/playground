@@ -4,8 +4,9 @@ import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { parseMetadata } from '../../src/shared/metadata.ts';
 import { studioRoute } from './routes.ts';
+import type { PlaytestCard } from './card.ts';
 
-export interface Copy { from: string; source: string; target: string }
+export interface Copy { from: string; source: string; target: string; card?: PlaytestCard }
 
 export function repository(root: string) {
   function run(args: string[], input?: string, index?: string) {
@@ -36,7 +37,7 @@ export function repository(root: string) {
       const prior = git('ls-tree', '--name-only', parent + ':experiments').split('\n')
         .filter(name => studioRoute(name)?.project === project);
       for (const slug of prior) stage('rm', '-rq', '--cached', '--', 'experiments/' + slug);
-      for (const { from, source, target } of copies) {
+      for (const { from, source, target, card } of copies) {
         const ref = `${from}:experiments/${source}`;
         const prefix = 'experiments/' + target + '/';
         if (stage('ls-files', '--', prefix)) throw Error('Target already exists');
@@ -45,6 +46,12 @@ export function repository(root: string) {
         const meta = parseMetadata(JSON.parse(git('show', ref + '/meta.json')));
         if (meta.slug !== source) throw Error('Unexpected source metadata');
         stage('read-tree', '--prefix=' + prefix, ref);
+        if (card) {
+          const notes = run(['hash-object', '-w', '--stdin'], JSON.stringify(card, null, 2) + '\n');
+          stage('update-index', '--add', '--cacheinfo', '100644', notes, prefix + 'studio-card.json');
+        } else if (!studioRoute(target) && studioRoute(source)) {
+          stage('update-index','--force-remove','--', prefix + 'studio-card.json');
+        }
         const blob = run(['hash-object', '-w', '--stdin'], JSON.stringify({ ...meta, slug: target }, null, 2) + '\n');
         stage('update-index', '--add', '--cacheinfo', '100644', blob, prefix + 'meta.json');
       }

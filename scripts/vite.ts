@@ -22,7 +22,7 @@ export async function playgroundConfig(root: string, siteUrl?: string): Promise<
         let pending = Promise.resolve();
         server.watcher.on('all', (_event, file) => {
           if (!path.resolve(file).startsWith(experiments + path.sep)) return;
-          if (!/(?:meta\.json|about\.md|entry\.tsx)$/.test(file) && !file.includes(`${path.sep}assets${path.sep}`)) return;
+          if (!/(?:meta\.json|studio-card\.json|about\.md|entry\.tsx)$/.test(file) && !file.includes(`${path.sep}assets${path.sep}`)) return;
           clearTimeout(timer);
           timer = setTimeout(() => {
             pending = pending.then(async () => {

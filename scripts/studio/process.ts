@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import type { Lane, Mode, Stimulus } from './inspiration.ts';
 import { lanes } from './inspiration.ts';
+import type { PlaytestCard } from './card.ts';
 
 export const phases = ['concept', 'first', 'review1', 'second', 'review2', 'final'] as const;
 export type Phase = typeof phases[number];
@@ -16,6 +17,7 @@ export interface Generation {
   assignments: Record<Lane, Stimulus>;
   records: Record<Lane, Partial<Record<Phase, RecordEntry>>>;
   approved?: string;
+  rapid?: Partial<Record<Lane, PlaytestCard>>;
   champion?: { from: string; source: string };
   release?: string;
   choice?: { winner: Lane | 'champion'; feedback: string };
@@ -28,6 +30,7 @@ export function current(g: Generation) {
   if (g.release) return 'feedback';
   for (const phase of phases) {
     if (phase === 'first' && !g.approved) return 'compare';
+    if (g.rapid && phase !== 'concept' && phase !== 'final') continue;
     if (lanes.some(l => !g.records[l][phase])) return phase;
   }
   return 'integrate';
@@ -36,6 +39,7 @@ export function current(g: Generation) {
 export function reopen(g: Generation, lane: Lane, phase: 'first' | 'second' | 'final') {
   if (g.release || !g.records[lane][phase]) throw Error('Only reopen a recorded, unpublished phase');
   for (const key of phases.slice(phases.indexOf(phase))) delete g.records[lane][key];
+  if (g.rapid) delete g.rapid[lane];
 }
 
 export function record(g: Generation, lane: Lane, phase: Phase, entry: RecordEntry) {
@@ -57,6 +61,7 @@ export function record(g: Generation, lane: Lane, phase: Phase, entry: RecordEnt
     }
     if (phase === 'concept' && entry.sha !== g.base) throw Error('Submit concepts before implementation');
     if (phase === 'first' && entry.sha === g.base) throw Error('Missing first pass');
+    if (g.rapid && phase === 'final' && (!g.rapid[lane] || entry.sha === g.base)) throw Error('Missing rapid build or playtest card');
     if (phase === 'second' && entry.sha === r.first?.sha) throw Error('Missing second pass');
   }
   r[phase] = entry;

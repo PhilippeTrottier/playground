@@ -7,6 +7,7 @@ import { current, phases, publicationLock, record, reopen, save } from './proces
 import type { Generation } from './process.ts';
 import { repository } from './git.ts';
 import type { Copy } from './git.ts';
+import { playtestCard } from './card.ts';
 
 const root = process.cwd();
 const repo = repository(root);
@@ -23,7 +24,7 @@ function laneOf(s?: string) {
 
 async function run() {
   if (!command || command === 'help') {
-    console.log('npm run studio -- <command> <project> [arguments]\ninit • start • trees • status • record • approve • reopen • integrate • verify • complete • cancel • choose • reveal • graduate • retire\nSee studio/STUDIO.md');
+    console.log('npm run studio -- <command> <project> [arguments]\ninit • start • rapid • trees • status • record • approve • reopen • integrate • verify • complete • cancel • choose • reveal • graduate • retire\nSee studio/STUDIO.md');
     return;
   }
   requireThat(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length <= 44 && !slug.startsWith('studio-') &&
@@ -85,6 +86,12 @@ async function run() {
     return sha;
   };
   if (command === 'status') { status(); return; }
+  if (command === 'rapid') {
+    requireThat(step === 'concept' && lanes.every(l => !g.records[l].concept), 'Select rapid before recording any work');
+    g.rapid = {};
+    save(state,g);
+    return;
+  }
   if (command === 'reopen') {
     const phase = args[1];
     requireThat(!existsSync(path.join(home,'lock.json')) && (phase === 'first' || phase === 'second' || phase === 'final'),
@@ -120,7 +127,10 @@ async function run() {
     const l = laneOf(args[0]);
     const phase = phases.find(p => p === args[1]);
     requireThat(phase && args[2] && args[3], 'record PROJECT LANE PHASE AGENT REPORT_FILE');
-    const sha = owner(l);
+    const sha = g.rapid && phase === 'concept' ? g.base : owner(l);
+    if (g.rapid && phase === 'final') {
+      g.rapid[l] = playtestCard(text(path.join(tree(l), '.studio', 'card.json')));
+    }
     const previous = g.records[l].second ?? g.records[l].first;
     if (previous) repo.git('merge-base', '--is-ancestor', previous.sha, sha);
     if (phase === 'first' || phase === 'second') {
@@ -171,6 +181,7 @@ async function run() {
   const releaseBranch = branch(promotion ? 'graduate' : 'release');
   const pending = path.join(folder, 'pending.json');
   if (command === 'integrate' || command === 'graduate') {
+    requireThat(!promotion || !g.rapid, 'Run a full reviewed generation before graduation');
     requireThat(command === 'graduate' ? promotion : step === 'integrate', 'Wrong release stage');
     requireThat(!existsSync(pending), 'Existing integration. Verify, complete or cancel it first.');
     lock.acquire();
@@ -184,7 +195,9 @@ async function run() {
         for (const l of lanes) {
           const from = owner(l);
           requireThat(from === g.records[l].final?.sha, 'Unreviewed edits after final report');
-          copies.push({ from, source: slug, target: id + '-' + l });
+          const card = g.rapid?.[l];
+          requireThat(!g.rapid || card, 'Missing playtest card');
+          copies.push({ from, source: slug, target: id + '-' + l, ...(card ? { card } : {}) });
         }
         if (g.champion) copies.push({ ...g.champion, target: id + '-champion' });
       }

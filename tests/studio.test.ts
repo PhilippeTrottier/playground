@@ -11,11 +11,33 @@ import art from '../scripts/studio/art.json' with { type: 'json' };
 import { current, publicationLock, record, reopen } from '../scripts/studio/process.ts';
 import type { Generation } from '../scripts/studio/process.ts';
 import { repository } from '../scripts/studio/git.ts';
+import { playtestCard } from '../scripts/studio/card.ts';
 import { generate } from '../scripts/generator.ts';
 
 let root = '';
 afterEach(async () => { if (root) await cleanFixture(root); root = ''; });
 const sample = (title: string) => Promise.resolve(JSON.stringify({ url: title, excerpt: 'Example article' }));
+const card = { ready: 'Start here', try: ['Turn quickly', 'Collect <three> bells'], issues: 'Small text', deferred: 'Extra maps' };
+
+it('keeps rapid playtests separate from reviewed games and requires actionable cards', async () => {
+  const g: Generation = { number: 1, mode: 'natural', base: 'base', brief: 'playtest', seed: 'seed',
+    assignments: await assign('natural','seed'), records: { a: {}, b: {}, c: {} }, rapid: {} };
+  for (const l of lanes) record(g,l,'concept',{sha:g.base,agent:l,evidence:'intent'});
+  expect(current(g)).toBe('compare');
+  g.approved = 'Compare independently';
+  expect(current(g)).toBe('final');
+  expect(() => playtestCard(JSON.stringify({...card,try:['one']}))).toThrow('two');
+  for (const l of lanes) {
+    const report = {sha:l,agent:l,evidence:'tested'};
+    expect(() => record(g,l,'final',report)).toThrow('card');
+    g.rapid![l] = playtestCard(JSON.stringify({...card,private:'not for release'}));
+    expect(g.rapid![l]).toEqual(card);
+    record(g,l,'final',report);
+  }
+  expect(current(g)).toBe('integrate');
+  reopen(g,'b','final');
+  expect(g.rapid!.b).toBeUndefined();
+});
 
 it('draws from the bundled snapshot and keeps the catalogues varied and deduplicated', () => {
   expect(snapshot.titles).toHaveLength(7044);
@@ -136,12 +158,14 @@ it('publishes only candidate snapshots, restores the selected champion and gradu
     git('add','experiments/sample');
     git('commit','-m', 'private ' + l);
     scoped(initial,head(),'sample');
-    copies.push({from:head(),source:'sample',target:'studio-sample-g1-' + l});
+    copies.push({from:head(),source:'sample',target:'studio-sample-g1-' + l,card});
   }
   const release = snapshot(initial,'sample',copies,'Release');
+  expect(git('show',release + ':experiments/studio-sample-g1-b/studio-card.json')).toContain('Small text');
   expect(git('log','--format=%s',release)).toBe('Release\ninitial');
   const winner = { from: release, source: 'studio-sample-g1-b', target: 'sample' };
   const base = snapshot(release,'sample',[winner],'Winner');
+  expect(git('ls-tree','--name-only',base + ':experiments/sample')).not.toContain('studio-card.json');
   expect(git('show',base + ':experiments/sample/about.md')).toBe('Play b');
   expect(git('ls-tree','--name-only',base + ':experiments')).toBe('ordinary\nsample');
   const second = snapshot(release,'sample',[...copies.map(c => ({...c,target:c.target.replace('g1','g2')})),
@@ -156,6 +180,7 @@ it('builds blind direct routes on Pages without leaking candidates into the gall
   root = await fixture();
   const base = 'https://example.org/playground';
   for (const lane of lanes) await writeExperiment(root,'studio-demo-g1-' + lane);
+  writeFileSync(path.join(root,'experiments/studio-demo-g1-a/studio-card.json'),JSON.stringify(card));
   await writeExperiment(root,'ordinary');
   const config = await playgroundConfig(root,base);
   await build({ ...config, configFile:false, logLevel:'silent' });
@@ -163,6 +188,8 @@ it('builds blind direct routes on Pages without leaking candidates into the gall
   expect(page('index.html')).not.toContain('studio-demo');
   expect(page('sitemap.xml')).not.toContain('studio');
   const list = page('studio/demo/index.html');
+  expect(list).toContain('Collect &lt;three&gt; bells');
+  expect(list).toContain('Extra maps');
   expect(list).toContain('/playground/previews/');
   expect(list).toContain('noindex');
   for (const lane of lanes) {

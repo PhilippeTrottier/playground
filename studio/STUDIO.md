@@ -10,6 +10,16 @@ Studio is a manual, owner-led alternative to nightly creation. The master runs t
 4. Run `npm run studio -- trees PROJECT`. For every printed absolute path, attach the Git-created checkout to this chat with Codex attach_worktree, polling if pending. Use create_attachment with type worktree if needed. Worktrees are under the user's .codex/worktrees/NAME/REPO. Install with `npm ci` inside each. Ports, browser contexts, caches and outputs stay separate. Use npm run browser:install once if needed.
 5. Use `npm run studio -- status PROJECT` to resume. Private state lives in `.studio/PROJECT/gN/private.json`. Each tree gets only its own ignored .studio/INPUT.md. Never print the assignment map or review details into owner-facing messages during blind play. Avoid revealing treatments through progress updates. Do not inspect other candidates from a developer or reviewer context.
 
+## Rapid owner playtests
+
+For a manual session with the owner ready to play, target about 30 minutes including integration and deployment. Use the full process below for deep or overnight work. After start, run `npm run studio -- rapid PROJECT` before recording any work. The creative treatment stays independent of this choice. State the playable slice, time allowance and planned deferrals explicitly in the brief.
+
+In each lane have a fresh developer write a private commitment before coding. Record the concept against the shared starting point while developers continue directly to a playable prototype. Compare commitments, log overlaps and respect any owner request to leave agents uninterrupted. Record the comparison with approve. Run focused tests, check real play and supported inputs, and archive .studio/REPORT.md, .studio/COMMITMENT.md and .studio/card.json for each lane. Record final against each clean developer commit. The master checks the combined release as usual. Never fabricate independent reviews. Rapid builds can be compared and selected but require a subsequent deep pass before graduation.
+
+Each private card is a JSON object with short player-facing strings for ready, issues and deferred, plus a try array of two or three specific things to try. The master reviews the four fields before recording final. The comparison page publishes those fields only. Keep deliberate deferrals separate from defects. Keep the method, report and previous assessments private.
+
+For playtesting, make the scenario menu visible and offer immediate paused checkpoints where useful. A bookmark should pause and capture a testable state with an optional note for same-build replay. Keep scenario actions separate from real progress. Hide testing controls before graduation.
+
 ## Run three lanes in parallel
 
 Use fresh-context Astra 6.3 High at regular speed throughout. Reserve one master and three worker slots. End each batch before starting the next. Reuse the same developer for that lane via follow-up tasks when possible. On recovery give a fresh developer only that lane's private handoff. Neither developers nor reviewers delegate. Each developer owns one worktree across phases. No changes to main, scheduling, common code or shared dependencies from a lane. If a dependency is needed, the master checks it and prepares the common baseline before starting. Stop and reconcile any unexpected dependency need rather than hiding it in a candidate.
