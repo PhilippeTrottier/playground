@@ -37,7 +37,7 @@ export function App() {
   const query = useQueryString();
   const [fallbackSeed] = useState(randomSeed);
   const request = parseRequest(query, fallbackSeed);
-  const { key, seed, difficulty } = request;
+  const { key, seed, difficulty, size } = request;
   const [sessions, setSessions] = useState<Record<string, Session>>({});
   const [failure, setFailure] = useState<{ key: string; message: string }>();
   const [soundOn, setSoundOn] = useState(false);
@@ -46,7 +46,7 @@ export function App() {
   const session = sessions[key];
 
   useEffect(() => {
-    updateQuery({ seed: String(seed), level: difficulty });
+    updateQuery({ seed: String(seed), level: difficulty, size: size === 'large' ? size : null });
     if (sessions[key]) return;
     let alive = true;
     const worker = new Worker(new URL('./generator.worker.ts', import.meta.url), { type: 'module' });
@@ -60,9 +60,9 @@ export function App() {
     worker.onerror = () => {
       if (alive) setFailure({ key, message: 'The puzzle worker could not start. Reload, or try New page.' });
     };
-    worker.postMessage({ seed, difficulty });
+    worker.postMessage({ seed, difficulty, size });
     return () => { alive = false; worker.terminate(); };
-  }, [key, seed, difficulty, sessions]);
+  }, [key, seed, difficulty, size, sessions]);
 
   useEffect(() => {
     const player = audio.current;
@@ -86,13 +86,13 @@ export function App() {
     setSoundOn(enabled);
     if (enabled) audio.current.play('note');
   }
-  function newPage(level = difficulty) {
+  function newPage(level = difficulty, pageSize = size) {
     audio.current.play('turn');
-    updateQuery({ seed: String(randomSeed()), level }, 'push');
+    updateQuery({ seed: String(randomSeed()), level, size: pageSize === 'large' ? pageSize : null }, 'push');
   }
   function choosePage(nextKey: string) {
     const page = sessions[nextKey];
-    if (page) updateQuery({ seed: String(page.seed), level: page.difficulty }, 'push');
+    if (page) updateQuery({ seed: String(page.seed), level: page.difficulty, size: page.size === 'large' ? page.size : null }, 'push');
   }
   const completed = Object.values(sessions).filter((page) => isComplete(page.puzzle, page.game)).length;
   const error = failure?.key === key ? failure.message : '';
@@ -101,13 +101,13 @@ export function App() {
 
   return (
     <div className={styles['root']}>
-      <div className={styles['book']}>
+      <div className={styles['book']} data-size={size}>
         <div className={styles['bookbar']}>
           <div className={styles['pagePicker']}>
             <label htmlFor="kakuro-page">OPEN BOOK <span> / {completed} complete</span></label>
             <select id="kakuro-page" aria-label="Open page" value={key} onChange={(event) => choosePage(event.target.value)}>
               {!session && <option value={key}>Preparing a page…</option>}
-              {entries.map(([entryKey, page], index) => <option key={entryKey} value={entryKey}>{String(index + 1).padStart(2, '0')} · {levelLabel(page.difficulty)}{isComplete(page.puzzle, page.game) ? ' ✓' : ''}</option>)}
+              {entries.map(([entryKey, page], index) => <option key={entryKey} value={entryKey}>{String(index + 1).padStart(2, '0')} · {levelLabel(page.difficulty)}{page.size === 'large' ? ' · 9×9' : ''}{isComplete(page.puzzle, page.game) ? ' ✓' : ''}</option>)}
             </select>
           </div>
           <button type="button" className={styles['soundButton']} aria-label={soundOn ? 'Mute sound' : 'Enable sound'} aria-pressed={soundOn} onClick={() => { void toggleSound(); }}>
@@ -116,6 +116,13 @@ export function App() {
         </div>
         <div className={styles['replayBar']}>
           <div className={styles['levelPicker']}><label htmlFor="kakuro-level">Difficulty</label><select id="kakuro-level" value={difficulty} onChange={(event) => newPage(levels.find((level) => level === event.target.value) ?? 'gentle')}>{levels.map((level) => <option key={level} value={level}>{levelLabel(level)}</option>)}</select></div>
+          <div className={styles['levelPicker']}>
+            <label htmlFor="kakuro-size">Page size</label>
+            <select id="kakuro-size" value={size} onChange={(event) => newPage(difficulty, event.target.value === 'large' ? 'large' : 'pocket')}>
+              <option value="pocket">Pocket</option>
+              <option value="large">Large 9×9</option>
+            </select>
+          </div>
           <p>{levelDescription[difficulty]}</p>
           <button type="button" className={styles['newButton']} onClick={() => newPage()}><Icon name="new" />New page</button>
         </div>
@@ -131,6 +138,7 @@ function PuzzleDesk({ session, number, onChange, onSound, onNew }: { session: Se
   const { puzzle, game } = session;
   const [confirming, setConfirming] = useState(false);
   const clearButton = useRef<HTMLButtonElement>(null);
+  const mat = useRef<HTMLDivElement>(null);
   const squareButtons = useRef(new Map<number, HTMLButtonElement>());
   const complete = isComplete(puzzle, game);
   const runs = cellRuns(puzzle, game.selected);
@@ -143,6 +151,23 @@ function PuzzleDesk({ session, number, onChange, onSound, onNew }: { session: Se
   const problemRun = problems.includes(activeRun) ? activeRun : runs.find((run) => problems.includes(run));
   const filled = puzzle.solution.filter((digit, cell) => digit && game.values[cell]).length;
   const total = session.logic.squares;
+
+  // Reopening a page or rotating a short phone can leave the selection outside the mat.
+  useEffect(() => {
+    const board = mat.current;
+    const square = squareButtons.current.get(game.selected);
+    if (!board || !square) return;
+    const observer = new ResizeObserver(() => {
+      const bounds = board.getBoundingClientRect();
+      const cell = square.getBoundingClientRect();
+      if (cell.left < bounds.left || cell.right > bounds.right || cell.top < bounds.top || cell.bottom > bounds.bottom) {
+        square.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    });
+    observer.observe(board);
+    observer.observe(square);
+    return () => observer.disconnect();
+  }, [game.selected]);
 
   function dispatch(action: Action, focus = false) {
     const next = act(puzzle, game, action);
@@ -222,7 +247,7 @@ function PuzzleDesk({ session, number, onChange, onSound, onNew }: { session: Se
     <div className={styles['desk']} onKeyDown={handleKeys}>
       <div className={styles['playArea']}>
         <section className={styles['boardSide']} aria-label="Cross-sum puzzle">
-          <div className={styles['boardMat']} style={{ '--columns': puzzle.width, '--rows': puzzle.height } as CSSProperties}>
+          <div ref={mat} className={styles['boardMat']} style={{ '--columns': puzzle.width, '--rows': puzzle.height } as CSSProperties}>
             <div className={`${styles['grid']} ${complete ? styles['finishedGrid'] : ''}`} role="group" aria-label="Kakuro grid. Arrow keys move between squares.">
               {puzzle.solution.map((digit, cell) => {
                 const clues = puzzle.runs.filter((run) => run.clue === cell);

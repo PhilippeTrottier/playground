@@ -36,12 +36,51 @@ describe('screened Kakuro replays', () => {
 
   it('reproduces seed requests and validates URL input without swallowing unrelated parameters', () => {
     expect(generatePage(12773, 'steady')).toEqual(generatePage(12773, 'steady'));
-    expect(parseRequest('?seed=4294967295&level=tricky&other=kept', 12)).toEqual({ seed: 4294967295, difficulty: 'tricky', key: 'tricky/4294967295' });
+    expect(parseRequest('?seed=4294967295&level=tricky&other=kept', 12)).toEqual({ seed: 4294967295, difficulty: 'tricky', size: 'pocket', key: 'tricky/4294967295' });
     expect(parseRequest('?seed=0&level=steady', 12).seed).toBe(0);
     for (const query of ['?seed=-1', '?seed=1.2', '?seed=1e3', '?seed=4294967296', '?seed=no&level=unknown']) {
-      expect(parseRequest(query, 12)).toEqual({ seed: 12, difficulty: 'gentle', key: 'gentle/12' });
+      expect(parseRequest(query, 12)).toEqual({ seed: 12, difficulty: 'gentle', size: 'pocket', key: 'gentle/12' });
     }
   });
+
+  it('preserves Pocket bookmarks and separates the same seed on a large page', () => {
+    expect(parseRequest('?size=large&seed=9&level=tricky', 12)).toEqual({ seed: 9, difficulty: 'tricky', size: 'large', key: 'large/tricky/9' });
+    expect(parseRequest('?size=huge&seed=9&level=tricky', 12)).toEqual(parseRequest('?seed=9&level=tricky', 12));
+    expect(generatePage(9, 'gentle').puzzle.solution.join('')).toBe('000000007900857009800869009700');
+    expect(generatePage(9, 'steady').puzzle.solution.join('')).toBe('000000024000031520003147000012');
+    expect(generatePage(9, 'tricky').puzzle.solution.join('')).toBe('0000000079000002890000057900007469000058790000768');
+    expect(generatePage(9, 'tricky', undefined, 'large')).toEqual(generatePage(9, 'tricky', undefined, 'large'));
+    expect(() => generatePage(9, 'steady', 0, 'large')).toThrow('No page passed');
+  });
+
+  it('builds single connected 9×9 pages with the same clue-only difficulty bands', () => {
+    for (const difficulty of ['gentle', 'steady', 'tricky'] satisfies Difficulty[]) {
+      const pages = Array.from({ length: 12 }, (_, index) => generatePage(0xa1290 + index * 104729, difficulty, undefined, 'large'));
+      expect(new Set(pages.map(canonicalShape)).size).toBeGreaterThanOrEqual(4);
+      for (const { puzzle, size, logic } of pages) {
+        expect([size, puzzle.width, puzzle.height]).toEqual(['large', 9, 9]);
+        expect(logic.squares).toBeGreaterThanOrEqual(40);
+        const concealed = { ...puzzle, solution: puzzle.solution.map((digit) => digit ? 1 : 0) };
+        expect(analyzeLogic(concealed)).toEqual(logic);
+        expect(meetsDifficulty(logic, difficulty, 'large')).toBe(true);
+        expect(countSolutions(concealed)).toBe(1);
+        const reached = new Set([puzzle.solution.findIndex(Boolean)]);
+        for (const cell of reached) {
+          const runs = cellRuns(puzzle, cell);
+          expect(runs.map((run) => run.direction).sort()).toEqual(['across', 'down']);
+          for (const run of runs) {
+            expect(run.cells.length).toBeGreaterThanOrEqual(2);
+            expect(run.cells.length).toBeLessThanOrEqual(5);
+            run.cells.forEach((next) => reached.add(next));
+          }
+        }
+        expect(reached.size).toBe(logic.squares);
+        expect(isComplete(puzzle, { values: puzzle.solution, notes: [] })).toBe(true);
+      }
+      const first = pages[0]!.puzzle;
+      expect(solve(first)).toEqual([first.solution]);
+    }
+  }, 60_000);
 
   it('keeps generated networks connected with two real crossing runs and varied run lengths', () => {
     for (let seed = 0; seed < 100; seed++) {

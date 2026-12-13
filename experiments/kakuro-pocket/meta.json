@@ -1,7 +1,7 @@
 {
   "slug": "kakuro-pocket",
   "title": "Kakuro pocket book",
-  "description": "Generate unique cross-sum puzzles in three logical difficulty bands. Keep pencil notes, follow crossing clues, and turn to another page whenever you like.",
+  "description": "Choose a pocket puzzle or a larger 9×9 grid in three difficulty levels. Each page has one solution. Keep pencil notes, follow crossing clues, and turn to another page whenever you like.",
   "added": "2026-12-10",
   "tags": ["games", "puzzles", "numbers"],
   "thumbnail": "assets/thumbnail.svg",

@@ -80,3 +80,23 @@ A first side-by-side layout still required panning at 568×320. Reducing outer m
 Replayed seed 9 at 568×320, 667×375, 844×390, 360×780, 390×844 and 1366×768. Covered mixed marks, rapid keyboard and touch edits, conflicting ink, erase, undo, clear and cancel, completion and history. Entering the known 19-square answer took about 1–3 seconds of automated input. Human solving time remains unmeasured.
 
 At 667×375, DPR 1, a warmed 32-frame sample spanned 517 ms with a median interval of 16.7 ms and a visible rise in note opacity from 0.3 to 1. Reduced motion removed the transition. Reviewed the paired note cue in a Web Audio recording and checked silence after muting. No physical phone, speaker, screen reader or hardware frame-rate test. The densest notes are small. A useful next check would be to observe real touch accuracy when editing these marks on a compact phone.
+
+## Larger pages · 2026-12-12
+
+On the original Tricky seed 9, the 19 light squares occupied a 340px grid at 1366×768. The same bookmark still gives those 19 squares, now in a 458px grid. Large seed 9 has 41 squares in that space. A 1920×1080 viewport uses a 594px grid. Pocket remains the default. Size and difficulty travel with the puzzle URL and open-book entry. As before, reloading keeps the puzzle and clears the entries.
+
+Each of the 12 new layouts is one connected grid of crossing sums. Repeatedly drawing complete random fills rarely gave easy pages. The worker now adjusts one crossing at a time, scoring progress by singles and remaining candidates under the chosen deduction rules, trying another layout after 500 attempts. Only the larger size uses that search. Acceptance still requires a complete clue-only solve in the requested band and an exact uniqueness check. The same limit of 30,000 attempts applies. Existing seed 9 solutions are pinned for all three bands.
+
+A separate run of 100 seeds per band (`0xcaf33 + i * 104729`, i from 0 through 99) generated all 300 large puzzles. Each band produced 100 distinct sorted clue profiles. These are warm Node timings on this machine, excluding browser and worker startup.
+
+| Large page | Light squares | Placement waves | Crossing rounds | Median / p95 / max ms |
+| --- | ---: | ---: | ---: | ---: |
+| Gentle | 40–42 | 9–26 | 0 | 48 / 201 / 462 |
+| Steady | 40–46 | 8–29 | 1–2 | 50 / 203 / 365 |
+| Tricky | 40–46 | 11–33 | 3–11 | 66 / 211 / 388 |
+
+Fresh headless Chromium checks covered the original Tricky 9 before the change and both sizes afterward. On the production build I replayed known answers for Large Tricky 9 (1366×768 and 667×375), Steady 74888 (390×844) and Gentle 105 (360×780). Keyboard and touch entry took 2–6 seconds of scripted input. I exercised N, S, all nine marks, Escape, arrows, undo, duplicate ink, Backspace, clear/cancel, completion, reopening, history, reload, and reaching the last cell with a 24px root font. Audio starts followed note actions and stopped after mute.
+
+The first large layout cut off feedback on the 360×780 viewport. Reducing the rim and top spacing kept the whole board and controls in view there. In 11 viewport checks per size, from 320×650 and 568×320 to 1920×1080, all nine notes stayed inside the square, with no horizontal document overflow. The smallest or shortest screens still need internal panning. At 667×375 the vertical travel was 7px. On short landscape phones the large board and keypad come first, with page controls below them.
+
+The focused tests include 36 large replays, concealed-answer grading, connectivity and independent solution search on one large page per band. The full `npm run check` passed 145 tests. Inspected the production desktop and mobile visual captures. No physical-device touch, listening or screen-reader test, or measurement of human solving time. A useful follow-up would be to watch a player use dense pencil marks and navigate between distant clues on a small phone.
