@@ -2,7 +2,7 @@
 
 ## Design for the second hour or the next run
 
-Identify the central pleasure, the skill players learn, a hard choice and a memorable payoff. Describe how play changes after the opening. Choose how to assess challenge and pacing before tuning. Use the simplest technology that delivers the intended experience.
+Identify the central pleasure, the skill players learn, a hard choice and a memorable payoff. Describe the simplest version that delivers that pleasure and how play changes after the opening. Try it before adding secondary goals, currencies or changing rules. Keep a layer only if it improves a decision without erasing a discovery the player expected to use. If the concept needs padding to fit the requested format, pick another concept. Plan how to assess challenge and pacing before tuning. Use the simplest technology that delivers the intended experience.
 
 Keep production rules independently executable with reproducible inputs, state and time where practical. Preserve a replay or checkpoint for hard decisions, busy scenes and late play. A reviewer should be able to reach these situations without seeing a solution.
 
@@ -11,6 +11,14 @@ Keep production rules independently executable with reproducible inputs, state a
 Time normal-speed play. Separate observed human play, unaided agent decisions, scripted input, known solutions and assumed thinking time. State what was timed and which build was used. Track where players decide, act, anticipate a consequence or simply wait. Examine long animations and opponent turns for meaningful involvement. Shorten dead time.
 
 When extrapolating, anchor assumptions in unfamiliar early, middle and late samples. Show how plausible faster and slower play changes the result. If a credible estimate puts typical play outside the promised range, investigate the discrepancy, refine the game and sample again. Keep the draft open while that uncertainty remains. Never tune assumptions, delays or repetitive content to reach a target.
+
+### Try to bypass the intended skill
+
+Use the checks that fit the game, including for linear campaigns. Compare with deliberate play on the same unfamiliar situations under equal move or time budgets. Record the strongest shortcut you found and what happened.
+
+- **Deduction.** Try probing every legal move, reading feedback and undoing. Immediate input feedback must preserve uncertainty. Flag visible rule conflicts without revealing whether a plausible move can lead to a solution. Let players work out a few steps at a time with reversible marks and useful local milestones. Compare small and large puzzles at similar difficulty. Check that experienced players can sustain a chain of deductions without losing the overview or room to take notes.
+- **Strategy and action.** Try holding every repeatable action, triggering abilities as soon as possible and ignoring one major system at a time. Automate routine input when timing offers no real tradeoff. Compare outcomes and actual contributions across early, middle and late play. Check that players can see which decisions made the difference.
+- **Familiar rules.** Sample ordinary player expectations, including borderline accepted and rejected inputs. Verify content against those expectations as well as the underlying data. Keep the playfield predictable when the skill is remembering or searching it.
 
 ### Replayable rounds
 
@@ -27,7 +35,8 @@ Verify a continuous start-to-ending route and sample representative sections at 
 ## Refine the experience
 
 - **Choices.** Find the first repetitive stretch. Change what players must consider there. Try a different opponent, terrain, puzzle constraint or combination. Check that new content changes decisions.
-- **Teaching.** Explain rules, show consequences and identify invalid actions. Teach techniques with examples outside the current challenge. Omit next-move and solution hints by default. An exception needs a specific design justification, deliberate opt-in and a check that repeated use cannot walk players through the game. Test challenge unaided.
+- **Teaching.** Make the range of useful actions discoverable through the opening interaction. Try both extremes of variable controls. Show consequences without disclosing hidden answers. Teach techniques with examples outside the current challenge. Omit next-move and solution hints by default. An exception needs a specific design justification, deliberate opt-in and a check that repeated use cannot walk players through the game. Test challenge unaided.
+- **Payoff.** Play out a close win and a loss where applicable. Give round results and the final outcome distinct visual and sound cues. Show what decided the result before offering the next action. Check the moment with sound off and motion reduced.
 - **Art.** Inspect motion and stills in the busiest scene. Compare two treatments of a weak asset or moment. Check silhouette, composition, character, hierarchy, camera and occlusion. Preserve a distinctive visual identity.
 - **Feel and sound.** Exercise valid, blocked, rapid, interrupted and repeated actions. Check anticipation, movement, contact, recovery, layering and fatigue. Listen to recorded output where supported and state limitations. Keep feedback effective when muted or motion is reduced.
 
@@ -37,9 +46,9 @@ Use most of a substantial budget while worthwhile improvements remain. After rev
 
 Use two different fresh-context reviewers in sequence. Give each the local build, player-facing instructions and their brief below. Keep the build stable during play. Withhold developer explanations, solutions, simulations, target times and earlier feedback. After an unaided start, supply neutral checkpoints or seeds for coverage. Use fresh headless browser contexts. Separate any scripted navigation from real decisions. State when something could only be inspected or simulated.
 
-**Review one follows the complete first version.** Start cold. Learn the controls, make a mistake, recover and try again. Inspect art, motion, sound and input feel during consequential actions. Sample unfamiliar early, middle and late situations at normal speed. Identify what to preserve and the most valuable direction for further development.
+**Review one follows the complete first version.** Start cold. Describe the goal and possible actions from the playfield before opening instructions. Show how to vary each important control before committing the first move. Make a mistake, recover and try again. Inspect art, motion, sound and input feel during consequential actions. Sample unfamiliar early, middle and late situations at normal speed. Identify what to preserve and the most valuable direction for further development.
 
-**Review two follows the second development phase.** Start independently on the revised build. Spend most of the review beyond onboarding. Play a sustained stretch and sample unfamiliar early, middle and late situations, including revised content. For replayable games, try another run with a different approach. For linear games, play consecutive challenges and test a late combination. Judge whether escalation, variety and payoff hold up. Report the experience before seeing prior findings.
+**Review two follows the second development phase.** Start independently on the revised build. Spend most of the review beyond onboarding. Play a sustained stretch and sample unfamiliar early, middle and late situations, including revised content. For replayable games, try another run with a different approach. For linear games, play consecutive challenges and test a late combination. Try to bypass the intended skill using only player feedback. Experience the ending and a setback, using neutral checkpoints if needed. Judge whether escalation, variety and payoff hold up. Report the experience before seeing prior findings.
 
 Ask both reviewers for concrete moments and timings. Where did attention first drift? Which choices became automatic? What changed between opening and late play? What would bring you back or keep you going? What could be removed without loss? What would most improve the game with another hour? Name what worked, what was confusing and what remains untested. Avoid inventing reactions or claiming human timing.
 
