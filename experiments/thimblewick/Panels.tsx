@@ -36,10 +36,21 @@ export function Panels({ book, panel, close, open, go, erase, restart }: Props) 
       <p><strong>{chapter.title}.</strong> {chapter.story}</p>
       <p>Find the cats under the quilt. Read the count for each row, column and patch. Follow the thick seams to see where each patch ends. Cats never touch, even diagonally.</p>
       <p><strong>Tap</strong> to place a cat or lift it. Dots are automatic exclusions. Choose <strong>Cross</strong> or right-click to mark your own. Drag to mark several, or begin on a cross to erase.</p>
-      <p>Arrows move. Enter uses your tool. C places a cat, X crosses, Z undoes and Y redoes. Hint explains one step or spots a mistake.</p>
+      <p><strong>Try</strong> saves a starting point. Blue stitches show what you change. Follow the dots and check that every patch, line and clue still has space. <strong>Rewind</strong> restores the starting point. <strong>Keep</strong> leaves your marks in place without checking them.</p>
+      <h3>Reading a small patch</h3>
+      <div className={styles['examples']} aria-hidden="true">
+        {[0, 1].map(i => <div key={i}>
+          <span>{i === 0 && <Cat coat={chapter.coat}/>}</span><span>{i === 1 && <Cat coat={chapter.coat}/>}</span>
+          <span><i className={styles['cross']}/></span><span><i className={styles['cross']}/></span>
+        </div>)}
+      </div>
+      <p>Imagine a two-square patch that needs one cat. Whichever side it takes, it touches both squares just below the patch. Cross those off now and decide where the cat goes later.</p>
+      <p>For twins, count <strong>pairs</strong> that fit. With only three spaces in a straight run, the cats must take the ends to leave a gap.</p>
       <h3>Clues in the cloth</h3>
       <p><strong>Buttons</strong> block a square. <strong>Bells</strong> count neighbours in all eight directions. <strong>Diamonds</strong> count only the four diagonals. Tap one to see where it counts.</p>
       <p>Put exactly one cat on each pair of matching <strong>letters</strong>. Clues work across seams.</p>
+      <h3>Keyboard</h3>
+      <p>Arrows move. Enter uses your tool. C places a cat, X crosses, Z undoes and Y redoes. T starts a trial, K keeps it and R rewinds it.</p>
       <p>Your album saves on this device. Revisit any finished quilt without losing the latest one.</p>
     </>}
     {panel === 'album' && <>

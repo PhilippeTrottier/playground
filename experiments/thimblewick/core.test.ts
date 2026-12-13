@@ -5,7 +5,7 @@ import { boardAt, chapters, perChapter, total } from './journey.ts';
 import { blank, disabled, load, parse, record, save, slot, spare, visit } from './save.ts';
 import { solve } from './solve.ts';
 
-// Independent of hints. Enumerate non-touching rows, pruning filled counts as we go.
+// Independent of deductions. Enumerate non-touching rows, pruning filled counts as we go.
 function countSolutions(board: Quilt) {
   const { size, count, cells, groups } = board;
   const rows = Array.from({ length: size }, (_, row) => {
@@ -104,7 +104,48 @@ describe('Thimblewick', () => {
     expect(view.block.get(14)).toBe('Pair A is full.');
     expect(view.block.get(10)).toContain('Diamond');
     expect(inspect(b, change(b.start, [1, 4], 'o')).problem).toContain('corners');
-    expect(inspect(b, change(b.start, [0, 1, 2, 3], 'x')).problem).toContain('Row 1');
+  });
+
+  it('shows direct exclusions without reporting a distant shortage or endorsing a cross', () => {
+    const b = boardAt(16);
+    const badCat = change(b.start, [9], 'o');
+    const goodCat = change(b.start, [43], 'o');
+    for (const state of [badCat, goodCat, change(b.start, [43], 'x'), change(b.start, [9], 'x')]) {
+      const view = inspect(b, state);
+      expect(view.problem).toBe('');
+      expect(view.conflict.size).toBe(0);
+      expect(view.won).toBe(false);
+    }
+    const view = inspect(b, badCat);
+    expect(view.block.get(2)).toContain('corners');
+    expect(view.block.get(3)).toContain('corners');
+    expect(solve(b, badCat).result).toBe('error');
+    expect(solve(b, goodCat).result).toBe('done');
+  });
+
+  it('requires every clue at the finish even if every row and patch is filled', () => {
+    const b = quilt('11/0000111122223333/a..a');
+    const result = inspect(b, change(b.start, [1, 7, 8, 14], 'o'));
+    expect(result.won).toBe(false);
+    expect(result.problem).toContain('clues');
+    expect(result.conflict.size).toBe(0);
+  });
+
+  it('preserves trials on reload and album visits and discards only broken bookmarks', () => {
+    const index = 16;
+    const b = boardAt(index);
+    const state = change(b.start, [43], 'o');
+    const old = { ...blank(), index, cleared: index, state };
+    expect(parse(JSON.stringify(old))).toEqual(old);
+    const trial = record(old, change(state, [9], 'o'), state);
+    const replay = visit(trial, 0);
+    const loaded = parse(JSON.stringify(replay))!;
+    expect(visit(loaded, index)).toEqual(trial);
+    expect(parse(JSON.stringify({ ...replay, pendingTrial: 'bad' }))?.pending).toBe(trial.state);
+    expect(parse(JSON.stringify({ ...trial, trial: 'bad' }))).toEqual({ ...old, state: trial.state });
+    const finished = record(trial, solve(b).state, state);
+    expect(finished.trial).toBeUndefined();
+    expect(finished.cleared).toBe(index + 1);
   });
 
   it('keeps the furthest marks intact across replays, errors and chapter transitions', () => {

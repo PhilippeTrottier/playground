@@ -1,4 +1,5 @@
-export type Cue = 'cat' | 'lift' | 'cross' | 'erase' | 'undo' | 'redo' | 'reject' | 'win' | 'chapter' | 'hint' | 'reset' | 'open';
+export type Cue = 'cat' | 'lift' | 'cross' | 'erase' | 'undo' | 'redo' | 'reject' | 'win' | 'chapter' | 'clue' | 'reset' | 'open'
+  | 'try' | 'keep' | 'rewind';
 
 export function makeAudio() {
   let audio: AudioContext | undefined;
@@ -58,7 +59,12 @@ export function makeAudio() {
         case 'undo': pluck(430, .15, 220, 0, .34, 'triangle'); break;
         case 'redo': pluck(220, .15, 430, 0, .34, 'triangle'); break;
         case 'reject': pluck(155, .22, 116, 0, .55, 'triangle'); pluck(138, .18, 105, .07); break;
-        case 'hint': pluck(740, .4); pluck(988, .5, 988, .085, .24); break;
+        case 'clue': pluck(740, .4); pluck(988, .5, 988, .085, .24); break;
+        case 'try': pluck(330, .22, 370); pluck(494, .32, 494, .06, .34); break;
+        case 'keep': pluck(494, .25); pluck(659, .38, 659, .06, .32); break;
+        case 'rewind':
+          [494, 440, 370, 330].forEach((hz, i) => pluck(hz, .21, hz * .94, i * .045, .35, 'triangle'));
+          break;
         case 'reset': stop(); pluck(645, .26, 155); break;
         case 'open': pluck(360, .16, 480); break;
         case 'win':

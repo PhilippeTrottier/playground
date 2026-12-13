@@ -87,17 +87,13 @@ export function inspect(board: Quilt, state: string) {
       problem = g.name + ' has too many cats.';
     }
   }
-  let shortage: Group | undefined;
-  for (const g of board.groups) {
-    if (g.cells.filter(i => state[i] === 'o' || (state[i] === '.' && !block.has(i))).length < g.need) {
-      shortage = g;
-      g.cells.forEach(i => conflict.add(i));
-      if (g.anchor !== undefined) conflict.add(g.anchor);
-      problem ||= g.name + ' needs more room. Undo or remove a mark.';
-      break;
-    }
+  // Only check for missing cats at the finish. A legal move can leave a distant
+  // group short. Finding that consequence belongs to the player.
+  const full = cats.length === board.size * board.count;
+  if (full && board.groups.some(g => g.cells.filter(i => state[i] === 'o').length < g.need)) {
+    problem ||= 'All cats placed. Some clues still need cats.';
   }
-  return { cats, block, conflict, problem, shortage, won: !problem && cats.length === board.size * board.count };
+  return { cats, block, conflict, problem, won: !problem && full };
 }
 
 export function describe(board: Quilt, i: number) {

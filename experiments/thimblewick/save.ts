@@ -2,12 +2,18 @@ import { storageKey } from '../../src/shared/storage.ts';
 import { inspect } from './core.ts';
 import { boardAt, total } from './journey.ts';
 
-export interface Book {
+export interface Turn {
+  state: string;
+  // The quilt before the trial, even if the trial spans a reload.
+  trial?: string | undefined;
+}
+
+export interface Book extends Turn {
   version: 1;
   cleared: number;
   index: number;
-  state: string;
   pending: string;
+  pendingTrial?: string | undefined;
   sound: boolean;
 }
 
@@ -31,6 +37,9 @@ export function parse(raw: string | null) {
         !Number.isInteger(b.index) || b.index < 0 || b.index > b.cleared || b.index >= total ||
         typeof b.sound !== 'boolean' || !valid(b.index, b.state, b.index < b.cleared) ||
         (b.index < b.cleared && b.cleared < total ? !valid(b.cleared, b.pending, false) : b.pending !== '')) return;
+    // Older albums have no trial. A damaged bookmark should never cost progress.
+    if (b.trial !== undefined && (!valid(b.index, b.trial, false) || inspect(boardAt(b.index), b.state).won)) delete b.trial;
+    if (b.pendingTrial !== undefined && (!b.pending || !valid(b.cleared, b.pendingTrial, false))) delete b.pendingTrial;
     return b;
   } catch { return; }
 }
@@ -63,13 +72,16 @@ export function save(book: Book, erase = false, getStorage = () => localStorage)
 export function visit(book: Book, index: number): Book {
   if (!Number.isInteger(index) || index < 0 || index > book.cleared || index >= total) return book;
   const pending = book.index === book.cleared ? book.state : book.pending;
+  const pendingTrial = book.index === book.cleared ? book.trial : book.pendingTrial;
   const resume = index === book.cleared;
   return { ...book, index, state: resume ? pending : boardAt(index).start,
+    trial: resume ? pendingTrial : undefined, pendingTrial: resume ? undefined : pendingTrial,
     pending: resume || book.cleared === total ? '' : pending };
 }
 
-export function record(book: Book, state: string): Book {
-  if (book.index !== book.cleared || !inspect(boardAt(book.index), state).won) return { ...book, state };
+export function record(book: Book, state: string, trial?: string): Book {
+  if (!inspect(boardAt(book.index), state).won) return { ...book, state, trial };
+  if (book.index !== book.cleared) return { ...book, state, trial: undefined };
   const cleared = book.cleared + 1;
-  return { ...book, state, cleared, pending: cleared < total ? boardAt(cleared).start : '' };
+  return { ...book, state, trial: undefined, cleared, pending: cleared < total ? boardAt(cleared).start : '' };
 }

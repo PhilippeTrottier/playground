@@ -10,13 +10,13 @@ export interface Notice {
   text: string;
   focus?: number[];
   targets?: number[];
-  mark?: Tool;
   bad?: boolean;
 }
 
 interface Props {
   board: Quilt;
   state: string;
+  trial: string | undefined;
   analysis: ReturnType<typeof inspect>;
   notice: Notice;
   tool: Tool;
@@ -50,7 +50,7 @@ function Token({ clue, filled }: { clue: string; filled: boolean }) {
   </span>;
 }
 
-export function Board({ board, state, analysis, notice, tool, index, act, sweep, cancel }: Props) {
+export function Board({ board, state, trial, analysis, notice, tool, index, act, sweep, cancel }: Props) {
   const { size, print, clues } = board;
   const palette = useMemo(() => colours(board, index), [board, index]);
   const drag = useRef<{ id: number; last: number; seen: Set<number>; mark: 'x' | '.' } | null>(null);
@@ -106,7 +106,7 @@ export function Board({ board, state, analysis, notice, tool, index, act, sweep,
     }
   }
 
-  return <div className={styles['frame']} data-won={analysis.won}>
+  return <div className={styles['frame']} data-won={analysis.won} data-trial={!!trial}>
     <div className={styles['grid']} role="group" aria-label="Quilt" style={{ gridTemplateColumns: `repeat(${size}, 1fr)` }}
       onContextMenu={e => e.preventDefault()} onPointerMove={move}
       onLostPointerCapture={() => { drag.current = null; }} onPointerCancel={() => {
@@ -128,8 +128,10 @@ export function Board({ board, state, analysis, notice, tool, index, act, sweep,
         const target = notice.targets?.includes(i);
         const conflict = analysis.conflict.has(i) || (target && notice.bad);
         const status = cat ? 'Cat' : cross ? 'Cross' : blocked && state[i] !== '#' ? 'Ruled out' : filled ? 'Satisfied' : '';
-        const label = [coordinate(size, i), 'Patch ' + (parseInt(p, 36) + 1), describe(board, i), status].filter(Boolean).join('. ');
+        const changed = !!trial && trial[i] !== state[i];
+        const label = [coordinate(size, i), 'Patch ' + (parseInt(p, 36) + 1), describe(board, i), status, changed && 'Trial change'].filter(Boolean).join('. ');
         return <button key={i} type="button" data-stitch={i} data-fabric={colour} data-tagged={tagged} aria-label={label}
+          data-changed={changed}
           aria-disabled={analysis.won} tabIndex={cursor === i ? 0 : -1}
           onFocus={() => setCursor(i)} onKeyDown={e => key(e, i)}
           onPointerDown={e => start(e, i)} onClick={e => { if (!e.detail && !analysis.won) act(i, tool); }}
@@ -147,7 +149,6 @@ export function Board({ board, state, analysis, notice, tool, index, act, sweep,
               cross ? <span className={styles['cross']}/> :
                 blocked ? <span className={styles['dot']}/> : null}
           {letter && <span data-small={tagged} className={styles['letter']}>{clue.toUpperCase()}</span>}
-          {target && notice.mark && <span className={styles['proposal']}>{notice.mark === 'x' ? '×' : '+'}</span>}
         </button>;
       })}
     </div>

@@ -8,8 +8,7 @@ import { atSeam, boardAt, chapterAt, perChapter, stitch, total } from './journey
 import { Panels } from './Panels.tsx';
 import type { Panel } from './Panels.tsx';
 import { blank, disabled, load, record, save, visit } from './save.ts';
-import type { Book } from './save.ts';
-import { deduce, solve } from './solve.ts';
+import type { Book, Turn } from './save.ts';
 import { makeAudio } from './sound.ts';
 import type { Cue } from './sound.ts';
 import styles from './styles.module.css';
@@ -23,31 +22,17 @@ function instruction(board: Quilt) {
   return notes.join(' ');
 }
 
-function hint(board: Quilt, state: string): Notice {
-  const answer = solve(board);
-  const mistake = board.cells.find(i => state[i] === 'o' && answer.state[i] !== 'o' ||
-    state[i] === 'x' && answer.state[i] === 'o');
-  if (mistake !== undefined) return { bad: true, targets: [mistake],
-    text: 'This mark prevents a solution. Lift the highlighted ' + (state[mistake] === 'x' ? 'cross.' : 'cat.') };
-  const next = deduce(board, state, true);
-  if (typeof next === 'string') {
-    const i = board.cells.find(i => answer.state[i] === 'o' && state[i] !== 'o')!;
-    return { text: 'All clues together force a cat here.', targets: [i], mark: 'o' };
-  }
-  return { text: next.why, targets: next.targets, mark: next.mark, focus: next.group.cells };
-}
-
 export function App() {
   const [{ book, warning }, setSession] = useState(() => load());
-  const { index, state } = book;
+  const { index, state, trial } = book;
   const board = useMemo(() => boardAt(index), [index]);
   const analysis = useMemo(() => inspect(board, state), [board, state]);
   const area = chapterAt(index);
   const [tool, choose] = useState<Tool>('o');
   const [notice, say] = useState<Notice>({ text: '' });
   const [panel, show] = useState<Panel | null>(null);
-  const [past, setPast] = useState<string[]>([]);
-  const [future, setFuture] = useState<string[]>([]);
+  const [past, setPast] = useState<Turn[]>([]);
+  const [future, setFuture] = useState<Turn[]>([]);
   const [wide, setWide] = useState(false);
   const [native, setNative] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -95,22 +80,32 @@ export function App() {
     store(visit(book, i));
     resetUI();
   }
-  function commit(next: string, cue: Cue, more = false) {
-    if (!more) setPast([...past.slice(-149), state]);
+  function commit(turn: Turn, cue: Cue, more = false) {
+    if (!more) setPast([...past.slice(-149), { state, trial }]);
     setFuture([]);
     say({ text: '' });
-    const check = inspect(board, next);
+    const check = inspect(board, turn.state);
     play(check.won ? atSeam(index) ? 'chapter' : 'win' : check.problem && !problem ? 'reject' : cue);
-    store(record(book, next));
+    store(record(book, turn.state, turn.trial));
+  }
+  function branch(action: 'try' | 'keep' | 'rewind') {
+    if (action === 'try') {
+      commit({ state, trial: state }, action);
+    } else if (trial) {
+      const keep = action === 'keep';
+      commit({ state: keep ? state : trial }, action);
+      say({ text: keep ? 'Trial marks kept. Undo to reopen the trial.' : 'Back to your starting marks. Undo to revisit the trial.' });
+    }
   }
   function history(back: boolean, cancel = false) {
     const stack = back ? past : future;
     if (!stack.length || won) return;
-    setPast(back ? past.slice(0, -1) : [...past, state]);
-    setFuture(back ? [...future, state] : future.slice(0, -1));
+    setPast(back ? past.slice(0, -1) : [...past, { state, trial }]);
+    setFuture(back ? [...future, { state, trial }] : future.slice(0, -1));
     say({ text: cancel ? 'Stroke cancelled.' : '' });
     play(back ? 'undo' : 'redo');
-    store(record(book, stack.at(-1)!));
+    const turn = stack.at(-1)!;
+    store(record(book, turn.state, turn.trial));
   }
   function act(i: number, mode: Tool | '.') {
     if (won) return;
@@ -120,7 +115,7 @@ export function App() {
     if (current === '#') {
       const group = board.groups.find(g => g.anchor === i);
       say({ text: describe(board, i), focus: group?.cells ?? [], targets: [i] });
-      play(group ? 'hint' : 'reject');
+      play(group ? 'clue' : 'reject');
       return;
     }
     if (current === '.' && (blocked || mark === '.')) {
@@ -129,10 +124,10 @@ export function App() {
       return;
     }
     if (current === 'o' && mark === 'x' || current === 'x' && mark === 'o') {
-      commit(change(state, [i], '.'), current === 'o' ? 'lift' : 'erase');
+      commit({ state: change(state, [i], '.'), trial }, current === 'o' ? 'lift' : 'erase');
       return;
     }
-    commit(change(state, [i], mark), mark === 'o' ? 'cat' : mark === 'x' ? 'cross' :
+    commit({ state: change(state, [i], mark), trial }, mark === 'o' ? 'cat' : mark === 'x' ? 'cross' :
       current === 'o' ? 'lift' : 'erase');
   }
   function selectTool(mode: Tool) {
@@ -140,15 +135,18 @@ export function App() {
     say({ text: mode === 'x' ? 'Drag to cross out squares. Start on a cross to erase.' : 'Tap a square to place or lift a cat.' });
   }
 
-  const tip = tool === 'x' ? 'Drag to cross out squares. Start on a cross to erase.' :
-    index === 0 && !cats.length ? 'Tap a square to place a cat. Tap again to lift it.' :
-      index === 0 ? 'Dots show where cats can’t sit. Tap a cat to lift it.' :
-        extra || (stitch(index) === 1 ? area.story : 'Use Cross to mark a square you’ve ruled out.');
+  const tip = trial ? 'Blue stitches mark your trial. Keep the changes or rewind them all.' :
+    tool === 'x' ? 'Drag to cross out squares. Start on a cross to erase.' :
+      index === 0 && !cats.length ? 'Tap to place or lift a cat. Thick seams surround each patch.' :
+        index === 0 ? 'Dots show where cats can’t sit. Leave room in every patch.' :
+          (cats.length > 0 && cats.length < 3) || !extra ? 'Unsure? Choose Try to test an idea and rewind in one go.' : extra;
   return <div ref={root} className={styles['root']} data-wide={wide} data-expanded={expanded}
     onKeyDown={e => {
       if (panel || e.altKey || e.ctrlKey || e.metaKey || won) return;
       const key = e.key.toLowerCase();
       if (key === 'z' || key === 'y') { e.preventDefault(); history(key === 'z'); }
+      if (!e.repeat && !trial && key === 't') branch('try');
+      if (!e.repeat && trial && (key === 'k' || key === 'r')) branch(key === 'k' ? 'keep' : 'rewind');
     }}>
     <div className={styles['layout']}>
       <div className={styles['top']}>
@@ -164,8 +162,8 @@ export function App() {
         </button>
       </div>
       <Board key={index} board={board} state={state} analysis={analysis} notice={notice} tool={tool}
-        index={index} act={act}
-        sweep={(path, mark) => commit(change(state, path, mark), mark === 'x' ? 'cross' : 'erase', true)}
+        index={index} act={act} trial={trial}
+        sweep={(path, mark) => commit({ state: change(state, path, mark), trial }, mark === 'x' ? 'cross' : 'erase', true)}
         cancel={() => history(true, true)}/>
       <div className={styles['card']}>
         <Street index={index} won={won}/>
@@ -187,14 +185,19 @@ export function App() {
             <button aria-pressed={tool === 'o'} onClick={() => selectTool('o')}><Icon name="cat"/> Cat</button>
             <button aria-pressed={tool === 'x'} onClick={() => selectTool('x')}><Icon name="cross"/> Cross</button>
           </div>
-          <div className={styles['actions']}>
+          <div className={styles['actions']} data-trial={!!trial}>
             <button aria-label="Undo" title="Undo" onClick={() => history(true)} disabled={!past.length}><Icon name="undo"/>Undo</button>
             <button aria-label="Redo" title="Redo" onClick={() => history(false)} disabled={!future.length}><Icon name="redo"/>Redo</button>
-            <button aria-label="Hint" title="Hint" onClick={() => { play('hint'); say(hint(board, state)); }}><Icon name="hint"/>Hint</button>
-            <button aria-label="Clear" title="Clear" onClick={() => open('restart')} disabled={state === board.start}><Icon name="reset"/>Clear</button>
+            <button title={trial ? 'Keep trial marks (K)' : 'Try an idea from here (T)'} onClick={() => branch(trial ? 'keep' : 'try')}>
+              <Icon name={trial ? 'keep' : 'try'}/>{trial ? 'Keep' : 'Try'}
+            </button>
+            <button title={trial ? 'Rewind trial (R)' : 'Clear'} disabled={!trial && state === board.start}
+              onClick={() => trial ? branch('rewind') : open('restart')}>
+              <Icon name={trial ? 'rewind' : 'reset'}/>{trial ? 'Rewind' : 'Clear'}
+            </button>
           </div>
         </div>}
-        <div className={styles['message']} data-won={won} role="status" data-bad={!!problem || !!notice.bad}>
+        <div className={styles['message']} data-won={won} data-trial={!!trial} role="status" data-bad={!!problem || !!notice.bad}>
           {won ? <>
             <strong>{final ? 'Winter blanket complete!' : atSeam(index) ? area.title + ' complete!' : 'All ' + goal + ' cats tucked in!'}</strong>
             {atSeam(index) && !final && <span>{area.end}</span>}
@@ -208,6 +211,6 @@ export function App() {
     </div>
     {panel && <Panels key={panel} book={book} panel={panel} close={() => show(null)} go={go} open={open}
       erase={() => { play('reset'); store(blank(), true); resetUI(); }}
-      restart={() => { show(null); commit(board.start, 'reset'); }}/>}
+      restart={() => { show(null); commit({ state: board.start }, 'reset'); }}/>}
   </div>;
 }
