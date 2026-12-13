@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { act, advance, duration, hot, open, result, scorch, stamps, steam, ticket } from './core.ts';
+import { act, advance, duration, hot, lastGoal, open, result, scorch, stamps, steam, ticket } from './core.ts';
 import { readSave, start } from './save.ts';
-import { play } from './trials.ts';
+import { play, sweep } from './trials.ts';
 
 describe('the night shift', () => {
   it('cooks to order, blocks early lifts and keeps a mis-sauced bao on the plate', () => {
@@ -115,6 +115,18 @@ describe('the night shift', () => {
     expect(readSave(JSON.stringify(game))).toBeTruthy();
     game.shift.pots[1] = { food: 6, ready: 4 };
     expect(readSave(JSON.stringify(game))).toBeNull();
+  });
+
+  it('offers only reachable ribbons and rewards reading the tickets', () => {
+    expect([3, 4, 5, 6].map(lastGoal)).toEqual([
+      'Last stamp · Ribbon out of reach', 'Stamp for Bronze', 'Stamp for Silver', 'Stamp for Gold',
+    ]);
+    const blind = sweep(842319);
+    const planned = play(842319, 'refill', .25);
+    expect(stamps(blind)).toBeLessThan(5);
+    expect(stamps(planned)).toBe(7);
+    expect(blind[6]!.recovered).toBeGreaterThan(0);
+    expect(planned[6]!.recovered).toBe(0);
   });
 
   it('supports both a ribbon and a failed week on the same queue', () => {

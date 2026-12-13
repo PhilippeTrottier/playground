@@ -12,7 +12,7 @@ export const nights = [
   { name: 'Citrus pier', goal: 105, tip: 'Lime is here. Tour groups favor one filling at a time. Watch who’s next.' },
   { name: 'Ferry lights', goal: 110, tip: 'Ferries bring larger groups. Choose a refill to start as soon as you lift.' },
   { name: 'Night train', goal: 120, tip: 'Half the queue is in a hurry. Prioritize express tickets.' },
-  { name: 'Lantern parade', goal: 125, tip: 'Fast-changing crowds and shorter waits. Race for a gold ribbon!' },
+  { name: 'Lantern parade', goal: 125, tip: 'Groups change every 4 tickets. Regulars wait only 19s.' },
 ];
 
 export interface Order {
@@ -203,6 +203,12 @@ export function act(s: Shift, a: Action): Reaction {
       s.plate = null;
       return { kind: 'discard', text: 'Plate cleared.' };
   }
+}
+
+export const ribbons = ['Bronze', 'Silver', 'Gold'];
+export function lastGoal(earned: number) {
+  const tier = ribbons[earned - 4];
+  return tier ? 'Stamp for ' + tier : 'Last stamp · Ribbon out of reach';
 }
 
 export const stamps = (history: Result[]) => history.filter((r, i) => r.coins >= nights[i]!.goal).length;

@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent } from 'react';
-import { act, advance, duration, foods, hot, nights, open, result, sauces, scorch, stamps, steam, ticket, tour, type Action, type Reaction, type Shift } from './core.ts';
+import { act, advance, duration, foods, hot, lastGoal, nights, open, result, ribbons, sauces, scorch, stamps, steam, ticket, tour, type Action, type Reaction, type Shift } from './core.ts';
 import { key, readSave, start, type Game } from './save.ts';
 import { Kitchen } from './sound.ts';
 import { Bamboo, Bao, Dip, Guest, Street } from './Art.tsx';
@@ -111,7 +111,7 @@ export function App() {
   const running = mode === 'live';
   const next = ticket(s.seed, s.day, s.next, s.time);
   const group = tour(s.seed, s.day, s.next);
-  const ribbon = ['Bronze', 'Silver', 'Gold'][earned - 5];
+  const ribbon = ribbons[earned - 5];
   const retryBest = game.best;
   const currentBest = !retryBest || s.coins >= retryBest.coins ? result(s) : retryBest;
   const message = s.plate ? s.plate.retry ? 'Correct the sauce for 1 coin.' : 'Match the sauce. A correction pays 1 coin.' : !s.sold
@@ -348,7 +348,10 @@ export function App() {
           {feedback && feedback.until > s.time ? feedback.text : message}
         </p>}
         {mode === 'intro' && <div className={css['start']}>
-          <div><b>{night.name} · {retryBest ? 'Best ' + retryBest.coins : '5 stamps win'}</b><span>{night.tip}</span></div>
+          <div>
+            <b>{night.name} · {retryBest ? 'Best ' + retryBest.coins : '5 stamps win'}</b>
+            <span>{s.day === nights.length - 1 ? lastGoal(earned) + '. ' : ''}{night.tip}</span>
+          </div>
           <button className={css['primary']} onClick={begin}>Open stall</button>
         </div>}
         {failed && <small>Storage unavailable. Keep this tab open.</small>}
