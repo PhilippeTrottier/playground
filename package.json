@@ -8,6 +8,7 @@
     "npm": ">=11 <12"
   },
   "scripts": {
+    "studio": "tsx scripts/studio/cli.ts",
     "dev": "vite --host 127.0.0.1",
     "build": "npm run check",
     "build:compile": "vite build",

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import type { Browser } from 'playwright';
 import { preview } from 'vite';
+import { studioRoute } from './studio/routes.ts';
 import type { PreviewServer } from 'vite';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -18,7 +19,7 @@ const html = await readFile(path.join(dist, 'index.html'), 'utf8').catch(() => {
 // Inspect the built artifact, not current env settings: the last build may use a hosting path.
 const canonical = /rel="canonical" href="([^"]+)"/.exec(html)?.[1];
 const base = canonical ? new URL(canonical).pathname : '/';
-const route = slug === 'gallery' ? '' : `experiments/${slug}/`;
+const route = slug === 'gallery' ? '' : studioRoute(slug)?.route.slice(1) ?? `experiments/${slug}/`;
 await readFile(path.join(dist, route, 'index.html'));
 const output = path.join(root, '.visual-checks', slug, new Date().toISOString().replace(/[:.]/g, '-'));
 await mkdir(output, { recursive: true });

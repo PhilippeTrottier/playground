@@ -44,7 +44,7 @@ Use focused tests for calculations, file handling, URL restoration, persistence,
 
 Use the owner-requested headless Playwright workflow in README.md, with a fresh context and owned local server. Do not use personal browser profiles or request desktop takeover. Keep browser checks purposeful: direct input, representative transitions, full outcomes where useful, downloads, and actual scene rendering. Inspect intermediate motion with a short capture or sampled rendered states, not just endpoint screenshots. Review actual audio output when available; wiring tests do not establish audible quality, and any listening limitation must be explicit. Avoid spending most effort on browser manipulation or building an extensive gallery-wide UI suite.
 
-For new games, follow NEWGAME.MD and record both independent reviews and the evidence required by GAMEDEV.md. For existing games, follow POLISH.MD and verify the affected experience. A missing core behavior or required review means the work is unfinished.
+For nightly games, follow NEWGAME.MD and record both independent reviews and the evidence required by GAMEDEV.md. For existing games, follow POLISH.MD and verify the affected experience. Manual Studio work uses studio/STUDIO.md instead of nightly dispatch. Its two reviews and design evidence stay private, developers commit only inside their assigned worktrees, and the master alone integrates and publishes under the shared lock. A missing core behavior or required review means the work is unfinished.
 
 ## Isolation, dependencies, and maintainability
 

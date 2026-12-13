@@ -87,7 +87,9 @@ Both build and check run the complete validation gate. The internal build:compil
 
 ## Autonomous work
 
-Read AGENTS.md before starting. NEWGAME.MD guides creation through two development phases, each followed by an independent playtest. GAMEDEV.md defines the evidence needed for release. POLISH.MD reviews an existing game. MAINTENANCE.MD handles dependencies. BACKLOG.md contains candidate games. Keep feedback.md append-only for owner proposals. Schedules are managed outside the repo.
+Read AGENTS.md before starting. NEWGAME.MD guides nightly creation through two development phases, each followed by an independent playtest. GAMEDEV.md defines the evidence needed for release. POLISH.MD reviews an existing game. MAINTENANCE.MD handles dependencies. BACKLOG.md contains candidate games. Keep feedback.md append-only for owner proposals. Schedules are managed outside the repo.
+
+For owner-led games, [Studio](studio/STUDIO.md) runs a separate manual comparison of three isolated interpretations. Start with [brainstorming](studio/BRAINSTORM.md). Use `npm run studio -- help` for the command list. Studio comparison pages live at `/studio/<project>/` and stay outside the gallery and sitemap until graduation. Reserve `studio-<project>-g<number>-<a|b|c|champion>` folders for generated releases. The current challengers and incumbent form one release unit. Never select them for nightly edits. Reports and assignment data stay in ignored local files.
 
 Serialize the whole run across creation, polish and maintenance. The runner must ensure exclusive access or use a shared lock. Skip overlapping triggers. Only publish complete work after review and final validation. Main deploys to GitHub Pages after CI passes.
 
