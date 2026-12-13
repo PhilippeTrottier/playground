@@ -1,15 +1,17 @@
-### How to play
+### One grid, 90 seconds
 
-Drag through neighboring letters or tap them in order. Diagonals count. Trace back one step to undo, then **Play word** to spend one of 13 words. Each tile can be used once per word. Repeated letters need separate tiles. Qu counts as one tile. Each word can be played once per reef.
+Find as many different words as you can. Start the clock with **Start dive**. All 25 letters stay in place. Join neighboring tiles in any direction, including diagonals. Use each tile once per word. Each Q is a single letter, so trace U separately.
 
-Use a tile with a pink pearl to collect it. Take every pearl and reach the points goal to advance. Twin pearls need two different words on the same square. Letters slide with the current after each word. From reef six onward the current turns every word.
+Drag and release to score, or tap tiles and choose **Play word**. Backtrack one step to undo a letter. Use **Clear** to start a new word.
 
-After each reef, compare the opening boards for Shallows and Deep. Pick one to try it at full size. Trace a word, then switch routes to compare a different start. Switch back to recover your trace. Playing a word or spending a tool commits you to that route. Reloading keeps the selected board and clears unplayed traces.
+With the grid focused, type letters or use the arrows and Space to trace. Enter scores, Backspace undoes and Escape clears. Typing automatically finds a path through repeated letters.
 
-Three, four and five tiles score 2, 4 and 7 points. Each extra tile adds 4. J, Qu, X and Z add 2 each. Start on the star for 2 extra points. The star moves to the last tile of every word. The second bonus changes by route.
+### What counts
 
-Swap any two letters or stir in fresh letters for one tool. The pearls and star stay put. Carry unused tools forward and gain one per reef, up to five. Bank 3 voyage points per unused word and 25 for each deep route cleared. Retry a failed reef to replay its opening with three tools and lose up to 25 banked points.
+Use at least three letters. Common nouns, listed plurals and infinitive verbs without “to” count. Try **shell**, **shells** or **swim**. No proper names or acronyms. A spelling with a noun meaning can still count, such as **saw**. The local dictionary may miss some valid words or include unfamiliar ones.
 
-Use the arrow keys to move, Space to select, Backspace to undo, Escape to clear and Enter to play. Open Menu for the current word log or a fresh voyage. The current voyage, best completed score and sound setting save on this device when storage is available.
+Add the small numbers on the tiles, then add **2 points for each letter after the third**. PEARL earns 7 letter points and 4 bonus points for 11 total. Each spelling scores once per round.
 
-Words come from [an-array-of-english-words 2.0.0](https://github.com/words/an-array-of-english-words), © 2014 Zeke Sikelianos, under the MIT license. Some uncommon spellings are accepted and some names and everyday words may be absent.
+Pause hides the board and freezes the timer. Leaving the tab pauses play. Reload to resume when storage is available. **Same grid** gives you another 90 seconds with the same letters. **New grid** deals a different board. Best word count, best score, round and sound settings stay on this device. Reset bests from the results screen.
+
+The local word list is adapted from the [English Speller Database](https://github.com/en-wl/wordlist) by Kevin Atkinson, © 2000–2026. The full permission notice is under **Word list license** on the opening screen.

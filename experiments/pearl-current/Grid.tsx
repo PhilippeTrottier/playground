@@ -1,112 +1,75 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
-import { cascade, face, rare, squares, x, y } from './board.ts';
-import { current, type Dive } from './core.ts';
+import { side, squares, x, y } from './board.ts';
+import { value } from './core.ts';
 import css from './styles.module.css';
 
-type GridProps = {
-  dive: Dive;
+interface GridProps {
+  letters: string;
   path: number[];
-  swap: boolean;
-  choose: (i: number, drag: boolean) => void;
+  flash: number[];
+  choose: (i: number) => void;
   cancel: () => void;
   submit: () => void;
   back: () => void;
-};
-
-function animate(grid: HTMLDivElement, before: Dive, after: Dive) {
-  const move = after.log.at(-1);
-  if (!move || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const switching = move.kind === 'next' && before.reef === after.reef && before.route.deep !== after.route.deep;
-  if (!switching && after.log.length !== before.log.length + 1) return;
-  const animations: Animation[] = [];
-  const width = grid.getBoundingClientRect().width / 5;
-  const travel = (node: Element, dx: number, dy: number, enter: boolean, duration: number) => {
-    animations.push(node.animate([
-      { transform: 'translate(' + dx * width + 'px,' + dy * width + 'px)', opacity: enter ? 0 : 1 },
-      { transform: 'translate(0,0)', opacity: 1 },
-    ], { duration, easing: 'cubic-bezier(.2,.7,.28,1.1)' }));
-  };
-  if (switching) {
-    // Keep every hit target still during a rapid switch and first trace.
-    grid.querySelectorAll('[data-face]').forEach((node, i) => {
-      travel(node, 0, after.route.deep ? .2 : -.2, true, 165 + x(i) * 16);
-    });
-  } else if (move.kind === 'word' || move.kind === 'stir' || move.kind === 'swap') {
-    const dir = current(before);
-    const sources = move.kind === 'swap'
-      ? squares.map(i => i === move.a ? move.b : i === move.b ? move.a : i)
-      : cascade(move.kind === 'stir' ? squares : move.path, dir);
-    grid.querySelectorAll('[data-face]').forEach((node, i) => {
-      const from = sources[i]!;
-      if (from < 0) {
-        const distance = sources.filter((source, j) => source < 0 && (dir % 2 ? y(i) === y(j) : x(i) === x(j))).length;
-        travel(node, [0, 1, 0, -1][dir]! * distance, [-1, 0, 1, 0][dir]! * distance, true, 350);
-      } else if (from !== i) travel(node, x(from) - x(i), y(from) - y(i), false, 315);
-    });
-    const star = grid.querySelector('[data-star]');
-    if (star) travel(star, x(before.star) - x(after.star), y(before.star) - y(after.star), false, 360);
-    if (move.kind === 'word') {
-      for (const i of move.path) {
-        if (!before.pearls.includes(i)) continue;
-        const bubble = grid.querySelectorAll('[data-burst]')[i]!;
-        animations.push(bubble.animate([
-          { transform: 'translateY(0) scale(1)', opacity: 1 },
-          { transform: 'translateY(-35%) scale(1.7)', opacity: 1, offset: 0.42 },
-          { transform: 'translateY(-170%) scale(.8)', opacity: 0 },
-        ], { duration: 520 }));
-      }
-    }
-  }
-  return () => animations.forEach(animation => animation.cancel());
+  type: (letter: string) => void;
 }
 
-export function Grid({ dive, path, swap, choose, cancel, submit, back }: GridProps) {
+export function Grid({ letters, path, flash, choose, cancel, submit, back, type }: GridProps) {
   const grid = useRef<HTMLDivElement>(null);
-  const last = useRef(dive);
-  const pointer = useRef<{ id: number; tile: number } | null>(null);
+  const pointer = useRef<{ id: number; tile: number; u: number; v: number; moved: boolean } | null>(null);
   const [cursor, setCursor] = useState(0);
 
-  function settle() {
-    for (const animation of grid.current?.getAnimations({ subtree: true }) ?? []) {
-      if (animation instanceof Animation && !(animation instanceof CSSTransition)) animation.finish();
-    }
-  }
+  useLayoutEffect(() => {
+    grid.current?.querySelector('button')?.focus({ preventScroll: true });
+  }, []);
 
   useLayoutEffect(() => {
-    const before = last.current;
-    last.current = dive;
-    pointer.current = null;
-    if (grid.current && before !== dive) return animate(grid.current, before, dive);
-  }, [dive]);
+    if (!grid.current || !flash.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const pearls = grid.current.querySelectorAll('[data-burst]');
+    const animations = flash.map((i, index) => pearls[i]!.animate([
+      { transform: 'translateY(0) scale(.5)', opacity: 0 },
+      { transform: 'translateY(-35%) scale(1.15)', opacity: 1, offset: .32 },
+      { transform: 'translateY(-165%) scale(.65)', opacity: 0 },
+    ], { duration: 420, delay: index * 35 }));
+    return () => animations.forEach(a => a.cancel());
+  }, [flash]);
 
   function press(e: PointerEvent<HTMLButtonElement>, i: number) {
     if (e.button !== 0 || !e.isPrimary) return;
-    settle();
     e.currentTarget.setPointerCapture(e.pointerId);
-    pointer.current = { id: e.pointerId, tile: i };
+    pointer.current = { id: e.pointerId, tile: i, u: x(i) + .5, v: y(i) + .5, moved: false };
     setCursor(i);
-    choose(i, false);
+    choose(i);
   }
 
+  // Sample the segment between events so fast swipes still cross the
+  // intervening tiles. Leave the corners open for diagonal strokes.
   function trace(e: PointerEvent) {
     const held = pointer.current;
-    if (swap || !grid.current || !held || held.id !== e.pointerId) return;
+    if (!grid.current || !held || held.id !== e.pointerId) return;
     const rect = grid.current.getBoundingClientRect();
-    const u = (e.clientX - rect.left) / rect.width * 5;
-    const v = (e.clientY - rect.top) / rect.height * 5;
-    if (u < 0 || u >= 5 || v < 0 || v >= 5 || Math.hypot(u % 1 - .5, v % 1 - .5) > .46) return;
-    const i = Math.floor(v) * 5 + Math.floor(u);
-    if (i === held.tile) return;
-    held.tile = i;
-    setCursor(i);
-    choose(i, true);
+    const u = (e.clientX - rect.left) / rect.width * side;
+    const v = (e.clientY - rect.top) / rect.height * side;
+    const steps = Math.min(100, Math.ceil(Math.hypot(u - held.u, v - held.v) * 5));
+    for (let n = 1; n <= steps; n++) {
+      const a = held.u + (u - held.u) * n / steps, b = held.v + (v - held.v) * n / steps;
+      if (a < 0 || a >= side || b < 0 || b >= side || Math.hypot(a % 1 - .5, b % 1 - .5) > .42) continue;
+      const i = Math.floor(b) * side + Math.floor(a);
+      if (i === held.tile) continue;
+      held.tile = i;
+      held.moved = true;
+      setCursor(i);
+      choose(i);
+    }
+    held.u = u;
+    held.v = v;
   }
 
   function keyboard(e: KeyboardEvent<HTMLButtonElement>, i: number) {
-    const offsets: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -5, ArrowDown: 5 };
+    const offsets: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -side, ArrowDown: side };
     const offset = offsets[e.key];
-    if (e.key === ' ') settle();
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (offset) {
       const to = i + offset;
       if (squares.includes(to) && Math.abs(x(to) - x(i)) <= 1) {
@@ -116,26 +79,34 @@ export function Grid({ dive, path, swap, choose, cancel, submit, back }: GridPro
     } else if (e.key === 'Enter') submit();
     else if (e.key === 'Backspace') back();
     else if (e.key === 'Escape') cancel();
+    else if (/^[a-z]$/i.test(e.key)) type(e.key.toLowerCase());
     else return;
     e.preventDefault();
   }
 
   return <div className={css['frame']}>
-    <div className={css['grid']} ref={grid} role="group" aria-label="Letter reef. Arrows move, Space selects, Enter plays, Backspace undoes."
-      onPointerMove={trace} onPointerUp={() => { pointer.current = null; }}
-      onPointerCancel={() => { pointer.current = null; cancel(); }}>
+    <div className={css['grid']} ref={grid} role="group"
+      aria-label="Letter reef. Type a word or move with arrows and select with Space. Enter plays, Backspace undoes."
+      onPointerMove={trace} onPointerUp={e => {
+        if (pointer.current?.id !== e.pointerId) return;
+        trace(e);
+        if (pointer.current.moved) submit();
+        pointer.current = null;
+      }}
+      onPointerCancel={e => {
+        if (pointer.current?.id !== e.pointerId) return;
+        pointer.current = null;
+        cancel();
+      }}>
       {squares.map(i => {
-        const a = dive.letters.charAt(i);
-        const count = dive.pearls.filter(p => p === i).length;
-        const label = [face(a).toUpperCase(), 'row ' + (y(i) + 1), 'column ' + (x(i) + 1),
-          count && count + (count > 1 ? ' pearls' : ' pearl'), i === dive.star && 'star start', rare.includes(a) && 'rare'].filter(Boolean).join(', ');
+        const a = letters.charAt(i);
+        const label = [a.toUpperCase(), value(a) + (value(a) === 1 ? ' point' : ' points'),
+          'row ' + (y(i) + 1), 'column ' + (x(i) + 1)].join(', ');
         return <button key={i} type="button" aria-pressed={path.includes(i)} tabIndex={cursor === i ? 0 : -1}
           aria-label={label} onPointerDown={e => press(e, i)} onKeyDown={e => keyboard(e, i)}
-          onClick={e => { if (e.detail === 0) choose(i, false); }}>
-          <span data-face="" className={css['face']}>{face(a).toUpperCase()}{rare.includes(a) && <small>+2</small>}</span>
-          {count > 0 && <span className={css['pearls']}><i />{count === 2 && <i />}</span>}
+          onClick={e => { if (e.detail === 0) choose(i); }}>
+          <span className={css['face']}>{a.toUpperCase()}<small>{value(a)}</small></span>
           <span data-burst="" className={css['burst']}><i /></span>
-          {i === dive.star && <span data-star="" className={css['star']}>★</span>}
           {path.includes(i) && <span className={css['order']}>{path.indexOf(i) + 1}</span>}
         </button>;
       })}

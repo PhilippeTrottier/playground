@@ -1,145 +1,103 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { cascade, findEasy, spell, squares } from './board.ts';
-import { canSwitch, casts, current, opening, play, problem, restore, reward, route, start, switchRoute, type Dive } from './core.ts';
+import { deal, familiar, spell, traceWord } from './board.ts';
+import { duration, pause, points, problem, restore, resume, score, start, submit, tick, value } from './core.ts';
 
 const words = new Set(readFileSync(new URL('./assets/words.txt', import.meta.url), 'utf8').trim().split(/\r?\n/));
-const path = (text: string) => [...text].map(a => a.charCodeAt(0) - 65);
-function sequence(s: Dive, steps: string) {
-  for (const trace of steps.split(' ')) {
-    const next = play(s, { kind: 'word', path: path(trace) }, words);
-    expect(next).not.toBe(s);
-    s = next;
-  }
-  return s;
-}
+const letters = 'pearl' + 'otcas' + 'panin' + 'abjor' + 'zooes';
 
-describe('Tracing the reef', () => {
-  it('allows identical letters on distinct tiles and rejects repeat tiles, jumps, short paths and repeat words', () => {
-    const s = { ...start(1), letters: 'lookqitue' + 'x'.repeat(16) };
-    expect(problem(s, [0, 1, 2, 3], words)).toBe('');
-    expect(problem(s, [0, 1, 2, 1], words)).toMatch(/once/);
-    expect(problem(s, [0, 2, 3], words)).toMatch(/neighbor/);
-    expect(problem(s, [1, 2], words)).toMatch(/3 tiles/);
-    expect(problem({ ...s, words: ['look'] }, [0, 1, 2, 3], words)).toMatch(/Already/);
-    expect(spell(s.letters, [4, 8, 13])).toBe('quex');
-    expect(problem(s, [12, 13, 14], words)).toMatch(/list/);
+describe('90-second word hunt', () => {
+  it('uses a varied and generous playable vocabulary, including ordinary noun plurals and base verbs', () => {
+    const accepted = 'pearl sea water sun air tree tea inn fan jump run read write see swim eat fly listen find grow laugh play hide children feet mice geese men boxes books cats colour color ocean reef whale shark ship jellyfish otter octopus flower guitar pizza computer cold red saw';
+    const rejected = 'nasa fbi cia atm usa dna html usb asap nyc ufo jpg radar scuba laser sonar wifi gps nfl nato london paris elizabeth tuesday monday jumped ran ate slept went swam written wrote did was are had is and but the she them this very happy tall loud slowly bright';
+    for (const w of accepted.split(' ')) expect(words.has(w), w).toBe(true);
+    for (const w of rejected.split(' ')) expect(words.has(w), w).toBe(false);
+    expect(words.size).toBeGreaterThan(45_000);
+    expect([...words].every(w => /^[a-z]{3,25}$/.test(w))).toBe(true);
   });
-  it('combines star starts, rare letters and reef bonuses while taking at most one pearl per site', () => {
-    const s = { ...start(1), letters: 'qiz' + 'e'.repeat(22), star: 0, pearls: [1, 2, 2] };
-    expect(reward(s, [0, 1, 2])).toMatchObject({ total: 10, word: 'quiz', pearls: 2, special: true, star: true });
-    const next = play(s, { kind: 'word', path: [0, 1, 2] }, words);
-    expect(next.pearls).toEqual([2]);
-    expect(next.star).toBe(2);
-    expect(next.score).toBe(10);
-  });
-  it('preserves upstream ordering in all directions and turns after reef five', () => {
-    expect(cascade([12], 0)[12]).toBe(7);
-    expect(cascade([12], 1)[12]).toBe(13);
-    expect(cascade([12], 2)[12]).toBe(17);
-    expect(cascade([12], 3)[12]).toBe(11);
-    expect(cascade([12, 7], 0)[12]).toBe(2);
-    const s = { ...start(1), reef: 5 };
-    expect(current(sequence(s, 'OSMQLRV'))).toBe(1);
-  });
-  it('offers varied, playable openings and two distinct routes', () => {
-    const boards = new Set<string>();
-    for (let i = 0; i < 100; i++) {
-      const s = start(i);
-      boards.add(s.letters);
-      const easy = findEasy(s.letters, []);
-      expect([...easy].filter(w => words.has(w)).length).toBeGreaterThanOrEqual(8);
-      expect(s.letters).toHaveLength(squares.length);
-      const depth = 1 + i % 9;
-      expect(route(i, depth, true).bonus).not.toBe(route(i, depth, false).bonus);
-    }
-    expect(boards.size).toBe(100);
-  });
-  it('spends tools only for successful actions and keeps pearls anchored', () => {
-    const s = start(1);
-    expect(play(s, { kind: 'swap', a: 0, b: 0 }, words)).toBe(s);
-    const next = play(s, { kind: 'swap', a: 0, b: 1 }, words);
-    expect(next.letters.slice(0, 2)).toBe('ir');
-    expect(next.pearls).toEqual(s.pearls);
-    const stirred = play(next, { kind: 'stir' }, words);
-    expect(stirred.tools).toBe(1);
-    expect(stirred.letters).not.toBe(next.letters);
-    const empty = play(stirred, { kind: 'stir' }, words);
-    expect(play(empty, { kind: 'stir' }, words)).toBe(empty);
-    expect(empty.words).toHaveLength(0);
-  });
-});
 
-describe('Voyages', () => {
-  it('lets players compare openings without farming tools, changing the draw or adding replay steps', () => {
-    const initial = start(24);
-    expect(switchRoute(initial)).toBe(initial);
-    const cleared = sequence(initial, 'MNHB FLMSNH EJN ICBGA IONR GHCID OIJED BGCDJI WQRLFB VUPLK');
-    const shallow = play(cleared, { kind: 'next', deep: false }, words);
-    const deep = switchRoute(shallow);
-    expect(deep).toEqual(play(cleared, { kind: 'next', deep: true }, words));
-    expect(deep).toMatchObject({ tools: 4, score: 82, reef: 1, words: [], points: 0 });
-    expect(deep.letters).not.toBe(shallow.letters);
-    const saved = JSON.stringify({ version: 1, seed: deep.seed, log: deep.log, muted: false });
-    expect(switchRoute(restore(saved, words).dive)).toEqual(shallow);
-    expect(canSwitch(play(deep, { kind: 'swap', a: 0, b: 0 }, words))).toBe(true);
-    for (const locked of [
-      sequence(deep, 'PQRNOT'),
-      play(deep, { kind: 'swap', a: 0, b: 1 }, words),
-      play(deep, { kind: 'stir' }, words),
-    ]) {
-      expect(canSwitch(locked)).toBe(false);
-      expect(switchRoute(locked)).toBe(locked);
+  it('pays the tile values and +2 for each letter after the third', () => {
+    expect([...'abcdefghijklmnopqrstuvwxyz'].map(value)).toEqual([
+      1, 3, 3, 2, 1, 4, 2, 4, 1, 8, 5, 1, 3, 1, 1, 3, 10, 1, 1, 1, 1, 4, 4, 8, 4, 10,
+    ]);
+    expect(points('tea')).toBe(3);
+    expect(points('quiz')).toBe(24);
+    expect(points('pearl')).toBe(11);
+    expect(points('jacket')).toBe(25);
+  });
+
+  it('keeps all 25 letters and permits no word or tile reuse within its scope', () => {
+    const round = start(letters, 0);
+    expect(problem(round, [0, 1], words)).toMatch(/3/);
+    expect(problem(round, [0, 1, 0], words)).toMatch(/once/);
+    expect(problem(round, [4, 5, 6], words)).toMatch(/neighbor/);
+    expect(problem(round, [0, 1, 7], words)).toMatch(/noun/);
+    expect(problem(round, [20, 21, 22], words)).toBe('');
+    const pearl = submit(round, [0, 1, 2, 3, 4], words, 5_000).round;
+    const duplicate = submit(pearl, [0, 1, 2, 3, 4], words, 10_000);
+    expect(duplicate.error).toMatch(/Already/);
+    expect(duplicate.round.words).toEqual(['pearl']);
+    const pear = submit(duplicate.round, [0, 1, 2, 3], words, 15_000).round;
+    expect(pear.letters).toBe(letters);
+    expect(score(pear)).toBe(19);
+    expect(pear.remaining).toBe(75_000);
+  });
+
+  it('stops exactly at the deadline even if a timer callback has not fired', () => {
+    const round = start(letters, 7_000);
+    const path = [0, 1, 2, 3, 4];
+    expect(submit(round, path, words, 96_999).round.words).toEqual(['pearl']);
+    const late = submit(round, path, words, 97_000).round;
+    expect(late.remaining).toBe(0);
+    expect(late.words).toEqual([]);
+    expect(resume(late, 108_000)).toEqual(late);
+    expect(tick(round, 1_000_000)).toEqual(late);
+    expect(start(letters, 108_000).remaining).toBe(duration);
+  });
+
+  it('freezes interrupted play and restores only valid saves, with no running clock', () => {
+    const played = submit(start(letters, 10), [0, 1, 2, 3], words, 1_010).round;
+    const r = pause(played, 5_010);
+    expect(submit(r, [0, 1, 2, 3, 4], words, 20_000).round).toEqual(r);
+    expect(tick(resume(r, 55_010), 60_010).remaining).toBe(80_000);
+    const load = (patch = {}) => restore(JSON.stringify({
+      version: 2, round: { ...played, ...patch }, best: 80, most: 7, muted: true,
+    }), words);
+    expect(load().round).toEqual({ ...played, since: null });
+    for (const patch of [{ remaining: 100_000 }, { letters: 'zzz' }, { words: ['pear', 'pear'] }, { words: ['rocket'] }]) {
+      expect(() => load(patch)).toThrow();
     }
   });
 
-  it('finishes ten reefs via the deep routes, including twins, and restores the same board from a versioned replay', () => {
-    // One trace per word. A–Y enumerate board squares in reading order.
-    const saved = [
-      'MNHB FLMSNH EJN ICBGA IONR GHCID OIJED BGCDJI WQRLFB VUPLK',
-      'PQRNOT BGHNS TOIDCBA XWRMH UVQM',
-      'QMSY FLMIC DCB EJID FLMN XYSNO AFLRX CINT WRLP QVUP',
-      'QRVU BGCI QLRX ABFGK IJN SXRMGC AFLM FKGC BGFLPV',
-      'XWRSO QRX CHGK OSYT DINTY CHINST XSOID TNHIC IHGF KQLHC QKLP',
-      'RVPLH JNHMLR WQLRV CGK DHGKPQ AFLQU TNMLK KGLRMN',
-      'PVRNH HMIDJN RSYTO LHC AFKPU TSRN UVQRN ABG EDHGLM IMNR',
-      'OJIDH UQWRLFB NSOJ WXSN KGHLFA DEJNH HCIJ HMGFB',
-      'JNSWR QMIEJD GMNOSY BGFK ICG DJOSXY BFG PLFAG AGHLQPU',
-      'XSONT YTON AGKL AGMQU HDCGA TOIDJ NMRXS UVP FBHD GCIH MINRXY',
-    ];
-    let s = start(24);
-    for (const [i, steps] of saved.entries()) {
-      if (i) {
-        const preview = opening(s, true);
-        s = switchRoute(play(s, { kind: 'next', deep: false }, words));
-        expect(s).toMatchObject(preview);
+  it('finds paths with alternate starting letters and no illegal turns', () => {
+    const board = 'apear' + 'axxxx' + 'xxxxx'.repeat(3);
+    expect(traceWord(board, 'pear')).toEqual([1, 2, 3, 4]);
+    expect(traceWord(board, 'ape')).toEqual([0, 1, 2]);
+    expect(traceWord(board, 'peep')).toBeUndefined();
+    expect(traceWord('axaab' + 'xxxxx'.repeat(4), 'aab')).toEqual([2, 3, 4]);
+  });
+
+  it('deals repeatable, varied boards with enough accessible words and a useful rare letter', () => {
+    const grids = new Set<string>();
+    for (let i = 1; i <= 50; i++) {
+      const board = deal(i);
+      expect(board).toHaveLength(25);
+      expect(board).toBe(deal(i));
+      grids.add(board);
+      const options = familiar(board);
+      expect(options.length).toBeGreaterThanOrEqual(15);
+      expect(options.some(w => /[jqxz]/.test(w))).toBe(true);
+      let round = start(board, 0);
+      for (const word of options) {
+        const path = traceWord(board, word)!;
+        expect(spell(board, path)).toBe(word);
+        const result = submit(round, path, words, round.words.length * 1000);
+        expect(result.error, word).toBe('');
+        round = result.round;
       }
-      expect(s.reef).toBe(i);
-      expect(s.pearls.length - new Set(s.pearls).size).toBe(Math.floor(i / 3));
-      s = sequence(s, steps);
-      expect(s.phase).toBe(i === 9 ? 'won' : 'choice');
-      expect(s.pearls).toHaveLength(0);
-      if (i === 5) {
-        const json = JSON.stringify({ version: 1, seed: s.seed, log: s.log, muted: true });
-        expect(restore(json, words)).toEqual({ dive: s, muted: true, record: 0 });
-      }
+      expect(round.letters).toBe(board);
+      expect(round.words).toEqual(options);
     }
-    expect(s.score).toBe(1023);
-    expect(s.longest).toBe('library');
-    const final = JSON.stringify({ version: 1, seed: s.seed, log: s.log, muted: false, record: s.score });
-    expect(restore(final, words)).toEqual({ dive: s, muted: false, record: 1023 });
-    expect(play(s, { kind: 'next', deep: true }, words)).toBe(s);
-    expect(start(24).score).toBe(0);
-  });
-  it('recovers from a failed reef without keeping its points and rejects corrupt saves', () => {
-    const s = start(35);
-    const lost = sequence(s, 'BHC DJI CIJ GMI CIJ EDC JOS HCD DCI HMI DHI RMH LHM');
-    expect(lost.words).toHaveLength(casts);
-    expect(lost.phase).toBe('lost');
-    const retry = play(lost, { kind: 'retry' }, words);
-    expect(switchRoute(retry)).toBe(retry);
-    expect(retry).toMatchObject({ letters: s.letters, points: 0, words: [], retries: 1, score: 0 });
-    expect(() => restore('broken', words)).toThrow();
-    expect(() => restore(JSON.stringify({ version: 1, seed: 1, log: [{ kind: 'retry' }], muted: false }), words)).toThrow();
+    expect(grids.size).toBe(50);
   });
 });

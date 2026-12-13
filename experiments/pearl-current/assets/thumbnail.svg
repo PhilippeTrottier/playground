@@ -25,10 +25,10 @@
 <path d="M0 373q82-38 162-4t181 8q167-44 297 0v23H0Z" fill="#042c47"/>
 <path d="M84 222l118 59 118-48 118 48 118-59" stroke="#77f1c9" stroke-width="20" fill="none"/>
 <g font-family="Georgia,serif" font-size="70" font-weight="bold" text-anchor="middle" fill="#103751">
-  <g transform="translate(84 222) rotate(-10)"><use href="#block"/><text y="24">P</text><path d="M-37 16l6 12 14 2-10 10 2 13-12-6-12 6 2-13-10-10 14-2Z" fill="#ffd241" stroke="#964a13" stroke-width="3"/></g>
-  <g transform="translate(202 281) rotate(6)"><use href="#block"/><text y="24">E</text><use href="#gem" x="40" y="-40"/></g>
-  <g transform="translate(320 233)"><use href="#block"/><text y="24">A</text></g>
-  <g transform="translate(438 281) rotate(-6)"><use href="#block"/><text y="24">R</text></g>
-  <g transform="translate(556 222) rotate(10)"><use href="#block"/><text y="24">L</text><use href="#gem" x="40" y="-40"/></g>
+  <g transform="translate(84 222) rotate(-10)"><use href="#block"/><text y="24">P</text><text x="32" y="40" font-size="23" fill="#873551">3</text></g>
+  <g transform="translate(202 281) rotate(6)"><use href="#block"/><text y="24">E</text><text x="32" y="40" font-size="23" fill="#873551">1</text></g>
+  <g transform="translate(320 233)"><use href="#block"/><text y="24">A</text><text x="32" y="40" font-size="23" fill="#873551">1</text></g>
+  <g transform="translate(438 281) rotate(-6)"><use href="#block"/><text y="24">R</text><text x="32" y="40" font-size="23" fill="#873551">1</text></g>
+  <g transform="translate(556 222) rotate(10)"><use href="#block"/><text y="24">L</text><text x="32" y="40" font-size="23" fill="#873551">1</text></g>
 </g>
-</svg>
+<use href="#gem" x="500" y="169"/><use href="#gem" x="136" y="141"/></svg>

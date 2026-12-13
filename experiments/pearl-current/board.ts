@@ -5,11 +5,7 @@ export const y = (i: number) => Math.floor(i / side);
 export const adjacent = (a: number, b: number) =>
   Math.max(Math.abs(x(a) - x(b)), Math.abs(y(a) - y(b))) === 1;
 export const neighbors = squares.map(i => squares.filter(j => adjacent(i, j)));
-export const face = (letter: string) => letter === 'q' ? 'qu' : letter;
-export const spell = (letters: string, path: number[]) => path.map(i => face(letters.charAt(i))).join('');
-export const rare = 'jqxz';
-export const arrows = ['↓', '←', '↑', '→'] as const;
-export const flows = ['down', 'left', 'up', 'right'] as const;
+export const spell = (letters: string, path: number[]) => path.map(i => letters.charAt(i)).join('');
 
 export class Stream {
   constructor(public seed: number) {}
@@ -29,58 +25,75 @@ export class Stream {
 
 // A small, hand-picked vocabulary for board quality, independent of the acceptance list.
 const easy = `
-ace act add age ago aid aim air all and ant any ape arc are arm art ash ask ate awe axe bad bag ban bar bat bay bed bee beg bet big bin bit bog box boy bud bug bun bus but buy cab can cap car cat cob cod cop cot cow cry cub cup cut dad day den dew did die dig dim dip dog dot dry dug ear eat egg end era eye fan far fat fed fee few fig fin fit fix fly fog for fox fun fur gap gas get gum gun gut guy had ham has hat hay hen her hid him hip his hit hot how ice ill ink inn its jam jar jet job joy key kid kit lab lap law lay leg let lid lie lip lit log lot low mad man map mat may men met mix mom mud nap net new nod nor not now nut oak odd off oil old one our out owl own pad pan pat pay pea pen pet pie pig pin pit pop pot put ran rat raw ray red rid rip rob rod row rub rug run sad sat saw say sea see set she sit sky son sun tag tan tap tea ten the tie tip toe too top toy try two use van war was way wet who win won yes yet you zoo
-able acid aged also area army away back ball band bank bare bark base bath bear beat been beer bell best bird bite blue boat body bond bone book born both bowl burn busy cake call came care card case cash cast cave city cold come cook cool cost dark data date dawn days dead deal dear deep deer desk done door down draw drop each east easy edge else even ever face fact fair fall fast fear feel feet fill find fine fire fish five food foot form four free from full game gave girl give glad goal good goes gold gone grow hair half hand hard have head hear held help here high hold home hope hour idea into join just keep kind know land last late lead leaf left less life like line list live long look lost love made make many mean meat mind mine more most move much must name near need next nice nine note once open over page part past path play pool poor read real rest ride ring rise road rock roll room safe said salt same sand save seat seen send ship side site size snow some song soon star stay step stop sure take talk team tell than that them then they this time took tree turn used very want warm water week well went were what when will wind word work year your
+ace act add age aid aim air ant ape arc arm art ash ask awe axe bad bag ban bar bat bay bed bee beg bet bin bit bog box boy bud bug bun bus buy cab can cap car cat cob cod cop cot cow cry cub cup cut dad day den dew die dig dim dip dog dot dry ear eat egg end era eye fan fat fed fee fig fin fit fix fly fog fox fun fur gap gas get gum gun gut guy ham hat hay hen hip hit ice ill ink inn jam jar jet job joy key kid kit lab lap law lay leg let lid lie lip log lot low mad man map mat men mix mom mud nap net nod now nut oak off oil out owl own pad pan pat pay pea pen pet pie pig pin pit pop pot put rat raw ray red rid rip rob rod row rub rug run saw say sea see set sit sky son sun tag tan tap tea tie tip toe top toy try use van war way wet win won yes zoo acid aged area army back ball band bank bare bark base bath bear beat beer bell best bird bite blue boat body bond bone book bowl burn busy cake call care card case cash cast cave city cold come cook cool cost dark data date dawn days dead deal dear deep deer desk door down draw drop east edge even face fact fair fall fast fear feel feet fill find fine fire fish food foot form free full game girl give glad goal good gold grow hair half hand have head hear help high hold home hope hour idea join keep kind know land last lead leaf left life like line list live long look lost love make mean meat mind mine move name near need next note once open over page part past path play pool read real rest ride ring rise road rock roll room safe salt sand save seat send ship side site size snow song star stay step stop take talk team tell time tree turn want warm water week well will wind word work year
 `.trim().split(/\s+/);
-const common = new Set(easy);
-const prefixes = new Set(easy.flatMap(w => Array.from(w, (_, i) => w.slice(0, i + 1))));
 
-export function findEasy(letters: string, used: string[], limit = Infinity) {
+const treasures = `
+jewel jelly juice enjoy major judge jeans joint joker jumbo ninja
+quail quake queen quest quilt quiet squid quick equal queue
+extra boxer relax exam exit taxi exact pixel mix foxes axes
+zebra prize pizza crazy maze dozen zero gaze zinc zoom freeze
+`.trim().split(/\s+/);
+const common = new Set([...easy, ...treasures]);
+const prefixes = new Set([...common].flatMap(w => Array.from(w, (_, i) => w.slice(0, i + 1))));
+
+export function familiar(letters: string) {
   const found = new Set<string>();
   function walk(i: number, mask: number, prefix: string) {
-    if (mask & (1 << i) || found.size >= limit) return;
-    const word = prefix + face(letters.charAt(i));
+    if (mask & (1 << i)) return;
+    const word = prefix + letters.charAt(i);
     if (!prefixes.has(word)) return;
-    if (common.has(word) && !used.includes(word)) found.add(word);
+    if (common.has(word)) found.add(word);
     for (const j of neighbors[i]!) walk(j, mask | (1 << i), word);
   }
   for (const i of squares) walk(i, 0, '');
-  return found;
+  return [...found];
 }
 
-// Source indices for stable tiles. A negative source enters from upstream.
-export function cascade(path: number[], flow: number) {
-  const sources = Array<number>(25).fill(-1);
-  for (let lane = 0; lane < 5; lane++) {
-    const line = [0, 1, 2, 3, 4].map(k => [
-      lane + 5 * k, lane * 5 + 4 - k, lane + 5 * (4 - k), lane * 5 + k,
-    ][flow]!);
-    const keep = line.filter(i => !path.includes(i));
-    keep.forEach((i, k) => { sources[line[5 - keep.length + k]!] = i; });
-  }
-  return sources;
-}
-
-const vowels = 'aaaaaaaeeeeeeeeeiiiiiooooouuu';
-const consonants = 'bbcccdddffggghhhjkllllmmmnnnnnnppqrrrrrrssssssttttttvwwxyyz';
-export function refill(rng: Stream, before: string, sources: number[], used: string[]) {
-  let best = '', highest = -1;
-  for (let attempt = 0; attempt < 24; attempt++) {
-    const letters = sources.map(i => i < 0 ? '' : before.charAt(i));
-    let count = letters.filter(a => a && vowels.includes(a)).length;
-    for (const i of rng.mix(squares.filter(i => !letters[i]))) {
-      const bag = count < 10 || (count < 12 && rng.roll(3) === 0) ? vowels : consonants;
-      let letter = bag.charAt(rng.roll(bag.length));
-      for (let tries = 0; tries < 5 && letters.filter(a => a === letter).length >= 3; tries++) {
-        letter = bag.charAt(rng.roll(bag.length));
-      }
-      letters[i] = letter;
-      if (bag === vowels) count++;
+// Give every board a playable high-value letter, then favor grids
+// with plenty of familiar words. No tiles are generated during play.
+export function deal(seed: number) {
+  const rng = new Stream(seed);
+  let best = '', high = -1;
+  for (let n = 0; n < 12 || !best; n++) {
+    const word = treasures[rng.roll(treasures.length)]!;
+    const board: string[] = [];
+    let i = rng.roll(squares.length);
+    for (const a of word) {
+      board[i] = a;
+      const next = neighbors[i]!.filter(j => !board[j]);
+      if (!next.length) break;
+      i = next[rng.roll(next.length)]!;
     }
-    const board = letters.join('');
-    const quality = findEasy(board, used, 9).size;
-    if (quality >= 9) return board;
-    if (quality > highest) { best = board; highest = quality; }
+    const empty = rng.mix(squares.filter(j => !board[j]));
+    if (empty.length + word.length !== squares.length) continue;
+    let vowels = 10 - word.replace(/[^aeiou]/g, '').length;
+    for (const j of empty) {
+      const bag = vowels-- > 0 ? 'aaeeeeiiioou' : 'bbccdddfgghklllmmnnnnpprrrrssssstttttvwy';
+      let c: string;
+      do { c = bag.charAt(rng.roll(bag.length)); } while (board.filter(b => c === b).length >= 3);
+      board[j] = c;
+    }
+    const letters = board.join('');
+    const quality = familiar(letters).length;
+    if (quality > high) { high = quality; best = letters; }
   }
   return best;
+}
+
+// Typing resolves the whole prefix afresh, so twin starting letters and
+// forks never force a player to guess which copy the keyboard selected.
+export function traceWord(letters: string, word: string) {
+  const path: number[] = [];
+  function extend(options: number[]): boolean {
+    if (path.length === word.length) return true;
+    for (const i of options) {
+      if (letters[i] !== word[path.length] || path.includes(i)) continue;
+      path.push(i);
+      if (extend(neighbors[i]!)) return true;
+      path.pop();
+    }
+    return false;
+  }
+  return extend(squares) ? path : undefined;
 }
