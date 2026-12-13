@@ -7,7 +7,7 @@
   color: #fff2d6;
   font: 650 1rem/1.2 "Trebuchet MS", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
-  min-height: calc(100svh - 62px);
+  min-height: var(--height);
   --height: calc(100svh - 62px);
 }
 .stall[data-expanded=true] { position: fixed; inset: 0; z-index: 110; --height: 100dvh; overflow: auto; }
@@ -242,4 +242,24 @@
   .modal button { font-size: .78rem; min-height: 35px; }
   .modal div { gap: 4px; }
   .street + .rail span:last-child { display: none; }
+}
+.rail [data-retry=true] { color: #ffb4a8; }
+.modal .shower { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.shower i { position: absolute; width: .55rem; height: .8rem; background: #ff9657; transform: rotate(36deg); animation: shower 1.6s both; }
+.shower[data-tier=Gold] i { background: #ffcf4c; }
+.shower[data-tier=Silver] i { background: #acf4ff; }
+.shower i:nth-child(even) { border-radius: 50%; width: .5rem; height: .5rem; background: #f78679; }
+.shower i:nth-child(3n) { background: #76f6cb; }
+.modal:has(.shower) { background: radial-gradient(circle at top,#5c2e53,#251732); }
+.modal:has(.shower) > :not(.shower) { position: relative; }
+@keyframes shower { from { transform: translateY(-160px) rotate(300deg); opacity: 0; } 25% { opacity: 1 } to { opacity: .33; } }
+@media (prefers-reduced-motion: reduce) { .shower i { opacity: .24; } }
+@media (max-width: 430px) {
+  .rail { font-size: .73rem; padding-inline: 4px; gap: 3px; }
+  .modal { gap: 6px; }
+}
+@media (max-width: 365px), (max-height: 350px) {
+  .street + .rail span:nth-child(3) { display: none; }
+  .modal p { line-height: 1.25; }
+  .modal button { padding-inline: .55em; }
 }

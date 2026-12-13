@@ -15,10 +15,29 @@ describe('the night shift', () => {
     act(s, { kind: 'lift', pot: 2 });
     expect(act(s, { kind: 'serve', sauce: 2 }).kind).toBe('block');
     expect(s.plate?.food).toBe(food);
+    expect(s.plate?.retry).toBeUndefined();
     expect(act(s, { kind: 'serve', sauce }).kind).toBe('serve');
     expect(s.coins).toBe(5);
     expect(s.orders[0]?.id).toBe(4);
     expect(s.plate).toBeNull();
+  });
+
+  it('keeps mistakes recoverable but pays one coin even on a hot express order', () => {
+    const game = start(9951);
+    const s = game.shift = open(9951, 2);
+    game.mode = 'live';
+    game.history = [result(open(9951, 0)), result(open(9951, 1))];
+    const order = s.orders.find(o => o.express)!;
+    const wrong = 1 - order.sauce;
+    expect(s.orders.some(o => o.food === order.food && o.sauce === wrong)).toBe(false);
+    act(s, { kind: 'fill', food: order.food });
+    advance(s, steam[order.food]!);
+    act(s, { kind: 'lift', pot: 0 });
+    expect(act(s, { kind: 'serve', sauce: wrong }).kind).toBe('retry');
+    expect(readSave(JSON.stringify(game))?.shift.plate?.retry).toBe(true);
+    expect(act(s, { kind: 'serve', sauce: order.sauce }).coins).toBe(1);
+    expect(s).toMatchObject({ coins: 1, tips: 0, sold: 1, recovered: 1, express: 0 });
+    expect(readSave(JSON.stringify(game))).toBeTruthy();
   });
 
   it('cools on the plate but burns only in the basket', () => {
@@ -38,7 +57,7 @@ describe('the night shift', () => {
     const s = open(211, 5);
     s.orders[0] = { ...s.orders[1]!, express: true, due: 15, id: 0 };
     s.orders[1] = { ...s.orders[1]!, express: false, due: 24 };
-    const { food, sauce } = s.orders[0]!;
+    const { food, sauce } = s.orders[0];
     act(s, { kind: 'fill', food });
     advance(s, steam[food]!);
     act(s, { kind: 'lift', pot: 0 });

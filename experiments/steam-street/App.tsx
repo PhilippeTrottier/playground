@@ -62,7 +62,7 @@ function fly(root: HTMLElement | null, reaction: Reaction) {
   if (!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const { kind, food, pot, seat } = reaction;
   if (food === undefined) return;
-  const src = kind === 'fill' ? `[data-food="${food}"]` : kind === 'lift' ? `[data-pot="${pot}"]` : '[data-plate]';
+  const src = kind === 'fill' ? `[data-food="${food}"]` : pot !== undefined ? `[data-pot="${pot}"]` : '[data-plate]';
   const dst = kind === 'fill' ? `[data-pot="${pot}"]` : kind === 'lift' ? '[data-plate]' : `[data-seat="${seat}"]`;
   const from = root.querySelector(src);
   const to = root.querySelector(dst);
@@ -75,6 +75,7 @@ function fly(root: HTMLElement | null, reaction: Reaction) {
   const y = a.top - frame.top + a.height/2;
   const dx = b.left - frame.left + b.width/2 - x;
   const dy = b.top - frame.top + b.height/2 - y;
+  const height = Math.min(46, Math.hypot(dx, dy) / 4);
   const copy = art.cloneNode(true) as SVGElement;
   copy.setAttribute('class', css['flight']!);
   copy.style.left = x + 'px';
@@ -82,7 +83,7 @@ function fly(root: HTMLElement | null, reaction: Reaction) {
   root.append(copy);
   const arc = copy.animate([
     { transform: 'translate(-50%, -50%) scale(.65)' },
-    { transform: `translate(calc(-50% + ${dx*.55}px),calc(-50% + ${dy*.55-46}px)) rotate(22deg)` },
+    { transform: `translate(calc(-50% + ${dx*.55}px),calc(-50% + ${dy*.55-height}px)) rotate(22deg)` },
     { transform: `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(.6)` },
   ], { duration: kind === 'serve' ? 355 : 235, easing: 'ease-out' });
   arc.onfinish = arc.oncancel = () => copy.remove();
@@ -113,7 +114,7 @@ export function App() {
   const ribbon = ['Bronze', 'Silver', 'Gold'][earned - 5];
   const retryBest = game.best;
   const currentBest = !retryBest || s.coins >= retryBest.coins ? result(s) : retryBest;
-  const message = s.plate ? 'Tap a matching sauce to serve.' : !s.sold
+  const message = s.plate ? s.plate.retry ? 'Correct the sauce for 1 coin.' : 'Match the sauce. A correction pays 1 coin.' : !s.sold
     ? 'Tap a filling → lift hot → tap its sauce.' : 'Hot +2 · Express +3 · Burnt −3';
 
   function persist(g: Game) {
@@ -140,15 +141,25 @@ export function App() {
       if (!mute) audio.play('fill', r.reload);
     }
     if (r.kind === 'serve') {
-      setSale({ seat: r.seat!, until: live.current.shift.time + 1.05, coins: r.text.split(' ')[0]! });
+      setSale({ seat: r.seat!, until: live.current.shift.time + 1.05, coins: '+' + r.coins! });
     }
-    setFeedback(old => ({ text: r.text, bad: ['block','miss','burn'].includes(r.kind), sequence: (old?.sequence ?? 0) + 1, until: live.current.shift.time + 3.2 }));
+    setFeedback(old => ({ text: r.text, bad: ['block','miss','burn','retry'].includes(r.kind), sequence: (old?.sequence ?? 0) + 1, until: live.current.shift.time + 3.2 }));
   }
-  function play(a: Action) {
+  function play(a: Action, dip?: number) {
     if (live.current.mode !== 'live') return;
     const g = structuredClone(live.current);
     const r = act(g.shift, a);
-    feedbackFor(r);
+    if (dip !== undefined && r.kind === 'lift') {
+      const served = act(g.shift, { kind: 'serve', sauce: dip });
+      if (served.kind === 'serve') {
+        if (!mute) audio.play('lift', r.food);
+        served.pot = r.pot!;
+        if (r.reload !== undefined) served.reload = r.reload;
+      } else feedbackFor(r);
+      feedbackFor(served);
+    } else if (a.kind === 'serve' && !g.shift.plate && r.kind === 'block' && sale && sale.until > g.shift.time) {
+      feedbackFor({ kind: 'block', text: sale.coins + ' served · Lift another bao.' });
+    } else feedbackFor(r);
     if (r.kind !== 'block') update(g);
   }
   function pause() {
@@ -180,7 +191,8 @@ export function App() {
       if (!mute) {
         const won = g.shift.coins >= nights[g.shift.day]!.goal;
         const score = g.best && g.best.coins > g.shift.coins ? g.best : g.shift;
-        audio.play(g.shift.day === 6 ? stamps([...g.history, score]) >= 5 ? 'win' : 'loss' : won ? 'stamp' : 'loss');
+        const count = stamps([...g.history, score]);
+        audio.play(g.shift.day === 6 ? count >= 5 ? 'win' : 'loss' : won ? 'stamp' : 'loss', Math.max(0, count-5));
       }
     } else {
       for (const event of events) feedbackFor(event);
@@ -255,17 +267,14 @@ export function App() {
         if (!hold || hold.id !== e.pointerId) return;
         drag.current = null;
         const art = e.currentTarget.querySelector<SVGElement>('svg.' + css['bao']);
-        if (art) art.style.transform = '';
         const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('button');
         if (target === e.currentTarget || Math.hypot(e.clientX-hold.x,e.clientY-hold.y)<8) play(action);
         else if (action.kind === 'fill' && target?.hasAttribute('data-pot')) {
           play({ ...action, pot: Number(target.dataset['pot']) });
         } else if (action.kind === 'lift' && target?.hasAttribute('data-sauce')) {
-          if (!live.current.shift.plate) {
-            play(action);
-            if (live.current.shift.plate) play({ kind: 'serve', sauce: Number(target.dataset['sauce']) });
-          } else play(action);
+          play(action, Number(target.dataset['sauce']));
         } else feedbackFor({ kind: 'block', text: 'Cancelled. Drag filling to basket or hot bao to sauce.' });
+        if (art) art.style.transform = '';
       },
       onClick(e: React.MouseEvent) { if (!e.detail) play(action); },
     };
@@ -295,7 +304,7 @@ export function App() {
       <Orders s={s} sale={sale} />
       <div className={css['rail']}>
         <span>Next · {foods[next.food]} + {sauces[next.sauce]} {next.express ? '+3' : ''}</span>
-        {group && <span>{foods[group.food]} tour · {group.left}</span>}
+        {group && group.left > 1 && <span>Group favors {foods[group.food]}</span>}
         <span>{earned} {earned === 1 ? 'stamp' : 'stamps'}</span>
       </div>
       <div className={css['counter']} data-mode={mode}>
@@ -331,7 +340,7 @@ export function App() {
           </button>)}
         </div>
         <div className={css['rail']}>
-          <span data-plate>{s.plate ? <><Bao food={s.plate.food}/>{foods[s.plate.food]} {s.time-s.plate.ready<hot ? '· Hot' : '· Warm'}</> : 'Plate empty'}</span>
+          <span data-plate data-retry={!!s.plate?.retry}>{s.plate ? <><Bao food={s.plate.food}/>{foods[s.plate.food]} {s.plate.retry ? '· 1 coin' : s.time-s.plate.ready<hot ? '· Hot' : '· Warm'}</> : 'Plate empty'}</span>
           <span data-refill>Refill · {s.refill === null ? '—' : foods[s.refill]}</span>
           <button disabled={!running || !s.plate} onClick={() => play({ kind: 'discard' })}>Discard</button>
         </div>
@@ -357,11 +366,15 @@ export function App() {
               <button onClick={() => change({ ...game, shift: open(s.seed, s.day), mode: 'intro' })}>Retry night</button>
               <button onClick={() => setConfirm(true)}>New week</button></div>
           </> : <>
+            {end && ribbon && <div className={css['shower']} data-tier={ribbon} aria-hidden="true">
+              {Array.from({ length: 26 }, (_, i) => <i key={i} style={{ left: (i * 37 % 100) + '%', top: (i * 17 % 89) + '%', animationDelay: (i % 5) * .08 + 's' }} />)}
+            </div>}
             <strong className={css['stamp']} data-won={end ? earned>=5 : success} data-ribbon={end ? ribbon : undefined}>{end ? earned>=5 ? '★' : '☾' : success ? '✓' : '–'}</strong>
             <h2>{end ? earned>=5 ? ribbon + ' ribbon!' : 'Festival closed' : success ? 'Stamp earned!' : 'Missed by ' + (night.goal - s.coins) + ' coins'}</h2>
             {end && <b>{earned} of 7 stamps · {record.reduce((a,b) => a + b.coins,0)} coins this week</b>}
+            {end && <small>{record.reduce((n, r) => n + r.sold, 0)} served · {record.reduce((n, r) => n + r.missed, 0)} walkouts this week</small>}
             <p>Night {s.day+1} · {s.coins}/{night.goal} · {success ? 'Stamped' : 'Short by ' + (night.goal-s.coins)}<br/>
-              {s.sold} served · {s.tips} hot · {s.express} express<br/>{s.burnt} burnt (−{s.lost}) · {s.missed} guests left
+              {s.sold} served · {s.tips} hot · {s.express} express tips<br/>{s.burnt} burnt{s.lost ? ' (−' + s.lost + ')' : ''} · {s.missed} left · {s.recovered} corrected
               {retryBest && <><br/>Previous best {retryBest.coins} · {retryBest.tips} hot</>}</p>
             <div>
               {end ? <button className={css['primary']} onClick={() => change(start(seed()))}>New festival</button>

@@ -29,6 +29,7 @@ export interface Basket { food: number; ready: number }
 export interface Result {
   coins: number;
   sold: number;
+  recovered: number;
   tips: number;
   express: number;
   missed: number;
@@ -42,7 +43,7 @@ export interface Shift extends Result {
   orders: Order[];
   next: number;
   pots: (Basket | null)[];
-  plate: Basket | null;
+  plate: (Basket & { retry?: boolean }) | null;
   refill: number | null;
 }
 
@@ -79,23 +80,24 @@ export function open(seed: number, day: number): Shift {
   return {
     seed, day, time: 0, next: 4, pots: [null, null, null], plate: null, refill: null,
     orders: Array.from({ length: 4 }, (_, i) => ticket(seed, day, i, 0)),
-    coins: 0, sold: 0, tips: 0, express: 0, missed: 0, burnt: 0, lost: 0,
+    coins: 0, sold: 0, recovered: 0, tips: 0, express: 0, missed: 0, burnt: 0, lost: 0,
   };
 }
 
-export function result({ coins, sold, tips, express, missed, burnt, lost }: Shift): Result {
-  return { coins, sold, tips, express, missed, burnt, lost };
+export function result({ coins, sold, recovered, tips, express, missed, burnt, lost }: Shift): Result {
+  return { coins, sold, recovered, tips, express, missed, burnt, lost };
 }
 
 export type Action = { kind: 'fill'; food: number; pot?: number }
   | { kind: 'lift'; pot: number } | { kind: 'serve'; sauce: number } | { kind: 'discard' };
 export interface Reaction {
-  kind: 'queue' | 'fill' | 'lift' | 'serve' | 'discard' | 'block' | 'ready' | 'burn' | 'miss';
+  kind: 'queue' | 'fill' | 'lift' | 'serve' | 'discard' | 'retry' | 'block' | 'ready' | 'burn' | 'miss';
   text: string;
   pot?: number;
   food?: number;
   seat?: number;
   reload?: number;
+  coins?: number;
 }
 
 function replace(s: Shift, seat: number) {
@@ -176,19 +178,25 @@ export function act(s: Shift, a: Action): Reaction {
     }
     case 'serve': {
       if (!s.plate) return block('Lift a hot bao before adding sauce.');
-      const { food, ready } = s.plate;
+      if (a.sauce === 2 && s.day < 3) return block('Lime arrives on night four.');
+      const { food, ready, retry } = s.plate;
       const order = match(s, food, a.sauce);
-      if (!order) return block('No ' + foods[food] + ' + ' + sauces[a.sauce] + ' ticket. Try another sauce.');
-      const tip = s.time < ready + hot;
-      const price = 3 + (tip ? 2 : 0) + (order.express ? 3 : 0);
+      if (!order) {
+        s.plate.retry = true;
+        return { kind: 'retry', text: 'No ' + foods[food] + ' + ' + sauces[a.sauce] + ' ticket. Correct it for 1 coin.' };
+      }
+      const tip = !retry && s.time < ready + hot;
+      const express = order.express && !retry;
+      const price = retry ? 1 : 3 + (tip ? 2 : 0) + (express ? 3 : 0);
+      if (retry) s.recovered++;
       s.coins += price;
       s.tips += Number(tip);
-      s.express += Number(order.express);
+      s.express += Number(express);
       s.sold++;
       const seat = s.orders.indexOf(order);
       replace(s, seat);
       s.plate = null;
-      return { kind: 'serve', seat, food, text: '+' + price + (tip ? ' Hot' : '') + (order.express ? ' express' : '') + ' · ' + foods[food] + ' with ' + sauces[a.sauce] };
+      return { kind: 'serve', seat, food, coins: price, text: '+' + price + (retry ? ' Corrected' : '') + (tip ? ' Hot' : '') + (express ? ' express' : '') + ' · ' + foods[food] + ' with ' + sauces[a.sauce] };
     }
     case 'discard':
       if (!s.plate) return block('Your plate is empty.');

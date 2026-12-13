@@ -53,3 +53,29 @@ export function play(seed: number, style: Style, interval = .8) {
     return result(s);
   });
 }
+
+// Adversarial play based on the second reviewer. Never reads the customers.
+export function sweep(seed: number, interval = .25) {
+  return nights.map((_, day) => {
+    const s = open(seed, day);
+    let step = 0;
+    const press = (a: Action) => {
+      act(s, a);
+      advance(s, interval);
+    };
+    const fill = () => press({ kind: 'fill', food: step++ % (day ? 3 : 2) });
+    for (let i = 0; i < 4; i++) fill();
+    while (s.time < duration) {
+      const pot = s.pots.findIndex(p => p && p.ready <= s.time);
+      if (pot < 0) {
+        advance(s, .3);
+        continue;
+      }
+      press({ kind: 'lift', pot });
+      for (let sauce = 0; s.plate && sauce < (day < 3 ? 2 : 3); sauce++) press({ kind: 'serve', sauce });
+      if (s.plate) press({ kind: 'discard' });
+      fill();
+    }
+    return result(s);
+  });
+}
