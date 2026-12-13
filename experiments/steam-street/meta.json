@@ -1,0 +1,9 @@
+{
+  "slug": "steam-street",
+  "title": "Steam Street",
+  "description": "Run a bao stall through seven nights of the lantern festival. Juggle three bamboo steamers, sauce each order and win a ribbon for hot service.",
+  "added": "2026-12-12",
+  "tags": ["games", "cooking", "strategy", "arcade"],
+  "thumbnail": "assets/thumbnail.png",
+  "devices": ["desktop", "mobile"]
+}

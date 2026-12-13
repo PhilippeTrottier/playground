@@ -1,0 +1,355 @@
+import { useEffect, useEffectEvent, useRef, useState, type PointerEvent } from 'react';
+import { act, advance, duration, foods, hot, nights, open, result, sauces, scorch, stamps, steam, ticket, type Action, type Reaction, type Shift } from './core.ts';
+import { key, readSave, start, type Game } from './save.ts';
+import { Kitchen } from './sound.ts';
+import { Bamboo, Bao, Dip, Guest, Street } from './Art.tsx';
+import css from './styles.module.css';
+
+function seed() { return crypto.getRandomValues(new Uint32Array(1))[0]!; }
+function load() {
+  try { return readSave(localStorage.getItem(key)) ?? start(seed()); }
+  catch { return start(seed()); }
+}
+
+function Orders({ s }: { s: Shift }) {
+  return <section className={css['street']} aria-label="Orders">
+    <Street day={s.day} />
+    {s.orders.map((o, i) => {
+      const left = o.due - s.time;
+      return <div className={css['seat']} key={i} data-seat={i}>
+        <div className={css['arrival']} key={o.id}>
+          <Guest face={o.face} hurry={left < 6} />
+          <div className={css['paper']} data-urgent={left < 6} data-match={s.plate?.food === o.food}>
+            <div className={css['recipe']}>
+              <div><Bao food={o.food}/>{foods[o.food]}</div>
+              <div><Dip sauce={o.sauce}/>{sauces[o.sauce]}</div>
+            </div>
+            <div className={css['wait']}>
+              {o.express && <b>+3</b>}
+              <meter min="0" max={o.due - o.arrived} value={left} aria-label="Patience" />
+              {Math.ceil(left)}s
+            </div>
+          </div>
+        </div>
+      </div>;
+    })}
+  </section>;
+}
+
+function basketLabel(s: Shift, pot: number) {
+  const p = s.pots[pot];
+  if (!p) return 'Empty';
+  const t = s.time - p.ready;
+  if (t < 0) return `${foods[p.food]} · ${Math.ceil(-t)}s`;
+  if (t >= scorch) return 'Clear burnt';
+  return t < hot ? 'Hot · Lift' : `Lift · ${Math.ceil(scorch - t)}s`;
+}
+
+const rows = ['qwe', 'asd', 'zxc'];
+function shortcut(keyName: string): Action | null {
+  if (keyName === 'Backspace') return { kind: 'discard' };
+  const k = keyName.toLowerCase();
+  const row = rows.findIndex(set => set.includes(k));
+  if (row < 0) return null;
+  const i = rows[row]!.indexOf(k);
+  if (row === 0) return { kind: 'fill', food: i };
+  if (row === 1) return { kind: 'lift', pot: i };
+  return { kind: 'serve', sauce: i };
+}
+
+function fly(root: HTMLElement | null, reaction: Reaction) {
+  if (!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const { kind, food, pot, seat } = reaction;
+  if (food === undefined) return;
+  const src = kind === 'fill' ? `[data-food="${food}"]` : kind === 'lift' ? `[data-pot="${pot}"]` : '[data-plate]';
+  const dst = kind === 'fill' ? `[data-pot="${pot}"]` : kind === 'lift' ? '[data-plate]' : `[data-seat="${seat}"]`;
+  const from = root.querySelector(src);
+  const to = root.querySelector(dst);
+  const art = from?.querySelector('svg.' + css['bao']);
+  if (!from || !to || !art) return;
+  const a = art.getBoundingClientRect();
+  const b = to.getBoundingClientRect();
+  const frame = root.getBoundingClientRect();
+  const x = a.left - frame.left + a.width/2;
+  const y = a.top - frame.top + a.height/2;
+  const dx = b.left - frame.left + b.width/2 - x;
+  const dy = b.top - frame.top + b.height/2 - y;
+  const copy = art.cloneNode(true) as SVGElement;
+  copy.setAttribute('class', css['flight']!);
+  copy.style.left = x + 'px';
+  copy.style.top = y + 'px';
+  root.append(copy);
+  const arc = copy.animate([
+    { transform: 'translate(-50%, -50%) scale(.65)' },
+    { transform: `translate(calc(-50% + ${dx*.55}px),calc(-50% + ${dy*.55-46}px)) rotate(22deg)` },
+    { transform: `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(.6)` },
+  ], { duration: kind === 'serve' ? 355 : 235, easing: 'ease-out' });
+  arc.onfinish = arc.oncancel = () => copy.remove();
+}
+
+export function App() {
+  const [game, paint] = useState(load);
+  const live = useRef(game);
+  const root = useRef<HTMLDivElement>(null);
+  const [audio] = useState(() => new Kitchen());
+  const [mute, setMute] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [feedback, setFeedback] = useState<{ text: string; bad: boolean; sequence: number }>();
+  const drag = useRef<{ x: number; y: number; action: Action; id: number } | null>(null);
+  const { shift: s, mode, history } = game;
+  const night = nights[s.day]!;
+  const report = mode === 'report';
+  const end = report && s.day === nights.length - 1;
+  const record = report ? [...history, result(s)] : history;
+  const earned = stamps(record);
+  const success = s.coins >= night.goal;
+  const running = mode === 'live';
+  const next = ticket(s.seed, s.day, s.next, s.time);
+
+  function persist(g: Game) {
+    try { localStorage.setItem(key, JSON.stringify(g)); }
+    catch { setFailed(true); }
+  }
+  function update(g: Game, save = true) {
+    live.current = g;
+    paint(g);
+    if (save) persist(g);
+  }
+  function stopEffects() {
+    root.current?.querySelectorAll('.' + css['flight']).forEach(el => el.remove());
+    drag.current = null;
+    root.current?.querySelectorAll<SVGElement>('.' + css['bao']).forEach(el => { el.style.transform = ''; });
+    setFeedback(undefined);
+  }
+  function feedbackFor(r: Reaction) {
+    if (!mute) audio.play(r.kind, r.food ?? r.pot);
+    fly(root.current, r);
+    setFeedback(old => ({ text: r.text, bad: ['block','miss','burn'].includes(r.kind), sequence: (old?.sequence ?? 0) + 1 }));
+  }
+  function play(a: Action) {
+    if (live.current.mode !== 'live') return;
+    const g = structuredClone(live.current);
+    const r = act(g.shift, a);
+    feedbackFor(r);
+    if (r.kind !== 'block') update(g);
+  }
+  function pause() {
+    if (live.current.mode !== 'live') return;
+    audio.hush();
+    stopEffects();
+    update({ ...live.current, mode: 'pause' });
+  }
+  function begin() {
+    if (!mute) { audio.enable(); audio.play('start'); }
+    setConfirm(false);
+    stopEffects();
+    update({ ...live.current, mode: 'live' });
+  }
+  function change(g: Game) {
+    stopEffects();
+    setConfirm(false);
+    audio.hush();
+    update(g);
+  }
+  const tick = useEffectEvent((delta: number) => {
+    if (live.current.mode !== 'live') return;
+    if (delta > 1) { pause(); return; }
+    const g = structuredClone(live.current);
+    const events = advance(g.shift, delta);
+    if (g.shift.time >= duration) {
+      g.mode = 'report';
+      stopEffects();
+      if (!mute) {
+        const won = g.shift.coins >= nights[g.shift.day]!.goal;
+        audio.play(g.shift.day === 6 ? stamps([...g.history, g.shift]) >= 5 ? 'win' : 'loss' : won ? 'stamp' : 'loss');
+      }
+    } else {
+      for (const event of events) feedbackFor(event);
+    }
+    update(g, g.mode === 'report' || Math.floor(g.shift.time) !== Math.floor(live.current.shift.time));
+  });
+  useEffect(() => {
+    if (!running) return;
+    let last = performance.now();
+    let raf = 0;
+    function loop(now: number) {
+      if (now - last >= 80) {
+        tick((now-last)/1000);
+        last = now;
+      }
+      raf = requestAnimationFrame(loop);
+    }
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [running]);
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    if (e.key === 'Escape' && expanded) { setExpanded(false); return; }
+    if (e.key.toLowerCase() === 'p' || e.key === 'Escape') {
+      if (running) pause();
+      else if (mode === 'pause' && !confirm) begin();
+      return;
+    }
+    const action = shortcut(e.key);
+    if (!running || !action) return;
+    e.preventDefault();
+    play(action);
+  });
+  const hidden = useEffectEvent(() => {
+    if (document.hidden) { pause(); audio.hush(); }
+  });
+  useEffect(() => {
+    const keyDown = (event: KeyboardEvent) => onKey(event);
+    const visibility = () => hidden();
+    const resize = () => setExpanded(!!document.fullscreenElement);
+    window.addEventListener('keydown', keyDown);
+    document.addEventListener('visibilitychange', visibility);
+    document.addEventListener('fullscreenchange', resize);
+    return () => {
+      window.removeEventListener('keydown', keyDown);
+      document.removeEventListener('visibilitychange', visibility);
+      document.removeEventListener('fullscreenchange', resize);
+      audio.hush();
+    };
+  }, [audio]);
+
+  function pointer(action: Action) {
+    return {
+      onPointerDown(e: PointerEvent<HTMLButtonElement>) {
+        if (e.button !== 0 || !e.isPrimary || !running) return;
+        drag.current = { action, x: e.clientX, y: e.clientY, id: e.pointerId };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      },
+      onPointerMove(e: PointerEvent<HTMLButtonElement>) {
+        const hold = drag.current;
+        if (!hold || hold.id !== e.pointerId) return;
+        const art = e.currentTarget.querySelector<SVGElement>('svg.' + css['bao']);
+        if (art) art.style.transform = `translate(${e.clientX-hold.x}px, ${e.clientY-hold.y}px)`;
+      },
+      onPointerCancel(e: PointerEvent<HTMLButtonElement>) {
+        drag.current = null;
+        const art = e.currentTarget.querySelector<SVGElement>('svg.' + css['bao']);
+        if (art) art.style.transform = '';
+      },
+      onPointerUp(e: PointerEvent<HTMLButtonElement>) {
+        const hold = drag.current;
+        if (!hold || hold.id !== e.pointerId) return;
+        drag.current = null;
+        const art = e.currentTarget.querySelector<SVGElement>('svg.' + css['bao']);
+        if (art) art.style.transform = '';
+        const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('button');
+        if (target === e.currentTarget || Math.hypot(e.clientX-hold.x,e.clientY-hold.y)<8) play(action);
+        else if (action.kind === 'fill' && target?.hasAttribute('data-pot')) {
+          play({ ...action, pot: Number(target.dataset['pot']) });
+        } else if (action.kind === 'lift' && target?.hasAttribute('data-sauce')) {
+          if (!live.current.shift.plate) {
+            play(action);
+            if (live.current.shift.plate) play({ kind: 'serve', sauce: Number(target.dataset['sauce']) });
+          } else play(action);
+        } else feedbackFor({ kind: 'block', text: 'Cancelled. Drag filling to basket or hot bao to sauce.' });
+      },
+      onClick(e: React.MouseEvent) { if (!e.detail) play(action); },
+    };
+  }
+
+  return <div ref={root} className={css['stall']} data-expanded={expanded} data-paused={mode === 'pause'}>
+    <div className={css['frame']}>
+      <header className={css['hud']}>
+        <b>Night {s.day+1}/7</b>
+        <strong data-met={success}>● {s.coins}/{night.goal}</strong>
+        <time data-warn={s.time > duration-10}>{Math.ceil(duration-s.time)}s</time>
+        <button onClick={() => {
+          if (mute) { audio.enable(); audio.play('ready'); } else audio.hush();
+          setMute(!mute);
+        }}>{mute ? 'Unmute' : 'Mute'}</button>
+        <button onClick={() => {
+          if (expanded) {
+            if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+            setExpanded(false);
+          } else {
+            setExpanded(true);
+            if (document.fullscreenEnabled) void root.current?.requestFullscreen().catch(() => {});
+          }
+        }}>{expanded ? 'Exit' : 'Expand'}</button>
+        {running && <button onClick={pause}>Pause</button>}
+      </header>
+      <Orders s={s} />
+      <div className={css['rail']}>
+        <span>Next · {foods[next.food]} + {sauces[next.sauce]} {next.express ? '+3' : ''}</span>
+        <span>Stamps {earned}/5</span>
+      </div>
+      <div className={css['counter']} data-mode={mode}>
+        <div className={css['line']}>
+          {foods.map((food, i) => <button key={food} data-food={i} disabled={!running || (!s.day && i===2)}
+            {...pointer({ kind: 'fill', food: i })}>
+            <kbd>{rows[0]![i]}</kbd><Bao food={i}/><span>{food} <small>{!s.day && i===2 ? 'N2' : steam[i]+'s'}</small></span>
+          </button>)}
+        </div>
+        <div className={css['line'] + ' ' + css['baskets']}>
+          {s.pots.map((p, i) => {
+            const age = p ? s.time - p.ready : -Infinity;
+            const burnt = age >= scorch;
+            const status = burnt ? 'burnt' : age >= hot ? 'warm' : age >= 0 ? 'hot' : p ? 'cooking' : 'empty';
+            return <button key={i} data-pot={i} data-state={status} disabled={!running}
+              aria-label={`Basket ${i+1} ${p ? foods[p.food] : ''} ${basketLabel(s,i)}`}
+              {...pointer({ kind: 'lift', pot: i })}>
+              <kbd>{rows[1]![i]}</kbd>
+              <div className={css['vessel']}>
+                <Bamboo/>
+                {p && <Bao food={p.food} burnt={burnt} />}
+                {p && !burnt && <i className={css['steam']}>∿</i>}
+              </div>
+              <span>{basketLabel(s,i)}</span>
+              <div className={css['track']}><i style={{ width: p ? Math.max(0, age<0 ? 1+age/steam[p.food]! : 1-age/scorch)*100+'%' : 0 }}/></div>
+            </button>;
+          })}
+        </div>
+        <div className={css['line']}>
+          {sauces.map((sauce, i) => <button key={sauce} data-sauce={i}
+            disabled={!running || (s.day<3 && i===2)} onClick={() => play({ kind: 'serve', sauce: i })}>
+            <kbd>{rows[2]![i]}</kbd><Dip sauce={i}/><span>{sauce}{s.day<3 && i===2 && <small> N4</small>}</span>
+          </button>)}
+        </div>
+        <div className={css['rail']}>
+          <span data-plate>{s.plate ? <><Bao food={s.plate.food}/>{foods[s.plate.food]} {s.time-s.plate.ready<hot ? '· Hot' : '· Warm'}</> : 'Plate empty'}</span>
+          <button disabled={!running || !s.plate} onClick={() => play({ kind: 'discard' })}>Discard</button>
+        </div>
+        {running && <p role="status" className={css['feedback']} key={feedback?.sequence} data-error={feedback?.bad}>
+          {feedback?.text ?? 'Tap a filling for each ticket → lift hot → add sauce.'}
+        </p>}
+        {mode === 'intro' && <div className={css['start']}>
+          <div><b>{night.name}</b><span>{night.tip}</span></div>
+          <button className={css['primary']} onClick={begin}>Open stall</button>
+        </div>}
+        {failed && <small>Storage unavailable. Keep this tab open.</small>}
+        {(mode === 'pause' || report) && <section className={css['modal']}>
+          {confirm ? <>
+            <h2>Leave this festival?</h2>
+            <p>This replaces the whole week, including your stamps.</p>
+            <div><button onClick={() => setConfirm(false)}>Keep playing</button>
+              <button onClick={() => change(start(seed()))}>Reset week</button></div>
+          </> : mode === 'pause' ? <>
+            <h2>Paused · {night.name}</h2>
+            <p>Fill with Q W E. Lift with A S D. Sauce with Z X C. Tap works too. Clear burnt baskets with a tap.</p>
+            <p>Each bao pays 3. Add 2 for hot and 3 for express. Win five stamps in seven nights.</p>
+            <div><button className={css['primary']} onClick={begin}>Resume</button>
+              <button onClick={() => change({ ...game, shift: open(s.seed, s.day), mode: 'intro' })}>Retry night</button>
+              <button onClick={() => setConfirm(true)}>New week</button></div>
+          </> : <>
+            <strong className={css['stamp']} data-won={end ? earned>=5 : success}>{end ? earned>=5 ? '★' : '☾' : success ? '✓' : '–'}</strong>
+            <h2>{end ? earned>=5 ? 'Festival ribbon!' : 'Festival closed' : success ? 'Stamp earned!' : 'Missed by ' + (night.goal - s.coins) + ' coins'}</h2>
+            <b>{end ? `${earned} stamps · ${record.reduce((a,b) => a + b.coins,0)} coins this week` : `Night ${s.day+1} · ${s.coins}/${night.goal} coins`}</b>
+            <p>{s.sold} served · {s.tips} hot · {s.express} express<br/>{s.burnt} burnt · {s.missed} guests left</p>
+            <div>
+              {end ? <button className={css['primary']} onClick={() => change(start(seed()))}>New festival</button>
+                : <button className={css['primary']} onClick={() => change({ ...game, shift: open(s.seed, s.day+1), history: record, mode: 'intro' })}>Next night</button>}
+              <button onClick={() => change({ ...game, shift: open(s.seed, s.day), mode: 'intro' })}>Retry night</button>
+            </div>
+          </>}
+        </section>}
+      </div>
+    </div>
+  </div>;
+}

@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { act, advance, duration, hot, open, result, scorch, stamps, steam, ticket } from './core.ts';
+import { readSave, start } from './save.ts';
+import { play } from './trials.ts';
+
+describe('the night shift', () => {
+  it('cooks to order, blocks early lifts and keeps a mis-sauced bao on the plate', () => {
+    const s = open(98, 0);
+    const { food, sauce } = s.orders[0]!;
+    expect(act(s, { kind: 'fill', food, pot: 2 }).kind).toBe('fill');
+    expect(act(s, { kind: 'fill', food, pot: 2 }).kind).toBe('block');
+    advance(s, steam[food]! - .5);
+    expect(act(s, { kind: 'lift', pot: 2 }).kind).toBe('block');
+    expect(advance(s, .5)[0]?.kind).toBe('ready');
+    act(s, { kind: 'lift', pot: 2 });
+    expect(act(s, { kind: 'serve', sauce: 2 }).kind).toBe('block');
+    expect(s.plate?.food).toBe(food);
+    expect(act(s, { kind: 'serve', sauce }).kind).toBe('serve');
+    expect(s.coins).toBe(5);
+    expect(s.orders[0]?.id).toBe(4);
+    expect(s.plate).toBeNull();
+  });
+
+  it('cools on the plate but burns only in the basket', () => {
+    const s = open(417, 1);
+    const { food, sauce } = s.orders[1]!;
+    for (let i=0; i<2; i++) act(s, { kind: 'fill', food });
+    advance(s, steam[food]! + hot);
+    act(s, { kind: 'lift', pot: 1 });
+    expect(advance(s, scorch-hot).map(e => e.kind)).toEqual(['burn']);
+    expect(act(s, { kind: 'lift', pot: 0 }).kind).toBe('discard');
+    act(s, { kind: 'serve', sauce });
+    expect(s.coins).toBe(3);
+    expect(s.burnt).toBe(1);
+  });
+
+  it('delivers the express ticket first and replaces guests who give up', () => {
+    const s = open(211, 5);
+    s.orders[0] = { ...s.orders[1]!, express: true, due: 15, id: 0 };
+    s.orders[1] = { ...s.orders[1]!, express: false, due: 24 };
+    const { food, sauce } = s.orders[0]!;
+    act(s, { kind: 'fill', food });
+    advance(s, steam[food]!);
+    act(s, { kind: 'lift', pot: 0 });
+    expect(act(s, { kind: 'serve', sauce }).seat).toBe(0);
+    expect(s.coins).toBe(8);
+    expect(s.orders[0]).toEqual(ticket(211, 5, 4, s.time));
+    advance(s, 24-s.time);
+    expect(s.missed).toBeGreaterThan(0);
+    expect(s.orders[1]?.id).toBeGreaterThan(4);
+    advance(s, duration);
+    expect(s.time).toBe(duration);
+    expect(act(s, { kind: 'fill', food }).kind).toBe('block');
+  });
+
+  it('preserves a live order on reload and rejects damaged counters', () => {
+    const game = start(95);
+    game.mode = 'live';
+    act(game.shift, { kind: 'fill', food: 1 });
+    advance(game.shift, 7.5);
+    expect(readSave(JSON.stringify(game))).toEqual({ ...game, mode: 'pause' });
+    expect(readSave('broken')).toBeNull();
+    expect(readSave('{}')).toBeNull();
+    game.shift.orders[1]!.due = 80;
+    expect(readSave(JSON.stringify(game))).toBeNull();
+    game.shift = open(95, 1);
+    game.history = [result(open(95, 0))];
+    expect(readSave(JSON.stringify(game))).toBeTruthy();
+    game.shift.pots[1] = { food: 6, ready: 4 };
+    expect(readSave(JSON.stringify(game))).toBeNull();
+  });
+
+  it('supports both a ribbon and a failed week on the same queue', () => {
+    const good = play(64823, 'plan');
+    expect(stamps(good)).toBeGreaterThanOrEqual(5);
+    expect(stamps(play(64823, 'single'))).toBeLessThan(5);
+    expect(play(64823, 'plan')).toEqual(good);
+  });
+});
