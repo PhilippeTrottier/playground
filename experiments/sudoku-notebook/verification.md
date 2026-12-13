@@ -2,7 +2,7 @@
 
 ## Decision and challenge
 
-The satisfying turn is crossing off enough possibilities to make two squares reserve a pair, then watching new singles open up. A bookmark lets players test a line of reasoning and recover their pencil work. The board marks only local duplicates. Check answers one question about the entire position and never identifies an incorrect square or supplies a missing number.
+The satisfying turn is crossing off enough possibilities to make two squares reserve a pair, then watching new singles open up. A bookmark lets players test a line of reasoning and recover their pencil work. The board marks local duplicates. Check now explains visible obstructions, as described in the final review below.
 
 I generated seeds 0–199 at each level with the production rules. All 600 had exactly one solution. Each band had 200 distinct clue layouts and 200 distinct completed grids. No generator attempt exhausted the retry limit. The slowest measured Intricate generation took 555 ms on this laptop, motivating a worker for fresh pages.
 
@@ -59,3 +59,22 @@ On Intricate seed 5, pencil a 5 in each of its 13 locally legal squares in row o
 - A keyboard replay marked all 209 candidates, then followed the production deduction route through eliminations and 55 entries. It finished in 281 edits in about ten seconds at automation speed. Two touch replays grouped the known solution by digit and finished in 65 taps each at 390×844 and 568×320. The timing study above remains the evidence for deliberate play.
 - On the fully marked board at 667×375, 50 note labels extended outside their squares. Sizing notes by board width brought that count to zero. At 568×320 the keypad initially scrolled the grid away. A compact split view now fits both. Tested blocked notes, duplicates, mute, undo, redo, bookmark recovery, restart and completed-page reload. Listened to captured Web Audio including pin, unpin, pencil and rejection. At 1366×768 DPR 1 a roughly 480 ms sample showed 15 distinct ink offsets. Reduced motion at 667×375 showed one.
 - Touch was emulated. Dense marks remain small in the shortest landscape view. The next test would compare reading them and switching tools on a physical phone, including with a screen reader.
+
+## Checking a deduction
+
+On main at `fb19f64`, Check tested whether a solution existed. On the Steady fixture in `core.test.ts`, a headless script using only the displayed grid and messages cleared 55 blanks with 69 digit entries, 68 checks and 14 undos in 6.6 seconds. After placing 4 in row 1 column 3, Check ruled out 5 and 7 in the next square and confirmed 9. The revised build gives the same neutral reply for all three. Putting 5 in the first blank instead visibly strands the 4 in row 1. The striped row and circled 4s show why.
+
+The same browser probe with backtracking on the revised build reached at most 30 of 55 blanks and ended at 29 after 300 actions (109 checks and 81 undos, 12.5 seconds). Production-rule simulations used the same ceiling on fresh seeds 2500–2539 per level. Count one action per digit, Check or undo, excluding navigation and thinking. The old verdict is equivalent to matching the unique solution while all earlier guesses have passed. The probes try locally legal digits in ascending order and backtrack on exhaustion. The second probe chooses the square with the fewest possibilities, breaking ties in row order. The deduction route counts ink entries only.
+
+| Pages finished out of 40 | Gentle | Steady | Intricate |
+| --- | ---: | ---: | ---: |
+| Old Check, row order | 40 | 40 | 40 |
+| Local Check, row order | 31 | 7 | 3 |
+| Local Check, fewest possibilities | 40 | 34 | 19 |
+| Production deductions without Check | 40 | 40 | 40 |
+
+Backtracking remains possible, especially on Gentle. A clear check can leave a deeper dead end. New or replaced ink since the bookmark has a purple corner so the player can retrace a branch. Checks ignore pencil notes. Dense notes were easier to read with dashed borders confined to empty unmarked squares.
+
+- Scripted production playthroughs followed deductions on the Steady fixture at 1366×768 and unfamiliar Intricate seed 88304 at 390×844 with touch emulation, mute and reduced motion. Both finished 55 entries with four checks. After 24 entries, a 7 blocked row 3 on Steady and a 6 blocked box 3 on Intricate. Tested undo, redo, reload, bookmark return, undoing the return, late play, completion, reload and a fresh Gentle page. All browser timings here reflect automation. The puzzle generator, move rules, save version and deliberate timing assumptions above are unchanged.
+- Also exercised pinned notes, duplicates, blocked squares, arrow inspection, restart and expanded view. Checked fit across ten additional viewport configurations including 320×568 and 568×320. A warmed 1366×768 DPR 1 headless Chromium sample covered 950 ms with 58 callbacks, a median interval of 16.7 ms, 15 ink offsets and 12 ring opacities. Fixed a ring that still animated under reduced motion and confirmed both animations were disabled. Listened to captured Web Audio including blocked and clear checks, bookmark and undo. Mute stopped new voices.
+- Physical devices and assistive technology remain untested. A next session could observe how quickly someone recognizes the distinction between a blocking digit and an incorrect entry, especially on a dense phone grid.

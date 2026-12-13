@@ -144,6 +144,33 @@
 .board .twin { background: #98d5ca; }
 .board .traced { background: #e0f2e7; }
 .board .selected { background: #ffdb91; box-shadow: inset 0 0 0 3px #af600f; }
+.board .inspected {
+  background: repeating-linear-gradient(-45deg, #ffdfce, #ffdfce 5px, #f7cebb 5px, #f7cebb 7px);
+}
+.board .inspected .note { color: var(--ink); }
+.board .inspected:empty::after {
+  content: "";
+  position: absolute;
+  inset: 3%;
+  border: max(1px, .32cqw) dashed #aa3723;
+}
+.blocker::after {
+  content: "";
+  position: absolute;
+  inset: 5%;
+  border: max(1.5px, .4cqw) solid #aa3723;
+  border-radius: 50%;
+  animation: appear .18s ease-out;
+}
+.board .changed::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  border: .9cqw solid transparent;
+  border-top-color: #703c91;
+  border-right-color: #703c91;
+}
 .board .error { color: #99152c; background: #ffd2cc; }
 .board .error::after {
   content:"";
@@ -160,6 +187,7 @@
   .board .cell:has(span) { padding: 1px; }
 }
 .ink { width: 53%; height: 71%; color: #0b658d; }
+.changed .ink { color: #703c91; }
 .error .ink { color: inherit; }
 .ink path { stroke-dasharray: 1; animation: draw .23s ease-out; }
 .note, .matched {
@@ -257,10 +285,11 @@
 }
 .seal svg { width: 32px; height: 32px; }
 @media (hover: hover) {
-  .pond button:hover { background: #f7dfae; }
+  .pond button:hover:where(:not(.inspected, .error)) { background: #f7dfae; }
   .keys button[aria-pressed="true"]:hover { background: #ffca70; }
   .pond button.primary:hover, .tools button[aria-pressed="true"]:hover { background: #0c504f; }
-  .pond .selected:hover { background: #ffd277; }
+  .pond .selected:not(.inspected):not(.error):hover { background: #ffd277; }
+  .pond .cell.inspected:hover { box-shadow: inset 0 0 0 2px #aa3723; }
 }
 @media (max-width: 930px) {
   .time svg { display: none; }

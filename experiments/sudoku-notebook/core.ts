@@ -1,4 +1,4 @@
-import { bit, cells, col, digits, grade, analyze, levels, possible, row, search } from './puzzle.ts';
+import { bit, cells, col, digits, grade, analyze, levels, peers, possible, row, search, units } from './puzzle.ts';
 import type { Level } from './puzzle.ts';
 
 export type Page = { clues: number[]; level: Level };
@@ -24,6 +24,39 @@ export const visibleNotes = (frame: Frame, i: number) =>
 
 export function conflicts(values: number[]) {
   return cells.filter(i => values[i] && !(possible(values, i) & bit(values[i])));
+}
+
+export type Obstruction = { area: number[]; blockers: number[]; message: string };
+
+// After resolving duplicates, look only for contradictions on the paper.
+// Never propagate singles or test the player's entries against a solution.
+export function obstruction(values: number[]): Obstruction | undefined {
+  const masks = cells.map(i => values[i] ? bit(values[i]) : possible(values, i));
+  const stuck = masks.indexOf(0);
+  if (stuck !== -1) {
+    return {
+      area: [stuck],
+      blockers: peers[stuck]!.filter(i => values[i]),
+      message: `No digit fits row ${row(stuck) + 1}, column ${col(stuck) + 1}. All nine are blocked.`,
+    };
+  }
+
+  for (const [index, unit] of units.entries()) {
+    const available = unit.reduce((mask, i) => mask | masks[i]!, 0);
+    const missing = digits.find(n => !(available & bit(n)));
+    if (!missing) continue;
+    const name = ['Row', 'Column', 'Box'][Math.floor(index / 9)]!;
+    const gaps = unit.filter(i => !values[i]);
+    return {
+      area: unit,
+      blockers: cells.filter(i => values[i] === missing && gaps.some(j => peers[j]!.includes(i))),
+      message: `${name} ${index % 9 + 1} has no room for ${missing}. Rings mark blockers.`,
+    };
+  }
+}
+
+export function newInk(values: number[], bookmark: Frame | null) {
+  return bookmark ? cells.filter(i => values[i] && values[i] !== bookmark.values[i]) : [];
 }
 
 export function complete(values: number[]) {

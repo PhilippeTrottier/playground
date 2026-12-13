@@ -2,9 +2,9 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 're
 import type { ReactNode } from 'react';
 import { Icon } from './art.tsx';
 import { Board } from './Board.tsx';
-import { applyPin, clock, conflicts, record, travel, visibleNotes, write } from './core.ts';
-import type { Cue, Reaction, Session } from './core.ts';
-import { bit, col, digits, levels, row, search, units } from './puzzle.ts';
+import { applyPin, clock, conflicts, newInk, obstruction, record, travel, visibleNotes, write } from './core.ts';
+import type { Cue, Obstruction, Reaction, Session } from './core.ts';
+import { bit, col, digits, levels, row, units } from './puzzle.ts';
 import { useNotebook } from './useNotebook.ts';
 import styles from './styles.module.css';
 
@@ -22,6 +22,7 @@ function Dialog({ children, close }: { children: ReactNode; close: () => void })
 const finishedMessage = 'This page is finished. Choose New page to play.';
 const instructions = 'Use 1–9 once per row, column and 3×3 box.';
 const choosePin = 'Choose a digit on the keypad or grid to pin.';
+type Notice = { text: string; id: number; warn: boolean; issue?: Obstruction };
 const pinInstructions = (digit: number, pencil: boolean) =>
   pencil ? `Tap squares to add or remove note ${digit}.` : `Tap empty squares to write ${digit} in ink.`;
 const difficulty = {
@@ -37,21 +38,23 @@ export function App() {
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState(session.current.cell);
   const [pin, setPin] = useState<number | 'choose' | null>(null);
-  const [notice, setNotice] = useState({ text: instructions, id: 0, warn: false });
+  const [notice, setNotice] = useState<Notice>({ text: instructions, id: 0, warn: false });
   const [celebration, setCelebration] = useState<number[]>([]);
   const { page, current, past, future, bookmark } = session;
   const errors = conflicts(current.values);
   const filled = current.values.filter(Boolean).length;
   const won = filled === 81 && !errors.length;
+  const changes = newInk(current.values, bookmark);
   const pinned = !won && typeof pin === 'number' ? pin : null;
   const marks = visibleNotes(current, selected);
   const status = notice.warn ? notice.text : won ? 'Every row, column and box checks out.'
     : errors.length && pin === null ? 'Duplicate digits are underlined.' : notice.text;
   const keyAction = pin !== null ? 'Pin' : pencil ? 'Note' : 'Enter';
 
-  function respond(cue: Cue, text: string, flash: number[] = []) {
+  function respond(cue: Cue, feedback: string | Obstruction, flash: number[] = []) {
     play(cue);
-    setNotice(n => ({ id: n.id + 1, text, warn: cue === 'blocked' }));
+    const detail = typeof feedback === 'string' ? { text: feedback } : { text: feedback.message, issue: feedback };
+    setNotice(n => ({ id: n.id + 1, warn: cue === 'blocked', ...detail }));
     setCelebration(flash);
   }
 
@@ -61,7 +64,10 @@ export function App() {
 
   function select(i: number, navigating = false) {
     setSelected(i);
-    if (navigating) focusCell(i);
+    if (navigating) {
+      focusCell(i);
+      if (notice.issue) return play('select');
+    }
     if (pinned) {
       if (navigating) return respond('select', `Press Space to ${pencil ? 'toggle note' : 'write'} ${pinned}.`);
       return edit(i, applyPin(session, i, pinned, pencil));
@@ -136,8 +142,9 @@ export function App() {
   function check() {
     if (errors.length) return respond('blocked', 'Remove the underlined duplicates first.');
     setSession({ ...session, checks: session.checks + 1 });
-    if (!search(current.values, 1).count) return respond('blocked', 'No solution remains. Undo or review your entries.');
-    respond('check', 'Your entries still allow a solution.');
+    const issue = obstruction(current.values);
+    if (issue) return respond('blocked', issue);
+    respond('check', 'No local conflicts. Entries may still be wrong.');
   }
 
   function ready(cell: number) {
@@ -220,7 +227,7 @@ export function App() {
       </header>
       <div className={styles['paper']}>
         <Board frame={current} selected={selected} select={select} errors={errors} pinned={pinned}
-          clues={page.clues} celebration={celebration} />
+          clues={page.clues} celebration={celebration} issue={notice.issue} changes={won ? [] : changes} />
       </div>
       <div className={styles['progress']}>
         <span>{filled} / 81 filled</span>
@@ -264,7 +271,7 @@ export function App() {
         </div>
       </>}
       <div className={styles['actions']}>
-        {!won && <button onClick={check}><Icon name="check" />Check</button>}
+        {!won && <button onClick={check} title="Check for duplicates and blocked spaces"><Icon name="check" />Check</button>}
         <button className={styles['primary']} onClick={() => { play('select'); setPanel('new'); }}><Icon name="plus" />New page</button>
       </div>
       <span role="alert" ref={warning} className={styles['problem']}>{problem}</span>
@@ -273,11 +280,12 @@ export function App() {
       {panel === 'pause' && <>
         <h2 id="page-title">Paused</h2>
         <p>{page.level} · {clock(seconds)} · {filled} of 81 filled</p>
-        {bookmark && <p>Bookmark at {bookmark.values.filter(Boolean).length} filled squares.</p>}
+        {bookmark && <p>Bookmark at {bookmark.values.filter(Boolean).length} filled squares.
+          {' '}{changes.length} {changes.length === 1 ? 'new or replaced digit' : 'new or replaced digits'} in purple.</p>}
         <button className={styles['primary']} onClick={() => { play('select'); cancel(); }}>Resume</button>
         <button onClick={() => {
           setSession({ ...session, bookmark: { ...current, cell: selected } });
-          respond('check', 'Bookmark saved. Return from Pause.');
+          respond('check', 'Bookmark saved. New ink will be purple.');
           cancel();
         }}><Icon name="bookmark" />{bookmark ? 'Replace bookmark' : 'Set bookmark'}</button>
         {bookmark && <button onClick={() => {
@@ -286,7 +294,7 @@ export function App() {
           cancel();
         }}>Return to bookmark</button>}
         <button onClick={() => setPanel('restart')}>Restart this page</button>
-        <p>Use 1–9 once per row, column and box. Small key counts show how many of each digit remain. Check reviews entries without giving answers.</p>
+        <p>Use 1–9 once per row, column and box. Small key counts show how many of each digit remain. Check looks for repeats and blocked spaces only.</p>
       </>}
       {panel === 'restart' && <>
         <h2 id="page-title">Start over?</h2>

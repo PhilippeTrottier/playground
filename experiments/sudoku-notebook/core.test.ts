@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyze, bit, cells, digits, generate, grade, levels, peers, possible, search, units } from './puzzle.ts';
 import type { Level } from './puzzle.ts';
-import { applyPin, clock, complete, conflicts, noteDigits, record, restore, start, travel, visibleNotes, write } from './core.ts';
+import { applyPin, clock, complete, conflicts, newInk, noteDigits, obstruction, record, restore, start, travel, visibleNotes, write } from './core.ts';
 import type { Saved } from './core.ts';
 
 function page(level: Level = 'Steady', seed = 3) {
@@ -43,6 +43,7 @@ describe('puzzle factory', () => {
           const i = step.targets[0]!;
           expect(board[i]).toBe(0);
           board[i] = Math.log2(step.mask);
+          expect(obstruction(board)).toBeUndefined();
         }
       }
       expect(board).toEqual(first);
@@ -74,7 +75,60 @@ describe('puzzle factory', () => {
   });
 });
 
+describe('checking the paper', () => {
+  // A Steady page where checking each choice used to solve all 55 blanks.
+  const clues = '210080600000040000380020045502090400000000002040000100030010780061304000400000000'
+    .split('').map(Number);
+
+  it('keeps plausible choices indistinguishable even when only one can lead to a solution', () => {
+    const afterFour = clues.with(2, 4);
+    const choices = noteDigits(possible(afterFour, 3)).map(d => afterFour.with(3, d));
+    expect(choices.map(grid => search(grid).count)).toEqual([0, 0, 1]);
+    expect(choices.every(grid => !obstruction(grid))).toBe(true);
+  });
+
+  it('identifies a stranded square and the visible digits blocking it', () => {
+    const values = clues.with(7, 9);
+    const issue = obstruction(values)!;
+    expect(issue.area).toEqual([24]);
+    expect(issue.blockers.every(i => peers[24]!.includes(i))).toBe(true);
+    expect(new Set(issue.blockers.map(i => values[i]))).toEqual(new Set(digits));
+    expect(issue.message).toContain('row 3, column 7');
+  });
+
+  it('shows a missing digit and its blockers in rows, columns and boxes', () => {
+    const row = clues.with(2, 5);
+    expect(obstruction(row)).toMatchObject({ area: units[0], blockers: [13, 25, 68] });
+    const column = clues.with(32, 3);
+    expect(obstruction(column)?.area).toEqual(units[13]);
+    const box = cells.map(() => 0);
+    // The top left box has no space for 1, but all rows and columns do.
+    box[3] = 1;
+    box[27] = 1;
+    box[10] = 2;
+    box[11] = 3;
+    box[19] = 4;
+    box[20] = 5;
+    expect(obstruction(box)).toMatchObject({ area: units[18], blockers: [3, 27] });
+  });
+});
+
 describe('notebook', () => {
+  it('traces new and replaced ink against the bookmark through erasure and history', () => {
+    const game = start(page());
+    const i = game.current.cell;
+    const j = game.page.clues.indexOf(0, i + 1);
+    const saved = write(game, i, 2, false).session;
+    const bookmark = saved.current;
+    const changed = write(saved, i, 7, false).session;
+    const added = write(changed, j, 3, false).session;
+    expect(newInk(added.current.values, null)).toEqual([]);
+    expect(newInk(added.current.values, bookmark)).toEqual([i, j]);
+    expect(newInk(write(added, i, 0, false).session.current.values, bookmark)).toEqual([j]);
+    expect(newInk(travel(added, false).current.values, bookmark)).toEqual([i]);
+    expect(newInk(travel(changed, false).current.values, bookmark)).toEqual([]);
+  });
+
   it('keeps pinned notes individually reversible and never overwrites ink or clues', () => {
     const initial = start(page('Intricate', 5));
     const mark = bit(5);

@@ -6,7 +6,9 @@ Select a square and enter a digit. Choose Pencil to toggle small possibilities. 
 
 **Pin** keeps one digit highlighted. Select a filled square and press Pin, or press Pin and choose a digit. With Pencil on, tap squares to add or remove that note. With Pencil off, tap empty squares to write the digit. Use the keypad to change it, or **Unpin** to return to ordinary entry. Each tap can be undone separately.
 
-**Check** tests whether the current entries can lead to a solution. It ignores pencil marks and never gives away a digit. Your finished page records how many checks you used. Under **Pause**, set a bookmark before trying a deduction. You can return to it even after a reload. Undo also reverses a return. This device keeps one current puzzle, its bookmark and up to 400 recent edits. A new page replaces it.
+**Check** looks for repeats, a square where no digit fits or a row, column or box with nowhere to put a missing digit. Stripes show the blocked area. Rings show which digits rule out the empty spaces. A circled digit can be correct, so review your recent entries. Check ignores pencil marks and never tests against the solution.
+
+Before trying a deduction, set a **Bookmark** under **Pause**. New and replaced digits appear in purple with a folded corner until you replace the bookmark or finish. Return from Pause to recover your entries and pencil marks, even after a reload. Undo also reverses a return. This device keeps one current puzzle, its bookmark and up to 400 recent edits. A new page replaces it.
 
 ### Choosing a challenge
 
