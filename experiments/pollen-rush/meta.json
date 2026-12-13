@@ -1,0 +1,9 @@
+{
+  "slug": "pollen-rush",
+  "title": "Pollen Rush",
+  "description": "Race a ladybug through seven garden courses. Weave between burrs, ride fast leaves and spend your pollen to fly through hoops on the way to the cup.",
+  "added": "2026-12-12",
+  "tags": ["racing", "arcade", "action"],
+  "thumbnail": "assets/thumbnail.png",
+  "devices": ["desktop", "mobile"]
+}

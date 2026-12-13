@@ -1,0 +1,173 @@
+import { laneAt, type Course, type Row } from './course.ts';
+
+export const racers = [
+  { name: 'You', coat: '#fb4841', trim: '#771632' },
+  { name: 'Pip', coat: '#ffd42f', trim: '#aa5324' },
+  { name: 'Reed', coat: '#40efb7', trim: '#006762' },
+  { name: 'Plum', coat: '#ce85ff', trim: '#6c319d' },
+  { name: 'Blue', coat: '#56c7ff', trim: '#234ca6' },
+];
+export const points = [8, 5, 3, 2, 1];
+export const places = ['1st', '2nd', '3rd', '4th', '5th'];
+export const dt = 1 / 60;
+export const flight = 1.55;
+export const clamp = (x: number, low: number, high: number) => Math.min(high, Math.max(low, x));
+
+export interface Rider {
+  lane: number;
+  x: number;
+  d: number;
+  speed: number;
+  charges: number;
+  air: number;
+  rush: number;
+  stun: number;
+  row: number;
+  plan: number;
+  finish: number;
+  hits: number;
+  flights: number;
+  pickups: number;
+  hoops: number;
+  leaves: number;
+}
+export interface Race { time: number; riders: Rider[] }
+export interface Result { times: number[]; hits: number; flights: number; pickups: number; hoops: number; leaves: number }
+export type Cue = 'steer' | 'edge' | 'launch' | 'empty' | 'flying' | 'land' | 'pollen' | 'full' | 'burr' | 'leaf' | 'hoop' | 'snail' | 'clear';
+export type Signal = (cue: Cue) => void;
+
+export function start(): Race {
+  return { time: 0, riders: [0, -1, 1, -2, 2].map(x => ({
+    x, lane: x, d: 0, speed: 16, air: 0, charges: 1, rush: 0, row: 0, stun: 0, plan: -1, finish: 0,
+    hits: 0, flights: 0, pickups: 0, hoops: 0, leaves: 0,
+  })) };
+}
+
+export function steer(rider: Rider, lane: number): Cue {
+  if (lane === rider.lane || Math.abs(lane) > 2) return 'edge';
+  rider.lane = lane;
+  return 'steer';
+}
+
+export function launch(rider: Rider): Cue {
+  if (rider.air > 0) return 'flying';
+  if (!rider.charges) return 'empty';
+  rider.charges--;
+  rider.flights++;
+  rider.air = flight;
+  rider.stun = 0;
+  return 'launch';
+}
+
+function cross(rider: Rider, row: Row, time: number): Cue | undefined {
+  const near = row.items.filter(item => Math.abs(laneAt(item, time) - rider.x) < (item.kind === 'snail' ? .63 : .51));
+  const danger = near.find(item => item.kind === 'burr' || item.kind === 'snail');
+  if (rider.air > 0) {
+    if (near.some(item => item.kind === 'hoop')) {
+      rider.hoops++;
+      rider.charges = Math.min(2, rider.charges + 1);
+      rider.rush = 1.7;
+      return 'hoop';
+    }
+    return danger ? 'clear' : undefined;
+  }
+  if (danger) {
+    rider.hits++;
+    rider.speed = 7;
+    rider.stun = 1.4;
+    rider.rush = 0;
+    return danger.kind;
+  }
+  if (near.some(item => item.kind === 'leaf')) {
+    rider.leaves++;
+    rider.rush = 1.45;
+    rider.stun = 0;
+    return 'leaf';
+  }
+  if (near.some(item => item.kind === 'pollen')) {
+    rider.pickups++;
+    if (rider.charges === 2) {
+      rider.rush = .6;
+      return 'full';
+    }
+    rider.charges++;
+    return 'pollen';
+  }
+  return undefined;
+}
+
+// Rivals make one decision per visible row; their preferred lines and
+// reaction rates rotate each race. No catch-up or player-dependent speed.
+function pilot(track: Course, race: Race, rider: Rider, id: number) {
+  const row = track.rows[rider.row];
+  if (!row) {
+    if (track.length - rider.d < 43 && rider.charges && !rider.air) launch(rider);
+    return;
+  }
+  const gap = row.d - rider.d;
+  if (gap > 25 || rider.plan === rider.row) return;
+  const style = (id - 1 + track.stage + track.seed) % 4;
+  const roll = (Math.imul(rider.row + 41 * id + track.seed, 2654435761) >>> 0) / 4294967296;
+  const air = row.items.find(item => item.kind === 'hoop');
+  const ground = row.items.find(item => item.kind === 'pollen' || item.kind === 'leaf')!;
+  const blocked = row.items.some(item => (item.kind === 'burr' || item.kind === 'snail') && Math.abs(rider.lane - laneAt(item, race.time + gap / rider.speed)) < .6);
+  if (roll < [.72, .55, .39, .2][style]! + track.stage * .025) {
+    const hoop = air && (rider.charges || rider.air > 1) && style !== 1;
+    steer(rider, hoop ? air.lane : ground.lane);
+    if (hoop || (rider.charges === 2 && roll < .45)) launch(rider);
+  } else if (blocked && roll < .91) launch(rider);
+  rider.plan = rider.row;
+}
+
+export function tick(track: Course, race: Race, signal?: Signal) {
+  race.time += dt;
+  for (const [id, rider] of race.riders.entries()) {
+    if (rider.finish) continue;
+    if (id) pilot(track, race, rider, id);
+    rider.x += clamp(rider.lane - rider.x, -5 * dt, 5 * dt);
+    const desired = (rider.air > 0 ? 31 : 20) + (rider.rush > 0 ? 6 : 0) - rider.stun * 8;
+    rider.speed += clamp(desired - rider.speed, -36 * dt, 42 * dt);
+    rider.d += rider.speed * dt;
+    const row = track.rows[rider.row];
+    if (row && rider.d >= row.d) {
+      const cue = cross(rider, row, race.time);
+      if (!id && cue) signal?.(cue);
+      rider.row++;
+    }
+    if (!id && rider.air > 0 && rider.air <= dt) signal?.('land');
+    rider.air = Math.max(0, rider.air - dt);
+    rider.rush = Math.max(0, rider.rush - dt);
+    rider.stun = Math.max(0, rider.stun - dt);
+    if (rider.d >= track.length) rider.finish = race.time - (rider.d - track.length) / rider.speed;
+  }
+}
+
+export function order(times: number[]) {
+  return times.map((_, i) => i).sort((a, b) => times[a]! - times[b]!);
+}
+export function result(track: Course, race: Race): Result {
+  const copy = structuredClone(race);
+  while (copy.riders.some(r => !r.finish)) tick(track, copy);
+  const { hits, flights, pickups, hoops, leaves } = copy.riders[0]!;
+  return { times: copy.riders.map(r => r.finish), hits, flights, pickups, hoops, leaves };
+}
+
+export function standings(results: Result[]) {
+  return racers.map((_, id) => {
+    let score = 0, total = 0;
+    for (const { times } of results) {
+      score += points[order(times).indexOf(id)]!;
+      total += times[id]!;
+    }
+    return { id, score, total };
+  }).sort((a, b) => b.score - a.score || a.total - b.total);
+}
+
+export function rank(race: Race) {
+  return race.riders.filter(r => r.d > race.riders[0]!.d).length;
+}
+
+export function clock(seconds: number) {
+  const n = Math.round(seconds * 100);
+  return Math.floor(n / 6000) + ':' + String(Math.floor(n / 100) % 60).padStart(2, '0') + '.' + String(n % 100).padStart(2, '0');
+}
