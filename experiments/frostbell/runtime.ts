@@ -14,7 +14,7 @@ const saveKey = storageKey('frostbell', 'night-v1');
 const preferenceKey = storageKey('frostbell', 'sound-v1');
 const seed = () => crypto.getRandomValues(new Uint32Array(1))[0]!;
 const controlKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowRight',
-  'ArrowLeft', 'KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyC', 'Space']);
+  'ArrowLeft', 'KeyQ', 'KeyE', 'KeyC', 'Space']);
 
 export type Action = 'pause' | 'mute' | 'music' | 'full' | 'restart' | 'fresh' | 'cancel'
   | 'inspect' | 'undo' | 'sell' | 'upgrade' | 'launch' | 'help' | 'library'
@@ -46,10 +46,9 @@ export class Runtime {
   private pointer: Point | null = null;
   private keyboardCursor = false;
   private drag: number | null = null;
-  private firing = false;
+  private focusing = false;
   private focusYaw: number | null = null;
   private leap = 0;
-  private ring = 0;
   private raf = 0;
   private previous = 0;
   private bank = 0;
@@ -194,9 +193,9 @@ export class Runtime {
 
   private resetInput = () => {
     this.held.clear();
-    this.leap = this.ring = 0;
+    this.leap = 0;
     this.drag = null;
-    this.firing = false;
+    this.focusing = false;
     this.focusYaw = null;
     this.view.controls = IDLE;
   };
@@ -420,10 +419,9 @@ export class Runtime {
     else if (paused) return;
     else if (game.phase === 'fight' && controlKeys.has(k)) {
       this.held.add(k);
-      if (k !== 'KeyF') this.view.skip = true;
+      this.view.skip = true;
       this.sound.unlock();
       if (!e.repeat && k === 'Space') this.leap = .187;
-      if (!e.repeat && k === 'KeyR') this.ring = .197;
       if (!e.repeat && k === 'KeyC') {
         const b = game.fight!;
         const g = b.nextSpawn?.gate;
@@ -488,13 +486,13 @@ export class Runtime {
     } else if (this.view.game.phase === 'fight') {
       this.surface.setPointerCapture(e.pointerId);
       if (e.button === 2) this.drag = e.pointerId;
-      if (e.button === 0) this.firing = true;
+      if (e.button === 0) this.focusing = true;
     }
   };
 
   private release = (e: PointerEvent) => {
     if (e.pointerId === this.drag) this.drag = null;
-    this.firing = false;
+    this.focusing = false;
   };
 
   private readInput(): Controls {
@@ -514,10 +512,9 @@ export class Runtime {
     const input: Controls = {
       x: side * Math.cos(v.yaw) + back * Math.sin(v.yaw),
       z: back * Math.cos(v.yaw) - side * Math.sin(v.yaw),
-      fire: this.firing || this.held.has('KeyF'),
-      vault: this.leap > 0, ring: this.ring > 0,
+      vault: this.leap > 0,
     };
-    if (this.firing && this.pointer) {
+    if (this.focusing && this.pointer) {
       const target = aim(this.stage.rig, v.game.fight!, this.pointer.x, this.pointer.z);
       if (target !== undefined) input.target = target;
     }
@@ -533,7 +530,6 @@ export class Runtime {
       v.controls = this.readInput();
       b.tick(v.controls);
       if (v.controls.vault) this.leap = b.hero.air || b.events.some(e => e.type === 'miss') ? 0 : this.leap - STEP;
-      if (v.controls.ring) this.ring = !b.hero.bell ? 0 : this.ring - STEP;
       for (const e of b.events) {
         this.sound.play(e);
         this.stage.effect(e, v.reduced);

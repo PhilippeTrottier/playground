@@ -2,18 +2,64 @@
 
 ## Promise
 
-Lay out a maze that makes the most of the buildings you discover, then defend its weak spots yourself as a skating fox. Greed can pay for late upgrades, but every coin left in the bank means another gap to cover. The player controls when to commit to a lane, which threats to mark for the towers, where to vault and when to ring the bell.
+Lay out a maze that makes the most of the buildings you discover, then defend its weak spots yourself as a skating fox. Greed can pay for late upgrades, but every coin left in the bank means another gap to cover. The player controls when to commit to a lane, which threats to focus and where to vault. Stars and the charged bell fire on their own.
 
 The return trip should reward reading a different map, planning around a different Santa gate and finding another combination of tower plans and ornaments. A familiar placement or favorite upgrade should sometimes be the wrong move.
 
-## What changed during playtesting
+## Towers and skating · 2026-12-12
+
+The whole-run figure from the first review concealed the opening. At 48c5fce, seed 151's Expert keyboard pilot stopped the first 50 toys without **any** tower damage. Across seeds 151–162, even counting every burn as a tower hit, Adaptive towers dealt at most 0%, 1% and 10% in wave 1, wave 2 and waves 3–5 respectively, rounded. On all twelve maps a pilot without buildings kept full health for the first two waves. Holding F and tapping R added work without solving the problem.
+
+Stars now auto-cast with optional mouse focus. The bell holds its charge until at least one vulnerable target is within its circle. A vault through a toy gives towers four seconds to land a double hit. The gold ×2 tag changes to a starburst label and a two-note chime on contact. Tower shots have colored trails and the radar shows firing positions. The HUD counts finishing blows and wave summaries show the towers' share of actual damage. Mixed burns split by source, with a lethal tick going to the larger share. Santa's departing escorts count as stops without a finishing blow.
+
+The first revision still gave Adaptive towers only 32% and 18% of early damage on the twelve tuning seeds. I lowered early fox power, raised tower power and eased the third-wave jump in toy health. The opening pilots now grow their reserves over five waves, spending more up front. To separate the new balance from that change, I also replayed the **original** seed 151 planning checkpoints with the same keyboard policy. On waves one and two the original towers now dealt 53% and 51%, finishing 44 of 50. On wave eight they dealt 70% and on wave eighteen 84%. This was a checkpoint comparison with fresh movement decisions. A continuous new keyboard run won in 1,232 simulated combat seconds with 24 health and all six stars.
+
+With the same 64 coins and no skating on wave one of seed 151, a Hearth at (10, 1) and canes at (13, 3) and (10, 4) stopped the pack with 86% tower damage. Moving those towers near the tree to (12, 10), (10, 12) and (10, 9) also protected all 24 health, with 64% tower damage. The same purchases at (0, 0), (0, 2) and (0, 4) left the route uncovered and lost the tree. The opening forecasts now flag an uncovered gate, including after a sale or upgrade.
+
+### Fresh boards
+
+Run `node --input-type=module -e "import { towerStudy } from './experiments/frostbell/measure.ts'; towerStudy()"` in the root under Node 24. The 48 seeds 321701–321748 were separate from tuning. Adaptive and the fixed lists used the same 17-site budget and nine-tick steering interval. Expert used 84 sites, faster reactions and its own economy. Each list may take fallbacks and adapt placements. These are simulations, with perfect position information and no human camera or planning time.
+
+| Policy | Reached Santa | Won out of 48 |
+| --- | ---: | ---: |
+| Adaptive | 41 | 28 |
+| Expert | 45 | 41 |
+| Candle | 22 | 21 |
+| Hearth | 23 | 14 |
+| Clockwork | 16 | 10 |
+| Evergreen | 34 | 10 |
+| Choir | 24 | 6 |
+| Adaptive, keyboard only | 38 | 27 |
+| Adaptive, eight sites | 34 | 18 |
+| Adaptive, spend early | 42 | 24 |
+| Adaptive, no vault | 23 | 10 |
+| Camp at tree | 10 | 2 |
+| Stand still | 0 | 0 |
+| Canes only | 23 | 0 |
+| No buildings | 0 | 0 |
+
+Adaptive tower shares pool actual damage / stops **including losses**. Wave 1 had 57% / 84%, wave 2 had 53% / 82%, waves 3–5 had 70% / 83%, waves 6–12 had 75% / 84%, waves 13–17 had 75% / 81% and Santa had 85% / 72%. Overall, towers dealt 77% and finished 82%. Every no-building run ended by wave two. Seven Adaptive wins eluded all five lists. Seed 321706 used Frost fir, Chimes and North star together. Each fixed list also won at least once where the other four lost. Candle remains particularly strong against Santa. These samples do not establish optimal strategies or a human win rate.
+
+Median winning combat took 18m53s Adaptive and 20m02s Expert. Adding an assumed 15–30 seconds per planning turn gives about 23–29 minutes. Expert won 85.4% with a wide 95% Wilson interval of 72.8–92.8%. Another pass should observe new players choosing between covering a second gate and extending a busy shared bend.
+
+### Browser checks
+
+Fresh headless Chromium covered the original and revised opening and wave eight, Santa's approach, Space, focus, mute, pause, reload and pre-change saves. A production run with the gate-side Hearth completed wave one with 87% tower damage and no leaks. I saw the vault tag and its conversion, confirmed the 587/880 Hz pair, heard the bell in recorded post-compressor output and restored the wave-two draft. Short excerpts included skating, attacks and Santa's entrance. Three samples peaked at 0.276, 0.348 and 0.263. Muting gave zero and pause suspended audio. The final 920×658 capture showed the uncovered north gate warning, its removal after building, the automatic bell pulse and the stable control row through cooldown. Pre-change wave-eight and wave-eighteen saves loaded. Physical speakers and long-session fatigue remain untested.
+
+SwiftShader, DPR 1, 1366×768 with an 887×459 drawing buffer, changed on all 19 consecutive frame pairs over 1.12 seconds in wave one and 1.52 seconds in the finale. Median intervals were 67 and 83 ms respectively. At 920×658 with reduced motion, all 19 pairs changed over 0.83 seconds in wave eight. These software timings cannot predict hardware smoothness. The browser checks sampled later waves from checkpoints. The continuous full runs above used the production rules outside the renderer.
+
+## Historical playtesting before automatic combat
+
+The following results describe earlier builds and control schemes.
+
+### What changed during playtesting
 
 - A first balance pass let cheap walls and the fox clear almost anything. Very long mazes also stalled waves. Toys now accelerate after 18 steps, up to 2.35× speed. Group attacks can exploit the queues that remain. Turn bonuses reward corners.
 - Tower pairs alone did too little to break fixed shopping lists. Seals now change between seeds. Their conditions tie damage to skating position, corners, chill or fire. One ornament can amplify several plans and a sale returns 80%, so changing course can be worth its cost.
 - In one intermediate study Candle led spending on 39 of 91 successful adaptive boards. A Candle-first list then won 31/160 additional trials. I shortened Candle's range, reduced several base hits and raised matching ornaments from +70% to +100% of base damage. The following evaluation uses different seeds.
 - I moved action controls onto the first plans, added a landing marker, exposed enemy health and leak cost, and added last-wave attacks to the tower inspector. A close-up shows Santa arriving even when the skater starts round a corner.
 
-## Balance check
+## Original balance check
 
 Run `node --import tsx --input-type=module -e "import { study } from './experiments/frostbell/measure.ts'; study()"` in the repository root. This is a longer optional study. The fast tests include full winning and losing runs.
 
@@ -78,7 +124,7 @@ Each comparison below used 128 fresh seeds, 331201–331328. These measurements 
 
 The strongest evidence here is for layout quality and using the active abilities. The saving tradeoff is less certain. The two savings policies both reached the final wave 91 times, and spending early reached it 90 times. The first two waves give a good pilot time to save. Manual focus on individual targets was useful for directing marks in play, but its benefit is unclear in these scores.
 
-## Browser and rendering review
+## Original browser and rendering review
 
 All browser checks used fresh headless Chromium contexts against owned loopback servers. The game targets desktop, starting at 920 CSS pixels wide. At 920×658 a five-type forecast originally pushed the clear reward out of view. After shortening the copy both side panels, including a selected tower plan, fit without scrolling. Checked 1366×768, true fullscreen, expanded fallback, reduced motion, help scrolling and a wave-17 reload.
 
@@ -89,7 +135,7 @@ All browser checks used fresh headless Chromium contexts against owned loopback 
 - In a small finale-only comparison, 18 of 20 Expert runs on seeds 151–170 reached Santa. Active play won 17 of those battles. Replaying from the same pre-boss checkpoints with fire and ring held and no movement won two. On one of those, seed 163, the maze was powerful enough to win despite missing all six stars. Checked the approach, spell, warnings and ending in the browser on that seed.
 - A full production Chromium replay of seed 151 used 43 planning commands and 18 launch clicks. Recorded movement keys, F, Space and R replayed the keyboard pilot from the unit tests. The test advanced five simulation ticks per display frame. Results matched the simulation including all six stars, 678 stops, 132 interest, 18/24 health and 20m43s skating. Reviewed the recorded eight-note win cue. Santa briefly obscured the fox in a tight bend. I extended the scenery fade to close enemies and replayed the final battle from its checkpoint. The skater stayed visible at that crossing and the result matched.
 
-## Tower comparisons · 2026-12-12
+## Tower comparisons before automatic combat · 2026-12-12
 
 The original planning view showed a tower's range circle and the proposed route lengths. It took a good memory to compare sites, and the only way to see a sale's consequences was to sell and undo. On seed 151 in wave 17, adding a cane at (4, 0) lengthened the north route from 42 to 46 steps. Selling the cane at (6, 11) then cut the west route from 88 to 20, the south from 72 to 26 and the east from 60 to 44. The refund alone gave no warning.
 

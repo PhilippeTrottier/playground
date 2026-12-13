@@ -12,14 +12,12 @@ export const HERO_SPEED = 5.3;
 export const CAST_PERIOD = .315;
 
 export interface Controls extends Point {
-  fire: boolean;
   target?: number;
   vault: boolean;
-  ring: boolean;
 }
-export const IDLE: Controls = { x: 0, z: 0, fire: false, vault: false, ring: false };
+export const IDLE: Controls = { x: 0, z: 0, vault: false };
 
-export type EffectType = 'fire' | 'launch' | 'impact' | 'spark' | 'miss' | 'vault' | 'land' | 'ready'
+export type EffectType = 'fire' | 'launch' | 'impact' | 'spark' | 'combo' | 'miss' | 'vault' | 'land' | 'ready'
   | 'bell' | 'chill' | 'break' | 'leak' | 'entry' | 'spell' | 'fall' | 'stun' | 'collect' | 'charge'
   | 'arrival' | 'toll' | 'release' | 'clear' | 'loss' | 'win' | 'santa' | 'danger' | 'heal';
 export interface Effect extends Point {
@@ -67,6 +65,8 @@ export interface Enemy extends Body {
   mark: number;
   burn: number;
   scorch: number;
+  foxScorch: number;
+  doubled: number;
   flash: number;
   born: number;
   step: number;
@@ -106,6 +106,8 @@ export interface Boss {
   nextToll: number;
 }
 export interface Damage {
+  towerDamage: number;
+  towerKills: number;
   total: number;
   fox: number;
   vault: number;
@@ -163,7 +165,7 @@ export class Battle {
   readonly hit: number;
   readonly stamps: Partial<Record<Kind, Seal>> = {};
   readonly rng: () => number;
-  readonly damage: Damage = { total: 0, fox: 0, vault: 0, bell: 0, hits: 0, stunned: 0, collected: 0 };
+  readonly damage: Damage = { total: 0, towerDamage: 0, towerKills: 0, fox: 0, vault: 0, bell: 0, hits: 0, stunned: 0, collected: 0 };
   boss: Boss | null = null;
   life: number;
   kills = 0;
@@ -210,13 +212,17 @@ export class Battle {
     const enemy: Enemy = {
       ...pos, id: ++this.id, gate, toy, hp, max: hp, left: path.length - 1,
       px: pos.x, pz: pos.z, yaw: Math.atan2(next.x - pos.x, next.z - pos.z),
-      guard: false, cold: 0, ice: 0, mark: 0, burn: 0, scorch: 0, flash: 0,
+      guard: false, cold: 0, ice: 0, mark: 0, burn: 0, scorch: 0, foxScorch: 0, doubled: 0, flash: 0,
       pace: TYPES[toy].speed, born: this.time, step: 0, bend: 0,
     };
     this.enemies.push(enemy);
     this.event(toy === 'santa' ? 'santa' : 'entry', pos, toy);
     if (toy === 'santa') this.boss = { santa: enemy, phase: 1, spell: 0, stars: [], nextToll: this.time + 5 };
     if (toy === 'snow') this.fall(this.hero, 1.65, 1.9);
+  }
+
+  get towerPercent() {
+    return this.damage.total ? Math.round(100 * this.damage.towerDamage / this.damage.total) : 0;
   }
 
   get pending() {
@@ -348,6 +354,7 @@ export class Battle {
     e.px = e.x;
     e.pz = e.z;
     e.mark = Math.max(0, e.mark - STEP);
+    e.doubled = Math.max(0, e.doubled - STEP);
     e.flash = Math.max(0, e.flash - STEP);
     e.cold = Math.max(0, e.cold - STEP);
     e.ice = Math.max(0, e.ice - STEP);
@@ -355,6 +362,7 @@ export class Battle {
       const time = Math.min(STEP, e.burn);
       const hit = e.scorch * time / e.burn;
       this.hurt(e, hit, 'burn');
+      e.foxScorch *= 1 - time / e.burn;
       e.scorch -= hit;
       e.burn -= time;
     }
@@ -401,11 +409,15 @@ export class Battle {
     const floor = b && b.phase < 3 ? e.max * (3 - b.phase) / 3 : 0;
     const damage = Math.min(e.hp - floor, amount);
     e.hp = Math.max(floor, e.hp - damage);
+    // Split mixed burns by remaining damage and credit a finishing tick to its larger source.
+    const share = who === 'tower' ? 1 : who === 'burn' ? 1 - e.foxScorch / e.scorch : 0;
+    this.damage.towerDamage += damage * share;
     this.damage.total += damage;
     if (who !== 'tower' && who !== 'burn') this.damage[who] += damage;
     if (who !== 'burn') e.flash = .105;
     if (e.hp <= 0) {
       this.kills++;
+      if (share >= .5) this.damage.towerKills++;
       this.event('break', e, e.toy, e.toy === 'santa' ? 3 : 1);
       if (b) {
         this.boss = null;
@@ -442,12 +454,19 @@ export class Battle {
     e.cold = Math.max(e.cold, time * (this.book.picks.includes('rime') ? 2 : 1));
   }
 
-  private burn(e: Enemy, damage: number) {
+  private burn(e: Enemy, damage: number, fox = false) {
+    const amount = damage * (this.book.picks.includes('coal') ? 2 : 1);
     e.burn = 3;
-    e.scorch += damage * (this.book.picks.includes('coal') ? 2 : 1);
+    e.scorch += amount;
+    if (fox) e.foxScorch += amount;
+  }
+
+  private hittable(e: Enemy) {
+    return e.hp > 0 && !(this.boss?.spell && e === this.boss.santa);
   }
 
   private hitToy(e: Enemy, kind: Kind, base: number, chill = false) {
+    if (!this.hittable(e)) return;
     const picks = this.book.picks;
     if (kind === 'fir' || chill) this.chill(e, kind === 'fir' ? 2 : 3);
     if (kind === 'star' || (kind === 'cane' && picks.includes('tinsel'))) this.mark(e, kind === 'star' ? 4 : 2);
@@ -471,6 +490,11 @@ export class Battle {
       if (picks.includes('lantern')) hit *= 1.45;
     }
     if ((e.hp > .5 * e.max && picks.includes('aurora')) || (e.hp < .5 * e.max && picks.includes('midnight'))) hit *= 1.55;
+    if (e.doubled) {
+      e.doubled = 0;
+      hit *= 2;
+      this.event('combo', e, kind);
+    }
     if (kind === 'stove' || kind === 'candle') this.burn(e, hit * (kind === 'stove' ? .75 : 1.35));
     this.hurt(e, hit, 'tower');
     this.event('impact', e, kind);
@@ -479,12 +503,12 @@ export class Battle {
   private impact(s: Shot) {
     const { kind, hit, target: e } = s;
     if (kind === 'fox') {
-      if (e.hp <= 0) return;
+      if (!this.hittable(e)) return;
       this.mark(e, 3.25);
       this.charge(1);
       this.damage.hits++;
       if (this.book.picks.includes('rime')) this.chill(e, 1.5);
-      if (this.book.picks.includes('flint')) this.burn(e, hit * .5);
+      if (this.book.picks.includes('flint')) this.burn(e, hit * .5, true);
       if (this.book.picks.includes('flare')) {
         const other = this.enemies.find(a => a !== e && a.hp > 0 && distance2(a, e) < 2.1 ** 2);
         if (other) {
@@ -534,7 +558,7 @@ export class Battle {
     let target: Enemy | undefined;
     let best = -Infinity;
     for (const e of this.enemies) {
-      if (e.hp <= 0 || distance2(pos, e) > reach ** 2 || (this.boss?.spell && e === this.boss.santa)) continue;
+      if (!this.hittable(e) || distance2(pos, e) > reach ** 2) continue;
       let score = -e.left;
       if (kind === 'clock' || kind === 'candle') score = e.hp;
       else if (kind === 'star' && !e.mark) score += 500;
@@ -600,9 +624,10 @@ export class Battle {
       h.y = Math.sin(t * Math.PI) * 2.3;
       h.vx = h.vz = 0;
       for (const e of this.enemies) {
-        if (e.hp <= 0 || a.hit.has(e.id) || distance2(h, e) > 1.15 ** 2) continue;
+        if (!this.hittable(e) || a.hit.has(e.id) || distance2(h, e) > 1.15 ** 2) continue;
         a.hit.add(e.id);
         this.mark(e, 4);
+        e.doubled = 4;
         if (picks.includes('cookie')) this.chill(e, 4);
         this.hurt(e, this.hit * (picks.includes('boots') ? 4 : 2), 'vault');
         this.event('impact', e);
@@ -624,43 +649,43 @@ export class Battle {
       if (length) h.yaw = Math.atan2(dx, dz);
     }
 
-    if (input.ring && h.bell >= this.chargeMax) {
-      h.bell = 0;
-      this.event('bell', h, 'fox', this.bellReach);
-      for (const e of this.enemies) {
-        if (e.hp <= 0 || distance2(h, e) > this.bellReach ** 2) continue;
-        const hit = this.hit * (e.cold ? 6 : 3.75) * (picks.includes('cookie') ? 1.5 : 1);
-        if (picks.includes('cookie')) this.chill(e, 4);
-        e.ice = .86;
-        this.mark(e, 4);
-        this.hurt(e, hit, 'bell');
-        this.event('impact', e);
-      }
-    }
-    if (input.fire) {
-      let aim: Enemy | undefined;
-      let best = Infinity;
-      for (const e of this.enemies) {
-        if (e.hp <= 0 || (this.boss?.spell && e === this.boss.santa)) continue;
-        const d = distance2(e, h);
-        if (d > CAST_RANGE ** 2) continue;
-        if (input.target === e.id) {
-          aim = e;
-          break;
-        }
-        if (d < best) {
-          aim = e;
-          best = d;
-        }
-      }
-      if (aim) {
-        h.yaw = Math.atan2(aim.x - h.x, aim.z - h.z);
-        if (!h.castCd) {
-          this.bolt(h, aim, 'fox', this.hit);
-          h.castCd = CAST_PERIOD;
+    if (h.bell >= this.chargeMax) {
+      const caught = this.enemies.filter(e => this.inReach(e, this.bellReach));
+      if (caught.length) {
+        h.bell = 0;
+        this.event('bell', h, 'fox', this.bellReach);
+        for (const e of caught) {
+          const hit = this.hit * (e.cold ? 6 : 3.75) * (picks.includes('cookie') ? 1.5 : 1);
+          if (picks.includes('cookie')) this.chill(e, 4);
+          e.ice = .86;
+          this.mark(e, 4);
+          this.hurt(e, hit, 'bell');
+          this.event('impact', e);
         }
       }
     }
+    const aim = this.target(input.target);
+    if (aim) {
+      if (!length && !h.air) h.yaw = Math.atan2(aim.x - h.x, aim.z - h.z);
+      if (!h.castCd) {
+        this.bolt(h, aim, 'fox', this.hit);
+        h.castCd = CAST_PERIOD;
+      }
+    }
+  }
+
+  inReach(e: Enemy, range: number) {
+    return this.hittable(e) && distance2(e, this.hero) <= range ** 2;
+  }
+
+  target(focus?: number) {
+    let aim: Enemy | undefined;
+    for (const e of this.enemies) {
+      if (!this.inReach(e, CAST_RANGE)) continue;
+      if (focus === e.id) return e;
+      if (!aim || distance2(e, this.hero) < distance2(aim, this.hero)) aim = e;
+    }
+    return aim;
   }
 
   tick(input: Controls) {

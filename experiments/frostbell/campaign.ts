@@ -15,6 +15,7 @@ export interface Receipt {
   seconds: number;
   income: number;
   dividend: number;
+  towerPercent?: number;
 }
 export interface Ledger {
   seed: number;
@@ -153,7 +154,7 @@ export class Campaign {
     const over = f.life === 0 || last;
     const income = over ? 0 : wage(b.wave);
     const dividend = over ? 0 : interest(b.gold, b.picks);
-    b.receipts.push({ seconds: f.time, kills: f.kills, leaks: b.life - f.life, income, dividend });
+    b.receipts.push({ seconds: f.time, kills: f.kills, leaks: b.life - f.life, income, dividend, towerPercent: f.towerPercent });
     b.life = f.life;
     b.towers = b.towers.map((t, i) => ({ ...t, casts: f.towers[i]!.count }));
     b.gold += income + dividend;
@@ -201,6 +202,7 @@ export function restore(raw: string): Campaign | null {
     for (const [i, r] of b.receipts.entries()) {
       if (!Number.isFinite(r.seconds) || r.seconds <= 0 || r.seconds > 3600 ||
         !integer(r.kills, 0, 100) || !integer(r.leaks, 0, LIFE) ||
+        (r.towerPercent !== undefined && !integer(r.towerPercent, 0, 100)) ||
         !integer(r.dividend, 0, 20) || r.income !== wage(i + 1)) return null;
     }
     return new Campaign(b.seed, b);

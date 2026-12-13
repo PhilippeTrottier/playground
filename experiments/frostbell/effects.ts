@@ -17,6 +17,7 @@ const energy = ['#fbe472', '#ff9a32', '#ff5252', '#b3fcff', '#61ffca'];
 function paint(e: Cue) {
   if (e.type === 'stun' || e.type === 'leak' || e.type === 'loss') return RED;
   if (e.type === 'chill' || e.type === 'fall') return '#a2e9ff';
+  if (e.type === 'combo') return GOLD;
   if (e.type === 'vault') return MINT;
   if (e.source in DESIGNS) return DESIGNS[e.source as Kind].color;
   return e.source === 'fox' ? LIGHT : GOLD;
@@ -135,10 +136,20 @@ export class Effects {
       const t = Math.max(0, s.age - STEP * (1 - alpha)) / s.duration;
       const x = mix(s.from.x, s.target.x, t);
       const z = mix(s.from.z, s.target.z, t);
-      const y = mix(s.origin, s.target.toy === 'santa' ? 1.44 : .696, t) + Math.sin(t * Math.PI) * (primary ? .448 : .771);
-      batch.put(shot, x, y, z, 0, primary ? .132 : .106, 0, 0, 1, tint);
-      batch.glowAt(x, y, z, primary ? .462 : .338, tint, rig.eye);
-      batch.glowAt(mix(s.from.x, x, .865), y + .031, mix(s.from.z, z, .865), .239, tint, rig.eye);
+      const height = (a: number) => mix(s.origin, s.target.toy === 'santa' ? 1.44 : .696, a) +
+        Math.sin(a * Math.PI) * (primary ? .448 : .771);
+      const y = height(t);
+      batch.put(shot, x, y, z, 0, primary ? .094 : .157, 0, 0, 1, tint);
+      batch.glowAt(x, y, z, primary ? .314 : .53, tint, rig.eye);
+      if (!primary && !reduced) {
+        // Leave a taper of colored beads on the actual arc, even on short-range shots.
+        for (let i = 1; i <= 4; i++) {
+          const a = t - i * .084;
+          if (a <= 0) break;
+          batch.put(shot, mix(s.from.x, s.target.x, a), height(a), mix(s.from.z, s.target.z, a),
+            0, .134 - i * .022, 0, 0, 1, tint);
+        }
+      }
     }
   }
 }

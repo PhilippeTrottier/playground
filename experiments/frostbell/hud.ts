@@ -52,8 +52,19 @@ function radar(ctx: CanvasRenderingContext2D, view: View, fight: Battle, width: 
     ctx.fillRect((p.x - .44) * cell, (p.z - .44) * cell, 1.88 * cell, 1.88 * cell);
   }
   for (const t of fight.towers) {
-    ctx.fillStyle = '#8598ae';
+    const firing = fight.time - t.fired < .36;
+    ctx.fillStyle = firing ? bright : '#8598ae';
     ctx.fillRect((t.x - .44) * cell, (t.z - .44) * cell, 1.88 * cell, 1.88 * cell);
+  }
+  for (const shot of fight.shots) {
+    // Trace tower volleys even when they are behind the camera.
+    if (shot.kind === 'fox') continue;
+    ctx.beginPath();
+    ctx.moveTo(shot.from.x * cell, shot.from.z * cell);
+    ctx.lineTo(shot.x * cell, shot.z * cell);
+    ctx.strokeStyle = bright;
+    ctx.lineWidth = 2;
+    ctx.stroke();
   }
   const next = fight.nextSpawn;
   for (const g of GATES) {
@@ -121,30 +132,20 @@ function guide(ctx: CanvasRenderingContext2D, v: View, rig: Rig, goal: Point, te
 }
 
 function enemies(ctx: CanvasRenderingContext2D, rig: Rig, v: View, b: Battle) {
-  let nearest = Infinity;
-  let target = v.controls.target;
-  if (!target && v.controls.fire) {
-    for (const e of b.enemies) {
-      const d = distance2(b.hero, e);
-      if (b.boss?.spell && e === b.boss.santa) continue;
-      if (d <= CAST_RANGE ** 2 && d < nearest) {
-        nearest = d;
-        target = e.id;
-      }
-    }
-  }
+  const target = b.target(v.controls.target);
   for (const e of b.enemies) {
     const x = mix(e.px, e.x, v.alpha);
     const z = mix(e.pz, e.z, v.alpha);
     const p = rig.project(x, standHeight(e) + .279, z);
     if (!p.visible) continue;
-    const active = target === e.id;
+    const active = target === e;
     const w = e.toy === 'santa' ? 76 : active ? 48 : 33;
     const urgent = e.left < 4;
     const y = p.y;
     pill(ctx, p.x - w / 2 - 2, y - 3, w + 4, 9, ink, 4);
     pill(ctx, p.x - w / 2, y - 1, Math.max(1, e.hp / e.max * w), 5,
       urgent ? '#ff6a45' : e.cold ? '#76f2ff' : '#fc6088', 2);
+    if (e.doubled) label(ctx, '×2', p.x, y - 17, ink, bright, 12);
     if (e.guard && !e.mark) dot(ctx, p.x + w / 2 + 3, y + 1, 4, bright);
     if (active) {
       ctx.strokeStyle = '#fffce8';
@@ -174,7 +175,7 @@ export function aim(rig: Rig, b: Battle, x: number, y: number) {
   let target: number | undefined;
   let best = 89 ** 2;
   for (const e of b.enemies) {
-    if ((b.boss?.spell && e === b.boss.santa) || distance2(b.hero, e) > CAST_RANGE ** 2) continue;
+    if (!b.inReach(e, CAST_RANGE)) continue;
     const p = rig.project(e.x, standHeight(e) * .57, e.z);
     const score = (x - p.x) ** 2 + (y - p.y) ** 2;
     if (p.visible && score < best) {
@@ -263,7 +264,7 @@ export function overlay(ctx: CanvasRenderingContext2D, v: View, rig: Rig, fx: Ef
   enemies(ctx, rig, v, b);
   radar(ctx, v, b, width);
   const h = b.hero;
-  if (h.stun) label(ctx, 'Frozen  ' + h.stun.toFixed(1) + 's', width / 2, height * .504, snow, '#295a98', 17);
+  if (h.stun) label(ctx, 'Frozen  ' + Math.max(.1, h.stun).toFixed(1) + 's', width / 2, height * .504, snow, '#295a98', 17);
   const danger = b.storms.find(s => !h.air && distance2(h, s) < s.size ** 2);
   const sweep = b.toll ? Math.sqrt(distance2(b.toll, h)) / 5.2 - b.toll.age : 100;
   if (!h.stun && !h.air && sweep > 0 && sweep <= 1.8) {
@@ -271,6 +272,10 @@ export function overlay(ctx: CanvasRenderingContext2D, v: View, rig: Rig, fx: Ef
       width / 2, height * .496, snow, '#a21142', 17);
   } else if (!h.stun && danger) label(ctx, 'Move or vault', width / 2, height * .497, snow, '#aa2142', 16);
   for (const { cue, age, life } of fx.ripples) {
+    if (cue.type === 'combo') {
+      const p = rig.project(cue.x, 1.48, cue.z);
+      if (p.visible) label(ctx, '★ ×2', p.x, p.y - (v.reduced ? 18 : 12 + 30 * age / life), bright, ink);
+    }
     if (cue.type === 'miss') label(ctx, 'No landing', width / 2, height * .721, snow, '#962c3c');
     if (cue.type !== 'leak') continue;
     const t = rig.project(TREE.x, 2, TREE.z);

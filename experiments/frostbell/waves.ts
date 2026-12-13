@@ -72,7 +72,7 @@ export function forecast(seed: number, wave: number): Wave {
     spawns,
     gates: Array.from(new Set(spawns.map(s => s.gate))),
     types: Array.from(new Set(spawns.map(s => s.toy))),
-    strength: Math.round(45 + (wave - 1) * 19 + (wave - 1) ** 2 * 3.15),
+    strength: Math.round(14 + (wave - 1) * 2 + (wave - 1) ** 2 * 2.6),
     blizzard: final ? 3.4 : 7 - wave * .16,
     name: final ? 'Midnight' : parade.name,
   };

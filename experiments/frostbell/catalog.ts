@@ -108,7 +108,7 @@ export function harmony(seed: number, kind: Kind, picks: readonly Find[]) {
 export function price(kind: Kind, level: number) {
   return Math.round(DESIGNS[kind].cost * (level === 1 ? 1 : level === 2 ? 1.15 : 1.75));
 }
-export const power = (level: number) => .213 * (level === 1 ? 1 : level === 2 ? 2.2 : 4.25);
+export const power = (level: number) => .32 * (level === 1 ? 1 : level === 2 ? 2.2 : 4.25);
 export function attack(seed: number, kind: Kind, level: number, picks: readonly Find[]) {
   return DESIGNS[kind].hit * power(level) * (kind === 'cane' ? 2 : harmony(seed, kind, picks))
     * (level === 3 && picks.includes('trim') ? 1.35 : 1)
@@ -119,7 +119,7 @@ export const radius = (kind: Kind, level: number, picks: readonly Find[]) =>
 export const interest = (gold: number, picks: readonly Find[]) =>
   picks.includes('bank') ? Math.min(20, Math.floor(gold * .16)) : Math.min(12, Math.floor(gold * .1));
 export const wage = (wave: number) => 32 + wave;
-export const hitPower = (wave: number) => 9 + (wave - 1) * 1.6;
+export const hitPower = (wave: number) => .45 + (wave - 1) * .1 + (wave - 1) ** 2 * .05;
 export const chargeCost = (picks: readonly Find[]) => picks.includes('gong') ? 6 : 9;
 export const bellRange = (picks: readonly Find[]) => picks.includes('gong') ? 4.4 : 3.4;
 export const CAST_RANGE = 5.7;

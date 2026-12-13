@@ -20,7 +20,7 @@ export interface Options {
   reaction?: number;
   search?: number;
   responsiveCharms?: boolean;
-  omit?: 'vault' | 'ring' | 'target';
+  omit?: 'vault' | 'target';
   keyboard?: boolean;
   pilot?: 'good' | 'expert' | 'idle' | 'camp';
 }
@@ -144,7 +144,7 @@ function construct(game: Campaign, policy: Policy, rand: () => number, options: 
   if (policy === 'solo') return;
   const saving = options.saving ?? (b.picks.includes('bank') ? 125 : expert ? 100 : 70);
   const shock = master && (b.receipts.at(-1)?.leaks ?? 0) > 2;
-  const reserve = b.wave < 3 ? Math.min(b.gold - 30, saving) :
+  const reserve = b.wave <= 5 ? Math.min(b.wave * 13, saving) :
     Math.max(0, Math.min(saving, (16 - b.wave) * 22) - (b.life < 15 || shock ? 50 : 0));
   const final = santaGate(b.seed);
   if (expert && b.wave === 18) {
@@ -244,8 +244,6 @@ function steer(b: Battle, skilled: boolean, rand: () => number): Controls {
   if (stars?.length) goal = [...stars].sort((a, c) => distance2(h, a) - distance2(h, c))[0]!;
   const risk = b.storms.find(s => s.delay < (skilled ? .95 : .66) && distance2(s, h) < (s.size + .52) ** 2);
   const d = Math.sqrt(distance2(h, goal));
-  const ready = threats.filter(t => distance2(t, h) < (b.bellReach - .15) ** 2);
-  const ring = ready.length >= 2 || ready.some(t => t.left < 3 || t.hp > b.hit * 6 || t.toy === 'santa');
   const sweep = b.toll ? Math.sqrt(distance2(h, b.toll)) / 5.2 - b.toll.age : 100;
   const evade = sweep > -.04 && sweep < (skilled ? .24 : .39);
   const wantLeap = !h.vaultCd && (evade || (sweep > 1.25 && (risk || d > 4.6 || (d > 1 && d < 4 && e && rand() < (skilled ? .5 : .17)))));
@@ -270,7 +268,7 @@ function steer(b: Battle, skilled: boolean, rand: () => number): Controls {
       }
     }
   }
-  const input: Controls = { ...move, fire: true, ring };
+  const input: Controls = move;
   if (evade) input.vault = true;
   if (e && (skilled || rand() < .58)) input.target = e.id;
   return input;
@@ -286,9 +284,7 @@ function keyboard(b: Battle, input: Controls, yaw: number): Controls {
   return {
     x: x * Math.cos(yaw) + z * Math.sin(yaw),
     z: z * Math.cos(yaw) - x * Math.sin(yaw),
-    fire: input.fire,
     vault: input.vault && !b.hero.vaultCd && !b.hero.stun,
-    ring: input.ring && b.hero.bell >= b.chargeMax && !b.hero.stun,
   };
 }
 
@@ -315,7 +311,7 @@ export function trial(seed: number, policy: Policy, options: Options = {}) {
         if (pilot === 'camp') {
           const d = Math.sqrt(distance2(b.hero, TREE));
           input = { x: d > 2 ? TREE.x - b.hero.x : 0, z: d > 2 ? TREE.z - b.hero.z : 0,
-            fire: true, ring: true, vault: d > 5 };
+            vault: d > 5 };
         } else if (pilot !== 'idle') {
           input = steer(b, skilled, play);
           if (options.keyboard) input = keyboard(b, input, yaw);
@@ -324,7 +320,7 @@ export function trial(seed: number, policy: Policy, options: Options = {}) {
         }
       }
       b.tick(input);
-      if (options.keyboard && (input.vault || input.ring)) input = { ...input, vault: false, ring: false };
+      if (options.keyboard && input.vault) input = { ...input, vault: false };
       if (b.time > 600) throw new Error('Wave stalled');
     }
     seconds += b.time;

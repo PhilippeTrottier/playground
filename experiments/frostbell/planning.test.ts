@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Campaign, checkpoint, restore } from './campaign.ts';
-import { compare, site, touches } from './planning.ts';
+import { compare, site, touches, uncovered } from './planning.ts';
 
 function start() {
   const game = new Campaign(1);
@@ -39,10 +39,12 @@ describe('planning comparisons', () => {
     const game = start();
     game.place('cane', { x: 0, z: 9 });
     expect(compare(game, 0, 'inspect')?.covered).toEqual([]);
+    expect(uncovered(game)).toEqual([3]);
     const upgrade = compare(game, 0, 'upgrade')!;
     expect(upgrade).toMatchObject({ balance: 46, dividend: 4, covered: [3] });
     expect(game.upgrade(0)).toBe(true);
     expect(game.book.gold).toBe(upgrade.balance);
+    expect(uncovered(game)).toEqual([]);
     game.launch();
     expect(game.fight!.towers[0]!.reach).toBe(upgrade.reach!.radius);
     expect(compare(game, 0, 'sell')).toBeNull();

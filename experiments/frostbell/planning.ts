@@ -17,6 +17,13 @@ export function touches(lane: readonly Point[], reach: Reach) {
   });
 }
 
+// The forecast reflects committed towers. The site preview separately shows a proposed change.
+export function uncovered(game: Campaign) {
+  const { towers, picks } = game.book;
+  const ranges = towers.map(t => ({ ...center(t), radius: radius(t.kind, t.level, picks) }));
+  return game.schedule.gates.filter(g => !ranges.some(r => touches(game.paths.lanes[g]!, r)));
+}
+
 function report(game: Campaign, action: Comparison | 'build', preview: Preview, balance: number, tower?: Tower) {
   const { picks, wave } = game.book;
   const { paths, reason } = preview;

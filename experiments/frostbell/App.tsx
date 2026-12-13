@@ -4,6 +4,7 @@ import { refund } from './campaign.ts';
 import { attack, DESIGNS, FINAL, LIFE, PERKS, SEALS, TINT, details, harmony, interest, isPlan, price,
   radius, stamp, tint, title, wage, type Find, type Kind, type Seal } from './catalog.ts';
 import { Badge, Icon, Ornament } from './icons.tsx';
+import { uncovered } from './planning.ts';
 import { Runtime, type Action, type Ui } from './runtime.ts';
 import { ARRIVAL, TYPES, health, santaGate } from './waves.ts';
 import s from './styles.module.css';
@@ -58,7 +59,7 @@ function Draft({ ui, send }: Props) {
   return <section className={s['draft'] + ' ' + s['glass']} aria-label="Discoveries">
     <p className={s['eyebrow']}>{wave === 1 ? 'Christmas Eve' : 'Wave ' + wave + ' · Discovery'}</p>
     <h2>{plan ? 'Choose a tower plan' : 'Hang one ornament'}</h2>
-    <p>{wave === 1 ? 'Build a maze, then skate out to defend the tree. Keep Santa and his toys away for 18 waves.' :
+    <p>{wave === 1 ? 'Build towers along the bright lanes. Vault through toys to boost tower hits and protect the tree for 18 waves.' :
       plan ? 'Unlock one tower for this run. Its seal sets a damage bonus.' :
         'Gain a lasting effect and boost towers with the same seal.'}</p>
     {wave > 1 && <p className={s['foot']}>Next · {ui.view.game.schedule.types.map(k => TYPES[k].title).join(', ')}</p>}
@@ -82,7 +83,8 @@ function Draft({ ui, send }: Props) {
         </button>;
       })}
     </div>
-    {last ? <p className={s['foot']}>Last wave · {last.leaks} health lost · +{last.income} coins · +{last.dividend} interest</p> :
+    {last ? <p className={s['foot']}>Last wave · {last.towerPercent !== undefined &&
+      last.towerPercent + '% tower damage · '}{last.leaks} health lost · +{last.income} coins · +{last.dividend} interest</p> :
       <p className={s['foot']}>Passed plans leave the deck. Santa comes from the {COMPASS[santaGate(seed)].toLowerCase()} on wave 18.</p>}
   </section>;
 }
@@ -91,6 +93,7 @@ function Forecast({ ui, send }: Props) {
   const { game } = ui.view;
   const { schedule, book } = game;
   const pay = interest(book.gold, book.picks);
+  const gaps = book.wave <= 4 ? uncovered(game) : [];
   const boss = book.wave === FINAL;
   const last = book.receipts.at(-1);
   return <aside className={s['forecast'] + ' ' + s['glass']}>
@@ -98,6 +101,7 @@ function Forecast({ ui, send }: Props) {
     <h2>{schedule.name}</h2>
     <div className={s['gates']}>{schedule.gates.map(g => <span key={g}>
       <i style={{ backgroundColor: LANES[g] }}/>{COMPASS[g]}</span>)}</div>
+    {gaps.length > 0 && <strong className={s['gap']}>No tower in range · {gaps.map(g => COMPASS[g][0]).join(', ')}</strong>}
     <div className={s['toys']}>
       {schedule.types.map(k => <div key={k}>
         <b>{schedule.spawns.filter(p => p.toy === k).length} {TYPES[k].title}
@@ -111,8 +115,10 @@ function Forecast({ ui, send }: Props) {
         <><p>+{wage(book.wave)} coins <b>+{pay} interest</b></p>
         <p>{book.picks.includes('bank') ? '16% on savings, up to 20.' : '10% on savings, up to 12.'}</p></>}
     </div>
-    {book.wave <= 2 && <p className={s['tactics']}>Skate with WASD. Hold F to mark toys and charge your bell. Ring with R near a group. Space vaults walls and dodges ice.</p>}
-    {last && <p className={s['foot']}>Last wave · −{last.leaks} health<br/>+{last.income} pay · +{last.dividend} interest</p>}
+    {book.wave <= 2 && <p className={s['tactics']}>Skate with WASD. Stars and bell fire automatically. Vault through toys with Space to double the next tower hit.</p>}
+    {last && <p className={s['foot']}>Last wave · {last.leaks} health lost<br/>
+      {last.towerPercent !== undefined && <>{last.towerPercent}% tower damage<br/></>}
+      +{last.income} pay · +{last.dividend} interest</p>}
     <button type="button" className={s['link']} onClick={() => send('library')}>Plans & ornaments →</button>
   </aside>;
 }
@@ -198,6 +204,7 @@ function Fight({ ui }: { ui: Ui }) {
     const last = b.book.wave === FINAL || b.life === 0;
     return <div className={s['begin'] + ' ' + s['result']} role="status">
       {ui.result}
+      <span>Towers dealt {b.towerPercent}% of damage</span>
       <span>{b.kills} stopped · {before - b.life} tree health lost</span>
       {!last && <span>+{wage(b.book.wave)} coins · +{bonus} interest</span>}
     </div>;
@@ -209,15 +216,18 @@ function Fight({ ui }: { ui: Ui }) {
         <div className={s['bar']}><i style={{ width: 100 * boss.santa.hp / boss.santa.max + '%' }}/></div>
         {boss.spell > 0 && <span>Skate to {boss.stars.length} gold stars · {Math.ceil(boss.spell)}s<br/>Missed stars heal Santa</span>}
       </> : <>
-        <strong>{approach ? ui.view.skip || ui.view.reduced ? 'Santa Claus' : 'Santa Claus · Move to skip' : b.kills + ' stopped · ' + b.pending + ' incoming'}</strong>
-        <span>{approach ? COMPASS[santaGate(b.book.seed)] + ' gate · ' + Math.ceil(ARRIVAL - b.time) + 's' : next ? 'Next · ' + COMPASS[next.gate] + (next.at > b.time ? ' in ' + Math.ceil(next.at - b.time) + 's' : ' queued') : 'Last group'}</span>
+        <strong>{approach ? ui.view.skip || ui.view.reduced ? 'Santa Claus' : 'Santa Claus · Move to skip' :
+          <>Stopped · Towers {b.damage.towerKills} · Fox {b.kills - b.damage.towerKills}</>}</strong>
+        <span>{approach ? COMPASS[santaGate(b.book.seed)] + ' gate · ' + Math.ceil(ARRIVAL - b.time) + 's' :
+          next ? b.pending + ' incoming · ' + COMPASS[next.gate] +
+            (next.at > b.time ? ' in ' + Math.ceil(next.at - b.time) + 's' : ' queued') : 'Last group'}</span>
       </>}
     </div>
     <div className={s['skills']}>
-      <div><Icon name="star"/><span><b>Hold F</b><small>Cast & mark</small></span></div>
-      <div><Icon name="shoe"/><span><b>Space</b><small>{hero.vaultCd ? hero.vaultCd.toFixed(1) + 's' : 'Vault'}</small></span></div>
-      <div className={ready ? s['charged'] : ''}><Icon name="bell"/><span><b>R · Bell</b>
-        <small>{ready ? 'Ring now' : charged + ' / ' + b.chargeMax + ' hits'}</small></span></div>
+      <div><Icon name="star"/><span><b>Auto stars</b><small>Towers +{b.book.picks.includes('ribbon') ? 90 : 45}%</small></span></div>
+      <div><Icon name="shoe"/><span><b>Space</b><small>{hero.vaultCd ? Math.max(.1, hero.vaultCd).toFixed(1) + 's' : 'Vault · ×2 hit'}</small></span></div>
+      <div className={ready ? s['charged'] : ''}><Icon name="bell"/><span><b>Auto bell</b>
+        <small>{ready ? 'Move closer' : charged + ' / ' + b.chargeMax + ' hits'}</small></span></div>
     </div>
     <p className={s['drive']}>WASD skate · Q/E turn · C face threat<br/>Hold click to focus · Right drag to look</p>
     {starts && !boss && <div className={s['begin']}>{wave.name}<span>{COMPASS[wave.gates[0]!]} gate</span></div>}
@@ -230,12 +240,13 @@ function Help() {
     <p>Stop the toys before they reach the center. Empty health ends the run. If Santa gets through, you lose even at full health.</p>
     <h3>Build between waves</h3>
     <p>Place 2 × 2 towers next to wrapped gifts to change routes. Gate numbers show steps to the tree and any change. Bright lanes are active this wave. Gold edges show where the tower can fire, even over walls.</p>
+    <p>Early forecasts flag gates where no tower can reach the route. Gold flashes on the map show towers firing.</p>
     <p>Inspect a tower and hover or focus Upgrade or Sell to preview the change. A sale can open a shortcut. Move away to see the current layout.</p>
     <p>Use 1–5 to pick a tower, arrows to move, Enter to place. Use 0 to inspect, then select a tower to upgrade (U) or sell (Delete). Z undoes changes on this turn. L launches.</p>
     <h3>Skate and cast</h3>
-    <p>WASD or arrows move relative to the camera. Turn with Q/E or right drag, C faces the lead toy or closest gold star. The wheel zooms. Hold F to target the nearest toy within 5.7 cells. Hold the left mouse button over a toy to focus it.</p>
-    <p>Stars mark toys for +45% tower damage and bypass armor. Vault with Space to cross walls, mark and damage toys, or dodge red ice falls. A double ring shows your landing. Ice briefly freezes you and drains three bell hits.</p>
-    <p>Press R at full charge to stun and hit a group around you. Chilled toys take extra bell damage. Toys can pass through you. They never damage towers.</p>
+    <p>WASD or arrows move relative to the camera. Turn with Q/E or right drag, C faces the lead toy or closest gold star. The wheel zooms. Stars fire automatically at the nearest toy within 5.7 cells. Hold the left mouse button over a toy to focus it.</p>
+    <p>Stars mark toys for +45% tower damage and bypass armor. Press Space to vault walls or dodge red ice falls. Vaulting through a toy marks and damages it. The next tower hit within 4s deals double damage. A double ring shows your landing. Ice briefly freezes you and drains three bell hits.</p>
+    <p>Stars charge the bell. At full charge it rings automatically when a vulnerable toy is nearby, hitting and freezing the group. Chilled toys take extra bell damage. Toys can pass through you. They never damage towers.</p>
     <h3>Make a build</h3>
     <p>Each plan has a colored seal with a condition for extra damage. Every matching ornament adds 100% base damage to those towers. Toys pick up speed after 18 steps. Santa stops twice to recover. Collect his gold stars before the clock runs out and vault over red shock waves.</p>
   </section>;
@@ -319,6 +330,7 @@ function End({ ui, send }: Props) {
         last ? 'Santa reached the tree.' : book.wave === FINAL ? 'The last parade reached the tree.' : 'The toys reached the tree too many times.'}</p>
       <p>{book.receipts.reduce((sum, r) => sum + r.kills, 0)} toys stopped · {book.receipts.reduce((sum, r) => sum + r.dividend, 0)} interest earned</p>
       {book.wave === FINAL && <p>{final.damage.collected} / 6 gold stars collected</p>}
+      <p>Towers dealt {final.towerPercent}% of damage this wave</p>
       <p>{Math.floor(time / 60)}m {time % 60}s skating · {book.towers.length} towers</p>
       <button type="button" className={s['primary']} onClick={() => send('fresh')}>New run</button>
       <button type="button" onClick={() => send('restart')}>Replay this seed</button>

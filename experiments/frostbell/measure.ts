@@ -32,7 +32,6 @@ export const comparisons: Cohort[] = [
   { label: 'Flexible ice ornaments', policy: 'ice', options: { responsiveCharms: true } },
   { label: 'Keyboard only', policy: 'adaptive', options: { keyboard: true } },
   { label: 'Nearest only', policy: 'adaptive', options: { omit: 'target' } },
-  { label: 'Without bell', policy: 'adaptive', options: { omit: 'ring' } },
   { label: 'Without vault', policy: 'adaptive', options: { omit: 'vault' } },
 ];
 
@@ -65,6 +64,28 @@ export function summarize(runs: Results) {
     combatSeconds: median(won.map(r => r.seconds)),
     winningLife: median(won.map(r => r.life)),
   };
+}
+
+// Include losses. A whole-run average can hide toys never reaching the towers early on.
+export function towerStudy(start = 321701, count = 48) {
+  const groups = [...mainCohorts, ...comparisons.filter(g =>
+    ['idle', 'camp', 'solo', 'canes'].includes(g.policy) || g.options?.omit === 'vault' ||
+    g.options?.keyboard || g.options?.search === 8 || g.options?.saving === 0)];
+  for (const group of groups) {
+    const rows = cohort(group, start, count);
+    console.log(group.label, summarize(rows));
+    if (group.policy !== 'adaptive' || group.options) continue;
+    const waves = rows.flatMap(r => r.waves);
+    const bands = [[1, 1], [2, 2], [3, 5], [6, 12], [13, 17], [18, 18], [1, 18]] as const;
+    console.table(bands.map(([from, to]) => {
+      const band = waves.filter(w => w.wave >= from && w.wave <= to);
+      const total = (key: 'towerDamage' | 'total' | 'towerKills' | 'kills') =>
+        band.reduce((sum, w) => sum + w[key], 0);
+      return { from, to, waves: band.length,
+        damagePercent: Math.round(100 * total('towerDamage') / total('total')),
+        stopsPercent: Math.round(100 * total('towerKills') / total('kills')) };
+    }));
+  }
 }
 
 // Strategies see the same boards. Measure the spread between boards to retain that pairing.

@@ -55,6 +55,7 @@ describe('paths and placement', () => {
     const schedule = quiet().wave;
     schedule.spawns = GATES.flatMap(gate => Array.from({ length: 4 }, () => ({ gate, at: 0, toy: 'cookie' as const })));
     const fight = new Battle(new Campaign(52).book, paths, schedule);
+    fight.hero.castCd = 60; // Isolate movement and leakage from automatic shooting.
     let entries = 0;
     let queued = false;
     while (!fight.done && fight.time < 52) {
@@ -135,7 +136,8 @@ describe('draft and bank', () => {
     expect(game.place('cane', { x: 3, z: 3 })).toBe(false);
     expect(game.settle()).toBe(false);
     const f = game.fight!;
-    while (!f.done && f.time < 80) f.tick({ ...IDLE, fire: true, ring: true });
+    f.wave.spawns.length = 1;
+    while (!f.done && f.time < 80) f.tick(IDLE);
     expect(game.settle()).toBe(true);
     expect(game.book.wave).toBe(2);
     expect(game.book.gold).toBe(bank + Math.floor(bank / 10) + wage(1));
@@ -146,6 +148,12 @@ describe('draft and bank', () => {
     const roundTrip = restore(checkpoint(game))!;
     expect(roundTrip.choices).toEqual(game.choices);
     expect(roundTrip.book).toEqual(game.book);
+    const receipt = roundTrip.book.receipts[0]!;
+    expect(receipt.towerPercent).toBe(0);
+    receipt.towerPercent = 101;
+    expect(restore(checkpoint(roundTrip))).toBeNull();
+    delete receipt.towerPercent; // A saved game from before tower summaries.
+    expect(restore(checkpoint(roundTrip))!.book).toEqual(roundTrip.book);
     game.choose(game.choices[0]!);
     game.launch();
     expect(restore(checkpoint(game))!.phase).toBe('plan');
@@ -169,7 +177,7 @@ describe('draft and bank', () => {
 describe('combat and finale', () => {
   it('moves in between cells and stars hit after travel, mark, charge and cue impact', () => {
     const f = quiet('bauble');
-    f.tick({ ...IDLE, fire: true });
+    f.tick(IDLE);
     const toy = f.enemies[0]!;
     expect(toy.guard).toBe(true);
     expect(toy.z).toBeCloseTo(toy.pace * STEP);
@@ -183,11 +191,58 @@ describe('combat and finale', () => {
     expect(f.hero.bell).toBe(1);
     expect(toy.hp).toBeLessThan(toy.max);
     f.hero.bell = f.chargeMax;
-    for (let i = 0; i < 14; i++) f.tick(IDLE);
-    f.tick({ ...IDLE, ring: true });
+    f.tick(IDLE);
+    expect(f.hero.bell).toBe(f.chargeMax);
+    while (f.hero.bell && f.time < 1) f.tick(IDLE);
     expect(f.events.some(e => e.type === 'bell')).toBe(true);
     expect(f.damage.bell).toBeGreaterThan(0);
     expect(f.hero.bell).toBe(0);
+  });
+
+  it('honors manual focus, falls back to a reachable toy and keeps the vault heading', () => {
+    const f = quiet();
+    f.tick(IDLE);
+    const first = f.enemies[0]!;
+    const near = { ...first, id: 2, z: 3, left: 8 };
+    f.enemies.push(near);
+    expect(f.target()).toBe(near);
+    f.hero.castCd = 0;
+    f.tick({ ...IDLE, x: 1, target: first.id });
+    expect(f.shots.at(-1)!.target).toBe(first);
+    expect(f.hero.yaw).toBeCloseTo(Math.PI / 2);
+    first.x = 20;
+    expect(f.target(first.id)).toBe(near);
+  });
+
+  it('turns a vault through a toy into one doubled tower hit and a visible combo event', () => {
+    const book = new Campaign(1).book;
+    book.towers.push({ kind: 'cane', x: 9, z: 1, level: 1 });
+    const battle = new Battle(book, trace(empty, book.towers)!, quiet('snow').wave);
+    battle.towers[0]!.ready = .5;
+    battle.tick({ ...IDLE, vault: true, z: -1 });
+    const toy = battle.enemies[0]!;
+    while (!toy.doubled && battle.time < .5) battle.tick(IDLE);
+    expect(toy.doubled).toBeGreaterThan(3);
+    expect(battle.damage.vault).toBeGreaterThan(0);
+    while (!battle.damage.towerDamage && battle.time < 1) battle.tick(IDLE);
+    expect(battle.events.find(e => e.type === 'combo')?.source).toBe('cane');
+    expect(toy.doubled).toBe(0);
+    const marked = attack(1, 'cane', 1, []) * 1.45;
+    expect(battle.damage.towerDamage).toBeCloseTo(marked * 2);
+    while (battle.damage.towerDamage < marked * 2.1 && battle.time < 2) battle.tick(IDLE);
+    expect(battle.damage.towerDamage).toBeCloseTo(marked * 3);
+  });
+
+  it('counts only the tower share of mixed burns and caps the final hit at remaining health', () => {
+    const b = quiet();
+    b.tick(IDLE);
+    const toy = b.enemies[0]!;
+    Object.assign(toy, { hp: 2, burn: STEP, scorch: 12, foxScorch: 3 });
+    b.tick(IDLE);
+    expect(b.damage.total).toBe(2);
+    expect(b.damage.towerDamage).toBe(1.5);
+    expect(b.damage.towerKills).toBe(1);
+    expect(b.towerPercent).toBe(75);
   });
 
   it('a red warning precedes ice and an airborne skater avoids its impact', () => {
@@ -211,6 +266,7 @@ describe('combat and finale', () => {
       book.towers.push(tower);
       if (ribbon) book.picks.push('ribbon');
       const f = new Battle(book, trace(empty, book.towers)!, quiet('bauble').wave);
+      f.hero.x = 0; // Keep the skater out of range while measuring tower shots.
       f.tick(IDLE);
       const target = f.enemies[0]!;
       if (marked) target.mark = 3;
@@ -223,6 +279,7 @@ describe('combat and finale', () => {
   it('warns before Santa’s shock wave, which drains charge unless dodged', () => {
     for (const dodge of [false, true]) {
       const f = quiet('santa', FINAL);
+      f.hero.castCd = 10;
       while (!f.toll && f.time < 6) f.tick(IDLE);
       expect(f.toll!.age).toBeLessThan(-1.2);
       expect(f.events.some(e => e.type === 'toll')).toBe(true);
@@ -243,10 +300,15 @@ describe('combat and finale', () => {
     const full = health(f.wave, 'santa');
     expect(boss.santa.max).toBe(full);
     boss.santa.hp = full * 2 / 3 + 1;
-    f.tick({ ...IDLE, fire: true });
+    f.tick(IDLE);
     while (!boss.spell && f.time < 1) f.tick(IDLE);
     expect(boss.phase).toBe(2);
     expect(boss.stars).toHaveLength(3);
+    f.hero.bell = f.chargeMax;
+    Object.assign(f.hero, { x: boss.santa.x, z: boss.santa.z });
+    f.tick(IDLE);
+    expect(f.hero.bell).toBe(f.chargeMax);
+    expect(f.events.some(e => e.type === 'bell' || e.type === 'fire')).toBe(false);
     const left = boss.santa.left;
     Object.assign(f.hero, boss.stars[0]);
     f.tick(IDLE);
@@ -256,7 +318,7 @@ describe('combat and finale', () => {
     expect(boss.santa.hp).toBeCloseTo(full * (2 / 3 + .15));
     Object.assign(f.hero, { x: 11, z: 3, stun: 0, shield: 5 });
     boss.santa.hp = full / 3 + 1;
-    while (boss.phase === 2 && f.time < 18) f.tick({ ...IDLE, fire: true });
+    while (boss.phase === 2 && f.time < 18) f.tick(IDLE);
     expect(boss.phase).toBe(3);
     for (const star of [...boss.stars]) {
       Object.assign(f.hero, star);
@@ -269,6 +331,13 @@ describe('combat and finale', () => {
   it('can win with eight directions, nearest-target casting and ordinary key taps', () => {
     const replay = trial(151, 'expert', { keyboard: true, reaction: 10 });
     expect(replay.won).toBe(true);
+    for (const opening of replay.waves.slice(0, 2)) {
+      expect(opening.towerKills).toBeGreaterThan(opening.kills / 2);
+      expect(opening.towerDamage).toBeGreaterThan(opening.total * .4);
+    }
+    const solo = trial(151, 'solo', { keyboard: true, reaction: 10 });
+    expect(solo.wave).toBeLessThanOrEqual(2);
+    expect(solo.waves[0]!.towerDamage).toBe(0);
     expect(replay.seconds).toBeGreaterThan(1050);
     expect(replay.seconds).toBeLessThan(1650);
     expect(replay.waves.some(w => w.bell > 0 && w.vault > 0)).toBe(true);

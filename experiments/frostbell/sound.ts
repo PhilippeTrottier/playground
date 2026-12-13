@@ -155,7 +155,7 @@ export class Sound {
       case 'sell': this.melody([659, 440, 330], .061, .102); break;
       case 'upgrade': this.melody([392, 494, 659, 784], .066); break;
       case 'fire':
-        this.note(492 * factor, .127, .064, 0, 'sine', 237);
+        this.note(492 * factor, .127, .042, 0, 'sine', 237);
         this.hush(2760, .091, .063);
         break;
       case 'launch':
@@ -181,6 +181,12 @@ export class Sound {
         if (cue.source === 'carousel' && this.allow('carousel', .24)) {
           this.note(212, .384, .052, 0, 'sine', 667);
           this.hush(1039, .52, .124);
+        }
+        break;
+      case 'combo':
+        if (this.allow('combo', .235)) {
+          this.bell(587, .094, 0, .36);
+          this.bell(880, .081, .049, .32);
         }
         break;
       case 'impact':
