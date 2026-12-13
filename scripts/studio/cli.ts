@@ -56,7 +56,11 @@ async function run() {
     requireThat(plan && !plan.includes('[complete]'), 'Complete the agreed brief first');
     const mode = (args[0] ?? (prev ? 'natural' : 'blind')) as Mode;
     requireThat(['blind','natural','inspired','directed'].includes(mode), 'Unknown mode');
-    const seed = newSeed();
+    const seedFile = path.join(home, 'draw-' + number + '.json');
+    if (!existsSync(seedFile)) writeFileSync(seedFile, JSON.stringify({ mode, seed: newSeed() }), { flag: 'wx' });
+    const draw = JSON.parse(text(seedFile)) as { mode: Mode; seed: string };
+    requireThat(draw.mode === mode && /^[a-f0-9]{48}$/.test(draw.seed), 'Resume the original draw with its original mode');
+    const seed = draw.seed;
     const assignments = await assign(mode, seed, mode === 'directed' ? args.slice(1).map(text) : []);
     const champion = prev?.choice && prev.release ? { from: prev.release, source: `studio-${slug}-g${latest}-${prev.choice.winner}` } : undefined;
     const base = repo.snapshot(parent, slug, champion ? [{ ...champion, target: slug }] : [], 'Prepare Studio starting point');

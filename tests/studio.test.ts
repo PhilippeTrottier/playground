@@ -4,7 +4,10 @@ import path from 'node:path';
 import { build } from 'vite';
 import { cleanFixture, fixture, writeExperiment } from './helpers.ts';
 import { playgroundConfig } from '../scripts/vite.ts';
-import { assign, lanes } from '../scripts/studio/inspiration.ts';
+import { articleTitles, assign, lanes } from '../scripts/studio/inspiration.ts';
+import snapshot from '../scripts/studio/featured_articles.json' with { type: 'json' };
+import questions from '../scripts/studio/questions.json' with { type: 'json' };
+import art from '../scripts/studio/art.json' with { type: 'json' };
 import { current, publicationLock, record, reopen } from '../scripts/studio/process.ts';
 import type { Generation } from '../scripts/studio/process.ts';
 import { repository } from '../scripts/studio/git.ts';
@@ -12,7 +15,51 @@ import { generate } from '../scripts/generator.ts';
 
 let root = '';
 afterEach(async () => { if (root) await cleanFixture(root); root = ''; });
-const sample = (date: string) => Promise.resolve(JSON.stringify({ url: date, excerpt: 'Example article' }));
+const sample = (title: string) => Promise.resolve(JSON.stringify({ url: title, excerpt: 'Example article' }));
+
+it('draws from the bundled snapshot and keeps the catalogues varied and deduplicated', () => {
+  expect(snapshot.titles).toHaveLength(7044);
+  expect(new Set(snapshot.titles).size).toBe(snapshot.titles.length);
+  for (const collection of [questions, art]) {
+    const groups = Object.values(collection);
+    const entries = groups.flat();
+    expect(entries.length).toBeGreaterThanOrEqual(300);
+    expect(groups.every(group => group.length >= 10)).toBe(true);
+    expect(new Set(entries.map(entry => entry.trim().toLowerCase())).size).toBe(entries.length);
+    expect(entries.every(entry => entry.trim() === entry && entry.length > 10)).toBe(true);
+  }
+  expect(Object.values(questions).flat().every(q => q.endsWith('?'))).toBe(true);
+});
+
+it('keeps all four draws fixed when an article request has to be repeated', async () => {
+  const pool = new Set(snapshot.titles);
+  const patterns = new Set<string>();
+  for (let i = 0; i < 64; i++) {
+    const seed = 'network-' + i;
+    const titles = articleTitles(seed);
+    expect(new Set(titles).size).toBe(3);
+    expect(titles.every(t => pool.has(t))).toBe(true);
+    const normal = await assign('blind', seed, [], sample);
+    patterns.add(Object.values(normal).map(x => x.method).join());
+    const calls: string[] = [];
+    const retried = await assign('blind', seed, [], title => {
+      calls.push(title);
+      return calls.length === 1 ? Promise.reject(Error('temporary outage')) : sample(title);
+    });
+    expect(calls).toEqual([titles[0], ...titles]);
+    expect(retried).toEqual(normal);
+  }
+  expect(patterns.size).toBe(6);
+});
+
+it('varies topics across inspired lanes and rejects aliases resolving to the same article', async () => {
+  const results = Object.values(await assign('inspired', 'topics', [], sample));
+  const topics = (catalog: Record<string, string[]>, items: string[]) =>
+    new Set(items.map(item => Object.keys(catalog).find(key => catalog[key]!.includes(item))));
+  expect(topics(questions,results.flatMap(r => r.ideas.slice(1,3))).size).toBe(6);
+  expect(topics(art,results.map(r => r.ideas[3]!)).size).toBe(3);
+  await expect(assign('blind','alias',[],()=>sample('same-page'))).rejects.toThrow('duplicate');
+});
 
 it('draws three distinct blind arms reproducibly and fails closed on missing inspiration', async () => {
   const a = await assign('blind', 'test', [], sample);
