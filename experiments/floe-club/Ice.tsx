@@ -1,11 +1,11 @@
 import { forwardRef, memo } from 'react';
 import type { PointerEventHandler } from 'react';
-import { distance, launch, path, radius, rings, tally } from './core.ts';
+import { distance, launch, path, radius, rings, tally, throws } from './core.ts';
 import type { Match, Rink, Shot, Side } from './core.ts';
 import styles from './styles.module.css';
 
-export function Mascot({ side }: { side: Side }) {
-  return <svg className={styles['avatar']} viewBox="0 0 80 80" aria-hidden="true">
+export function Mascot({ side, happy = false }: { side: Side; happy?: boolean }) {
+  return <svg className={styles['avatar']} data-happy={happy} viewBox="0 0 80 80" aria-hidden="true">
     <circle cx="40" cy="42" r="34" fill={side ? '#fe6e65' : '#ffc434'} stroke="#122947" strokeWidth="4"/>
     {side ? <>
       <path fill="#884939" stroke="#522f38" strokeWidth="3" d="M16 58Q7 48 16 32C1 12 26 8 31 19Q44 14 55 21C68 10 78 26 66 34Q74 51 63 60Q39 78 16 58Z"/>
@@ -23,7 +23,8 @@ export function Mascot({ side }: { side: Side }) {
       <path stroke="#fe7254" strokeWidth="6" d="M12 25 60 20"/>
       <circle cx="30" cy="8" r="7" fill="#fff8e5"/>
     </>}
-    <g fill="#172440"><ellipse cx="26" cy="35" rx="3" ry="4"/><ellipse cx="51" cy="34" rx="3" ry="4"/></g>
+    {happy ? <path d="M21 36Q26 27 31 36M46 35Q51 26 56 35" stroke="#172440" strokeWidth="3" strokeLinecap="round" fill="none"/> :
+      <g fill="#172440"><ellipse cx="26" cy="35" rx="3" ry="4"/><ellipse cx="51" cy="34" rx="3" ry="4"/></g>}
   </svg>;
 }
 
@@ -114,9 +115,11 @@ export const Ice = forwardRef<SVGSVGElement, {
   onAim: PointerEventHandler<SVGSVGElement>; onDown: PointerEventHandler<SVGSVGElement>;
 }>(function Ice({ rink, match, shot, actor, playing, onAim, onDown }, ref) {
   const { counting, bonus } = tally(rink, match.stones);
+  const finished = match.turn === throws;
+  const awards = bonus === undefined ? counting : [...counting, bonus];
   const stones = match.end < 10 && match.turn < 10 ? [...match.stones, { ...launch, id: match.turn, side: actor }] : match.stones;
   return <svg className={styles['ice']} ref={ref} viewBox="0 0 360 560" tabIndex={0}
-    aria-label="Curling rink. Tap or drag to aim, or use arrow keys. Enter to slide." role="application"
+    aria-label="Curling rink. Tap or drag to aim, or use arrow keys. Down for shorter, up for longer. Enter to slide." role="application"
     onPointerDown={onDown} onPointerMove={onAim}>
     <Surface rink={rink}/>
     <g data-trail="" fill="none" stroke="white" strokeWidth="4" strokeLinecap="round" opacity=".9">
@@ -128,13 +131,25 @@ export const Ice = forwardRef<SVGSVGElement, {
       <circle r="12" fill="none" stroke="#153055" strokeDasharray="5 3"/>
       <path d="M-4 0H4M0-4V4" stroke="#153055"/>
     </g>
-    {stones.map(s => <g key={s.id} data-id={s.id} transform={`translate(${s.x} ${s.y})`}>
+    {stones.map(s => <g key={s.id} data-id={s.id} opacity={finished && !awards.includes(s.id) ? .56 : 1} transform={`translate(${s.x} ${s.y})`}>
       <ellipse cy="4" rx="13" ry="12" fill="#113e5c" opacity=".29"/>
       <circle cy="1.6" r="12" fill="#526080" stroke="#122645" strokeWidth="2"/>
       <circle cy="-1" r="11.6" fill={s.side ? 'url(#red)' : 'url(#gold)'} stroke="#142745" strokeWidth="1.6"/>
       <path data-handle="" d={s.side ? 'M-6-4 0 2 6-4' : 'M-6-1H6'} stroke="#372644" strokeLinecap="round" fill="none" strokeWidth="3"/>
       {!playing && (counting.includes(s.id) || bonus === s.id) && <circle cy="-1" r="4" stroke="#182544" strokeWidth="2" fill="white"/>}
     </g>)}
+    {finished && awards.map((id, i) => {
+      const s = stones.find(stone => stone.id === id)!;
+      return <g key={id} transform={`translate(${s.x} ${s.y - 1})`}>
+        <g className={styles['award']} style={{ animationDelay: `${i * 95}ms` }}>
+          <circle r="9" fill="#102847"/>
+          {bonus === id ? <path fill="#ffdf40" d="M0-9 3-3 9-3 5 2 6 8 0 5-6 8-5 2-9-3-3-3Z"/> :
+            <text textAnchor="middle" y="4" fill="white" fontSize="12" fontWeight="900">+1</text>}
+        </g>
+        <circle r="12" className={styles['wave']} fill="none" stroke="white" strokeWidth="3"
+          style={{ animationDelay: `${i * 95}ms` }}/>
+      </g>;
+    })}
     <g data-broom="" visibility="hidden">
       <path d="M0 0 35 28" stroke="#164267" strokeWidth="4"/>
       <rect x="-19" y="-5" width="38" height="9" rx="3" stroke="#164267" strokeWidth="2" fill="#ffc639"/>

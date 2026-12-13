@@ -1,9 +1,12 @@
-export type Cue = 'aim' | 'bend' | 'drive' | 'slide' | 'brush' | 'rock' | 'hit' | 'snow' | 'out' | 'blocked' | 'point' | 'miss' | 'win' | 'restart';
+import type { Score } from './core.ts';
+import { outcome } from './results.ts';
+
+export type Cue = 'aim' | 'bend' | 'drive' | 'slide' | 'brush' | 'rock' | 'hit' | 'snow' | 'out' | 'blocked' | 'point' | 'miss' | 'restart';
 const notes: Record<Cue, number[]> = {
   aim: [680], bend: [390, 493], drive: [247, 330], slide: [210, 315],
   brush: [584], rock: [900, 1390], hit: [390, 655], snow: [175],
   out: [270, 164], blocked: [150, 126], point: [440, 554, 659], miss: [370, 294],
-  win: [392, 494, 587, 784, 988], restart: [330, 392, 494],
+  restart: [330, 392, 494],
 };
 
 export class Sound {
@@ -72,6 +75,48 @@ export class Sound {
     this.last.clear();
   }
 
+  finish(score: Score, cup: boolean) {
+    const c = this.ctx;
+    if (this.muted || !c) return;
+    this.hush();
+    const now = c.currentTime;
+    const play = (hz: number, delay: number, length: number, level: number, tone: OscillatorType) => {
+      const start = now + delay;
+      const source = c.createOscillator();
+      const gain = c.createGain();
+      source.type = tone;
+      source.frequency.value = hz;
+      gain.gain.setValueAtTime(.0001, start);
+      gain.gain.exponentialRampToValueAtTime(level, start + .016);
+      gain.gain.exponentialRampToValueAtTime(.0001, start + length);
+      source.connect(gain).connect(c.destination);
+      this.schedule(source, start, length);
+    };
+    // A quick ice chime per scoring stone, then the two teams answer in different registers.
+    const count = cup ? 0 : score[0] + score[1];
+    for (let i = 0; i < count; i++) play(740 + 90 * i, i * .095, .34, .07, 'sine');
+    const phrase = {
+      win: cup ? [392, 494, 587, 784, 659, 784, 988, 1175] : [494, 587, 784],
+      loss: cup ? [587, 494, 440, 370, 294, 370, 330, 247] : [494, 370, 294],
+      tie: cup ? [392, 523, 659, 523, 440, 587, 740, 587] : [392, 523, 392, 523],
+    }[outcome(score)];
+    const beat = cup ? .16 : .125;
+    const start = count * .095;
+    phrase.forEach((hz, i) => {
+      const last = i === phrase.length - 1;
+      const at = start + i * beat;
+      play(hz, at, last ? 1.1 : .53, .11, 'sine');
+      if (!i || last || (cup && i === 4)) play(hz / 2, at, last ? 1.3 : .76, .075, 'triangle');
+    });
+  }
+
+  private schedule(source: AudioScheduledSourceNode, start: number, duration: number) {
+    this.voices.add(source);
+    source.onended = () => this.voices.delete(source);
+    source.start(start);
+    source.stop(start + duration + .01);
+  }
+
   cue(kind: Cue, intensity = 1) {
     const c = this.ctx;
     if (this.muted || !c || this.voices.size >= 12) return;
@@ -79,7 +124,7 @@ export class Sound {
     if (now - (this.last.get(kind) ?? -1) < (kind === 'brush' ? .23 : kind === 'aim' ? .12 : .055)) return;
     this.last.set(kind, now);
     const gravel = ['brush', 'slide', 'hit', 'snow', 'out'].includes(kind);
-    const melody = ['win', 'point', 'restart', 'miss'].includes(kind);
+    const melody = ['point', 'restart', 'miss'].includes(kind);
     const duration = melody ? .34 : kind === 'aim' ? .045 : kind === 'slide' ? .37 : kind === 'brush' ? .32 : .14;
     notes[kind].forEach((hz, i) => {
       const start = now + i * (melody ? .115 : .043);
@@ -104,10 +149,7 @@ export class Sound {
         source.frequency.exponentialRampToValueAtTime(hz * (melody ? 1 : kind === 'rock' ? 1.27 : .83), start + duration);
         source.connect(gain);
       }
-      this.voices.add(source);
-      source.onended = () => this.voices.delete(source);
-      source.start(start);
-      source.stop(start + duration + .01);
+      this.schedule(source, start, duration);
     });
   }
 }

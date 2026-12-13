@@ -1,8 +1,10 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
-import { aimAt, brush, ends, Flight, fresh, nextEnd, rink, settle, sideFor, tally, throws, totals } from './core.ts';
+import { aimAt, brush, ends, Flight, fresh, longMark, nextEnd, rink, settle, shortMark, sideFor, tally, throws, totals } from './core.ts';
 import type { Match, Shot, Side } from './core.ts';
 import { Ice, Mascot } from './Ice.tsx';
+import { Podium } from './Podium.tsx';
+import { cupTitle, endStory, endTitle, outcome, tourStory } from './results.ts';
 import { animate } from './motion.ts';
 import { load, newTour, save } from './save.ts';
 import { choose } from './skip.ts';
@@ -11,7 +13,7 @@ import styles from './styles.module.css';
 
 function instruction(end: number) {
   return [
-    'Tap or drag to aim. Nearest the center scores.',
+    'Tap to aim. Drag down for short shots. Closest scores.',
     'Bend around solid ice or bank off its edge.',
     'Turn on Drive to knock a stone away.',
     'The gold star scores a separate point.',
@@ -69,9 +71,11 @@ export function App() {
   const ready = !flight && human;
   const arena = useMemo(() => rink(match.seed, Math.min(ends - 1, match.end)), [match.seed, match.end]);
   const preview = useMemo(() => !complete && !finished && actor === 1 ? choose(match) : null, [match, complete, finished, actor]);
-  const counting = tally(arena, match.stones).score;
+  const points = tally(arena, match.stones);
+  const counting = points.score;
   const scored = finished ? { ...match, card: [...match.card, counting] } : match;
-  const [you, otter] = totals(scored.card);
+  const total = totals(scored.card);
+  const [you, otter] = total;
   const line = flight?.shot ?? preview ?? shot;
   const lineName = `${line.curl ? (line.curl < 0 ? 'Left bend' : 'Right bend') : 'Straight'} · ${line.drive ? 'Drive' : 'Slide'}`;
   const hint = match.turn < 2 ? instruction(match.end) :
@@ -104,8 +108,9 @@ export function App() {
   function endShot(active: Flight) {
     const next = settle(match, active.result());
     update(next);
-    const [a, b] = tally(arena, next.stones).score;
-    sound.cue(a > b ? 'point' : 'miss', next.turn === throws ? 1 : .3);
+    const score = tally(arena, next.stones).score;
+    if (next.turn === throws) sound.finish(score, false);
+    else sound.cue(score[0] > score[1] ? 'point' : 'miss', .3);
   }
   function slide(line: Shot) {
     sound.cue('slide');
@@ -114,8 +119,9 @@ export function App() {
   }
   function proceed() {
     const next = nextEnd(match);
-    const [a, b] = totals(next.card);
-    sound.cue(next.end === ends ? (a >= b ? 'win' : 'miss') : 'restart');
+    sound.hush();
+    if (next.end === ends) sound.finish(totals(next.card), true);
+    else sound.cue('restart');
     update(next);
   }
   function adjust(curl: number, drive: boolean) {
@@ -123,6 +129,16 @@ export function App() {
     setShot({ ...shot, curl, drive });
     setNote(drive ? 'Drive travels beyond the mark.' : curl ? 'Bends toward your mark on clear ice' : 'Stops at the mark on clear ice');
     sound.cue(drive !== shot.drive ? 'drive' : 'bend');
+  }
+
+  function changeLength(length: number) {
+    setShot({ ...shot, y: shortMark - length });
+    setNote(shot.drive ? 'Drive travels beyond the mark.' : 'On clear ice, the stone stops at the mark.');
+    sound.cue('aim');
+  }
+  function toggleSound() {
+    setMute(!mute);
+    setWarning(save(match, !mute));
   }
 
   function pressSweep() {
@@ -140,8 +156,8 @@ export function App() {
     if (!matrix) return;
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
     setShot(aimAt(p, shot.curl, shot.drive));
-    setNote(p.y > 374 ? 'Aim higher on the rink' : '');
-    sound.cue(p.y > 374 ? 'blocked' : 'aim');
+    setNote(p.y > shortMark ? 'Shortest aim reached.' : '');
+    sound.cue(p.y > shortMark ? 'blocked' : 'aim');
   }
   function begin(e: PointerEvent<SVGSVGElement>) {
     if (!e.isPrimary || e.button !== 0) return;
@@ -211,7 +227,7 @@ export function App() {
       focusIce();
       return;
     }
-    if (!key.startsWith('arrow')) return;
+    if (!key.startsWith('arrow') || e.target instanceof HTMLInputElement) return;
     e.preventDefault();
     focusIce();
     const x = shot.x + (key === 'arrowleft' ? -delta : key === 'arrowright' ? delta : 0);
@@ -253,12 +269,12 @@ export function App() {
     return () => modal?.close();
   }, [paused, complete]);
 
-  const status = complete ? 'Tour complete' : finished ? 'End complete' :
+  const status = complete ? 'Tour complete' : finished ? endTitle[outcome(counting)] :
     actor ? (flight ? 'Otter slides' : 'Otter aims') : flight ? 'Your stone' : 'Your throw';
-  const result = counting[0] === counting[1] ? 'Even end' :
-    counting[0] > counting[1] ? 'You take the end!' : 'Otter takes the end';
+  const standing = match.end === ends - 1 || complete ? cupTitle[outcome(total)] :
+    you === otter ? 'Tour tied' : you > otter ? 'You lead the tour' : 'Otter leads the tour';
   const guidance = actor ? lineName : shot.drive ? 'Drive travels beyond the mark.' : hint;
-  const message = complete ? 'Final standings' : finished ? result : note || guidance;
+  const message = complete ? 'Final standings' : finished ? endStory(points, match) : note || guidance;
   return <div className={styles['root']} data-expanded={expanded} ref={root}
     onPointerDownCapture={() => sound.activate()} onKeyDownCapture={() => sound.activate()}>
     <div className={styles['scene']} data-chapter={Math.floor(match.end / 4)}/>
@@ -276,16 +292,27 @@ export function App() {
       <div className={styles['sheet']}>
         <Ice key={`${match.seed}-${match.end}-${match.turn}`} ref={svg} rink={arena} match={match}
           shot={flight || finished || complete ? null : preview ?? shot} playing={!!flight} actor={actor} onAim={aim} onDown={begin}/>
+        {finished && <Podium score={counting} cup={false}/>}
         {flight && human && <progress className={styles['meter']} aria-label="Sweep time remaining" max={brush} value={brush}/>}
       </div>
       <section className={styles['controls']} aria-label="Throw controls">
         <div className={styles['info']}>
           <strong>{status}</strong>
-          <span>{finished ? 'Points' : 'On ice'} <b>{counting[0]}</b> – <b>{counting[1]}</b></span>
+          {!complete && <span>{!finished && 'On ice '}<b>{counting[0]}</b> – <b>{counting[1]}</b></span>}
         </div>
-        <p className={styles['note']} role="status">{message}</p>
+        <p className={styles['note']} role="status">
+          {finished && <span className={styles['srOnly']}>{status} {counting[0]} to {counting[1]}. {standing} {you} to {otter}. </span>}
+          {message}
+        </p>
         {ready && <>
           <div className={styles['options']}>
+            <label className={styles['length']}>
+              Short
+              <input type="range" min={0} max={shortMark - longMark} value={shortMark - shot.y}
+                aria-label="Shot length" aria-valuetext={`${Math.round((shortMark - shot.y) / (shortMark - longMark) * 100)}% from shortest to longest`}
+                onChange={e => changeLength(e.currentTarget.valueAsNumber)}/>
+              Long
+            </label>
             {[-1, 0, 1].map((value, i) => <button key={i} aria-pressed={shot.curl === value} onClick={() => adjust(value, shot.drive)}>
               {['↰ Left', 'Straight', 'Right ↱'][i]}
             </button>)}
@@ -295,7 +322,8 @@ export function App() {
         </>}
         {!ready && <div className={styles['recap']}>
           {finished || complete ? <>
-            <strong className={styles['label']}>Tour score</strong><b>{you} – {otter}</b>
+            <strong className={styles['label']}>{standing}</strong>
+            <b className={styles['total']}><span>{you}</span> – <span>{otter}</span></b>
           </> : <>
             <strong>{actor ? 'Red stone' : 'In motion'}</strong>
             <b>{lineName}</b>
@@ -311,22 +339,21 @@ export function App() {
         {finished && <button className={styles['action']} onClick={proceed}>{match.end === ends - 1 ? 'See results' : 'Next end'} →</button>}
         <div className={styles['tools']}>
           <button onClick={pause}>Ⅱ Pause</button>
-          <button aria-pressed={!mute} onClick={() => {
-            setMute(!mute);
-            setWarning(save(match, !mute));
-          }}>Sound {mute ? 'off' : 'on'}</button>
+          <button aria-pressed={!mute} onClick={toggleSound}>Sound {mute ? 'off' : 'on'}</button>
           <button onClick={() => { void expand(); }}>{expanded ? 'Exit' : 'Expand'}</button>
         </div>
         {warning && <span role="alert" className={styles['warning']}>{warning}</span>}
       </section>
     </div>
-    <dialog ref={dialog} className={styles['modal']} onCancel={e => { e.preventDefault(); if (!complete) setPaused(false); }}>
-      <h2>{complete ? (you === otter ? 'Shared cup' : you > otter ? 'You win the cup!' : 'Otter wins the cup') : 'Tour paused'}</h2>
-      <div className={styles['result']}><Mascot side={0}/>{you} – {otter}<Mascot side={1}/></div>
+    <dialog ref={dialog} className={styles['modal']} aria-labelledby="floe-dialog-title" onCancel={e => { e.preventDefault(); if (!complete) setPaused(false); }}>
+      <h2 id="floe-dialog-title">{complete ? cupTitle[outcome(total)] : 'Tour paused'}</h2>
+      {complete ? <Podium score={total} cup/> :
+        <div className={styles['result']}><Mascot side={0}/>{you} – {otter}<Mascot side={1}/></div>}
       <Card match={scored}/>
-      <p>{complete ? 'Ten ends played. Retry these rinks or draw a fresh set.' : 'Aim for the rings. Each stone closer than Otter’s best scores one. Drive to hit harder, or sweep while sliding for extra distance.'}</p>
+      <p>{complete ? tourStory(match) : 'Tap to aim. Drag down for shorter shots. Closest to center scores. Drive to hit harder, or sweep while sliding for extra distance.'}</p>
       {!complete && <button className={styles['action']} onClick={() => setPaused(false)}>Resume</button>}
       <div className={styles['tools']}>
+        {complete && <button aria-pressed={!mute} onClick={toggleSound}>Sound {mute ? 'off' : 'on'}</button>}
         <button onClick={() => reset(true)}>Restart tour</button>
         <button onClick={() => reset(false)}>New rinks</button>
       </div>

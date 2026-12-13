@@ -86,8 +86,11 @@ export function tally(r: Rink, stones: Stone[]): Tally {
   return { score, counting, bonus };
 }
 
+export const shortMark = 374;
+export const longMark = 20;
+
 export function aimAt(p: Point, curl = 0, drive = false): Shot {
-  return { x: clamp(Math.round(p.x), 18, 342), y: clamp(Math.round(p.y), 20, 374), curl, drive };
+  return { x: clamp(Math.round(p.x), 18, 342), y: clamp(Math.round(p.y), longMark, shortMark), curl, drive };
 }
 
 // Parameterize the bend by forward distance so its endpoint stays on the marker.

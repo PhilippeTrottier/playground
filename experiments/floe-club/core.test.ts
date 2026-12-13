@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   aimAt, bonusRadius, brush, distance, ends, Flight, fresh, launch, nextEnd,
-  path, radius, random, rings, rink, settle, sideFor, step, tally, throws, totals,
+  longMark, path, radius, random, rings, rink, settle, shortMark, sideFor, step, tally, throws, totals,
 } from './core.ts';
 import type { Rink, Stone } from './core.ts';
 import { choose, play } from './skip.ts';
+import { endStory, outcome, tourStory } from './results.ts';
 import { valid } from './save.ts';
 
 const plain: Rink = { ...rink(1, 0), house: { x: 180, y: 120 } };
@@ -131,4 +132,36 @@ it('projects a coast through snow without advancing play and caps a held sweep',
   const held = new Flight(plain, [], 0, 0, aimAt({ x: 180, y: 210 }));
   while (!held.done) held.tick(true);
   expect(held.swept).toBeCloseTo(brush, 2);
+});
+
+describe('shot length and results', () => {
+  it('leaves a short guard on clear ice without changing the bend or lateral aim', () => {
+    const shot = aimAt({ x: 192, y: launch.y }, -1);
+    const stone = play(plain, fresh(1), shot).result()[0]!;
+    expect(shot).toMatchObject({ x: 192, y: shortMark, curl: -1 });
+    expect(distance(stone, shot)).toBeLessThan(.002);
+    expect(tally(plain, [stone]).counting).toEqual([]);
+    expect(aimAt({ x: 192, y: -1 }, -1).y).toBe(longMark);
+  });
+
+  it('distinguishes a blank end from a tie split between the rings and star', () => {
+    const field = { ...plain, star: { x: 40, y: 120 } };
+    const m = { ...fresh(1), stones: [stone(1, 180), stone(2, 40)] };
+    const split = tally(field, m.stones);
+    expect(outcome(split.score)).toBe('tie');
+    expect(endStory(split, m)).toBe('Otter scored 1 in the rings. You took the star.');
+    expect(endStory(tally(field, []), fresh(1))).toBe('No points this end.');
+  });
+
+  it('uses cumulative scores for the cup even when the final end goes the other way', () => {
+    const m = fresh(3);
+    m.card = [[0, 2], [1, 0]];
+    expect(outcome(totals(m.card))).toBe('loss');
+    expect(tourStory(m)).toBe('Otter’s best end was First light with 2 points.');
+    m.card.push([1, 0]);
+    expect(tourStory(m)).toBe('You drew level on the last end.');
+    m.card.push([0, 1], [2, 0]);
+    expect(outcome(totals(m.card))).toBe('win');
+    expect(tourStory(m)).toBe('You came from behind on the last end.');
+  });
 });

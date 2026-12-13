@@ -40,6 +40,7 @@
 .sheet {
   justify-self: center;
   position: relative;
+  container-type: inline-size;
   width: min(calc((var(--height) - 54px) * .64286), 38vw, 600px);
   min-width: 292px;
   border-radius: 22px;
@@ -72,7 +73,7 @@
   box-shadow: 0 6px 0 #0a274b8f, 0 18px 34px #102b4c44;
 }
 .score, .controls { display: grid; gap: 12px; }
-.controls { grid-template-rows: auto auto minmax(94px, auto) minmax(58px,auto) auto; }
+.controls { grid-template-rows: auto auto minmax(140px, auto) minmax(58px,auto) auto; }
 .controls .tools { grid-row: 5; }
 .recap {
   display: grid;
@@ -84,6 +85,10 @@
   font-size: .85rem;
 }
 .recap b { color: white; font-size: 1.15rem; }
+.recap .label { font-size: 1.05rem; }
+.recap .total { font-size: 1.9rem; }
+.recap .total span:first-child { color: var(--yellow); }
+.recap .total span:last-child { color: #ff8a81; }
 .recap:has(+ .tools) { grid-row: 3 / 5; }
 .team[data-active="true"] .avatar { transform: rotate(-6deg); }
 @media (prefers-reduced-motion: no-preference) {
@@ -136,6 +141,23 @@
 .root button:hover { filter: brightness(1.18); }
 .root button:active { transform: translateY(2px); filter: brightness(.9); }
 .root :focus-visible { outline: 3px solid white; outline-offset: 3px; box-shadow: 0 0 0 8px #235aa4; }
+.length {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  grid-column: 1 / -1;
+  color: #ccf9ff;
+  font-weight: 750;
+  font-size: .88rem;
+}
+.length input {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  height: 40px;
+  cursor: ew-resize;
+  accent-color: var(--yellow);
+}
 .options { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .options [aria-pressed="true"] { color: var(--navy); background: #93efec; border-color: white; }
 .options button:last-child[aria-pressed="true"] { background: #ff997a; }
@@ -197,14 +219,16 @@
   .pips span { width: 7px; }
   .rule { display: none; }
   .sheet {
-    width: min(calc(100% - 14px), calc((var(--height) - 321px) * .64286));
-    min-width: min(161px, 100%);
+    width: min(calc(100% - 14px), calc((var(--height) - 365px) * .64286));
+    min-width: min(151px, 100%);
     margin-bottom: 6px;
     border-radius: 15px;
     box-shadow: 0 0 0 4px white, 0 6px 0 4px #57b8d4;
   }
-  .controls { grid-template-rows: auto auto minmax(44px, auto) minmax(48px, auto) auto; }
+  .controls { grid-template-rows: auto auto minmax(88px, auto) minmax(48px, auto) auto; }
   .recap { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: .8rem; }
+  .recap .label { font-size: .95rem; }
+  .recap .total { font-size: 1.3rem; }
   .recap strong:not(.label) { display: none; }
   .recap b { font-size: .9rem; }
   .info strong { font-size: 1rem; }
@@ -215,7 +239,7 @@
   .controls .tools { grid-row: 5; }
 
   .root .tools button { min-height: 40px; }
-  .layout:has(.warning) .sheet { width: min(calc(100% - 14px), calc((var(--height) - 352px) * .64286)); }
+  .layout:has(.warning) .sheet { width: min(calc(100% - 14px), calc((var(--height) - 396px) * .64286)); }
 }
 @media (max-width: 360px) {
   .team .avatar { display: none; }
@@ -224,12 +248,12 @@
 }
 @media (max-height: 690px) and (max-width: 549px) {
   .root { --height: calc(100dvh - 86px); }
-  .sheet { width: min(calc(100% - 14px), calc((var(--height) - 287px) * .64286)); }
+  .sheet { width: min(calc(100% - 14px), calc((var(--height) - 331px) * .64286)); }
   .score, .controls { padding-block: 2px; gap: 3px; }
   .layout { padding-block: 2px; gap: 9px; }
   .info strong { font-size: .9rem; }
   .options button, .root .action, .root .tools button { min-height: 38px; }
-  .controls { grid-template-rows: auto auto minmax(38px,auto) minmax(42px,auto) auto; }
+  .controls { grid-template-rows: auto auto minmax(82px,auto) minmax(42px,auto) auto; }
 }
 @media (max-height: 610px) and (min-width: 550px) {
   .layout {
@@ -254,11 +278,155 @@
   .rule { display: none; }
   .info strong { font-size: 1rem; }
   .note { font-size: .88rem; }
+  .controls .tools { min-height: 40px; }
+  .recap .total { font-size: 1.3rem; }
   .options { grid-template-columns: 1fr 1fr; gap: 4px; }
-  .controls { grid-template-rows: auto auto minmax(84px,auto) minmax(44px,auto) auto; }
+  .controls { grid-template-rows: auto auto minmax(128px,auto) minmax(44px,auto) auto; }
   .root .action, .options button, .root .tools button { min-height: 40px; }
 }
 @media (max-height: 610px) and (min-width: 550px) and (max-width: 655px) {
   .layout { grid-template-columns: minmax(130px, 1fr) auto minmax(180px, 1.25fr); }
   .team .avatar { display: none; }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.banner, .ceremony {
+  --trim: var(--yellow);
+  --glow: #ffae30;
+  color: white;
+  text-align: center;
+  border-radius: 1em;
+  border: 2px solid var(--trim);
+  box-shadow: 0 4px 0 #1346687a;
+  background: radial-gradient(ellipse at 50% 150%, var(--glow), transparent 53%), var(--navy);
+}
+.root [data-outcome="loss"] { --trim: #ff8278; --glow: #ef4957; }
+.root [data-outcome="tie"] { --trim: #7cfff6; --glow: #31d6cf; }
+.banner {
+  position: absolute;
+  bottom: 3%;
+  left: 4%;
+  width: 92%;
+  padding: 3cqw 2cqw;
+  font-size: 4.4cqw;
+  pointer-events: none;
+}
+.duel {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  line-height: 1.12;
+}
+.duel strong { color: var(--trim); }
+.duel .avatar { width: 21%; }
+.duel [data-happy="false"] { transform: translateY(7%) rotate(-9deg) scale(.83); }
+.points { font-size: 1.95em; font-weight: 850; }
+.points b:first-child { color: var(--yellow); }
+.points b:last-child { color: #ff8a81; }
+.ceremony {
+  margin: 12px 0;
+  padding: 7px 0;
+  position: relative;
+  background: linear-gradient(to top, #061c37 1%, #071a369c 38%, transparent 70%), url('./assets/fjord.svg') center/cover;
+}
+.ceremony .duel { margin-top: -1.1em; }
+.ceremony .avatar { width: 24%; }
+.ceremony .points { font-size: clamp(1.7rem, 9vw, 2.3rem); text-shadow: 0 2px 3px #08162e; }
+.cup { display: block; margin: auto; width: 30%; filter: drop-shadow(0 0 9px #fff9ce); }
+.ceremony::before, .ceremony::after {
+  content: "✦";
+  position: absolute;
+  top: 9%;
+  left: 22%;
+  font-size: 1.6rem;
+  color: white;
+  text-shadow: 0 0 9px white;
+}
+.ceremony::after { left: 72%; top: 22%; }
+.wave { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .award { animation: countPoint .45s backwards; }
+  .wave { animation: spread .55s; }
+  .banner { animation: arrive .52s; }
+  .banner::before, .banner::after {
+    content: "✦";
+    color: var(--trim);
+    font-size: 10cqw;
+    position: absolute;
+    opacity: 0;
+    left: 10%;
+    top: -12%;
+    -webkit-text-stroke: .35cqw var(--navy);
+    text-shadow: -8cqw -8cqw 0 white, 10cqw -5cqw 0 white;
+    animation: stars .85s .44s;
+  }
+  .banner::after { left: auto; right: 10%; }
+  .banner[data-outcome="loss"]::before, .banner[data-outcome="win"]::after { content: none; }
+  @keyframes stars {
+    from { transform: scale(.2); }
+    40% { opacity: 1; }
+    to { transform: translateY(-130%) scale(1.2) rotate(-12deg); }
+  }
+  .duel [data-happy="true"] { animation: leap .74s .28s; }
+  .duel [data-happy="false"] { animation: bow .8s .31s; }
+  .cup { animation: lift 1.18s; }
+  .ceremony::before, .ceremony::after { animation: twinkle .62s .75s 2; }
+  .ceremony .duel [data-happy="true"] { animation-delay: .78s; }
+  @keyframes countPoint {
+    from { transform: scale(0); }
+    45% { transform: scale(1.5); }
+  }
+  @keyframes spread {
+    from { opacity: 1; }
+    to { transform: scale(3); opacity: 0; }
+  }
+  @keyframes arrive {
+    from { opacity: 0; transform: translateY(20%) scale(.8); }
+    65% { transform: translateY(-4%) scale(1.04); }
+  }
+  @keyframes leap {
+    20% { transform: translateY(7%) scale(1.05,.92); }
+    46% { transform: translateY(-26%) rotate(-12deg); }
+    70% { transform: translateY(5%) scale(1.09,.9); }
+    85% { transform: translateY(-6%) rotate(5deg); }
+  }
+  @keyframes bow { 50% { transform: translateY(15%) rotate(-21deg) scale(.8); } }
+  @keyframes lift {
+    from { transform: translateY(30%) scale(.35); opacity: 0; }
+    35% { transform: translateY(-6%) rotate(-12deg); }
+    55% { transform: rotate(9deg); }
+    80% { transform: rotate(-5deg) scale(1.1); }
+  }
+  @keyframes twinkle { 45% { transform: scale(1.5) rotate(45deg); } }
+}
+@media (max-height: 530px) {
+  .modal { padding-block: 8px; }
+  .modal h2 { font-size: 1.25rem; }
+  .ceremony { margin: 4px 0; }
+  .ceremony .cup { width: 16%; }
+  .ceremony .avatar { width: 14%; }
+  .ceremony .duel { margin-top: -6px; }
+  .modal p { font-size: .88rem; margin: 6px 0; }
+}
+
+@media (min-width: 550px) and (max-height: 385px) {
+  .layout { padding-block: 3px; gap: 8px; grid-template-columns: minmax(128px, 220px) auto minmax(214px, 270px); }
+  .controls { gap: 2px; padding: 4px; grid-template-rows: auto auto minmax(78px, auto) minmax(44px, auto) auto; }
+  .options { grid-template-columns: 1fr 1.3fr 1fr 1fr; gap: 2px; }
+  .options button { font-size: .78rem; padding: 2px; }
+  .length input { height: 36px; }
+  .info strong { font-size: .92rem; }
+  .note { font-size: .82rem; }
+  .modal:has(.ceremony) { display: grid; width: min(95vw, 660px); gap: 8px; grid-template-columns: 1fr 1.65fr; padding: 10px; }
+  .modal:has(.ceremony) h2, .modal:has(.ceremony) .tools { grid-column: 1 / -1; }
+  .ceremony { grid-row: 2 / 4; display: grid; align-content: center; }
+  .ceremony .cup { width: 42%; }
+  .ceremony .avatar { width: 25%; }
+  .ceremony .points { font-size: 1.3rem; }
 }
