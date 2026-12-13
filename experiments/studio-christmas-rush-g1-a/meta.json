@@ -1,0 +1,15 @@
+{
+  "slug": "studio-christmas-rush-g1-a",
+  "title": "Christmas Rush",
+  "description": "Skate through Clock Square and send Scrooge’s clerks packing with returning stars. Gather bells and survive until midnight.",
+  "added": "2026-12-12",
+  "thumbnail": "assets/thumbnail.webp",
+  "tags": [
+    "survival",
+    "action",
+    "arcade"
+  ],
+  "devices": [
+    "desktop"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "slug": "studio-christmas-rush-g1-c",
+  "title": "Christmas Rush",
+  "description": "Skate through Scrooge’s paperwork brigade. Loop a gift ribbon around the clerks and keep Christmas alive until midnight.",
+  "added": "2026-12-12",
+  "thumbnail": "assets/thumbnail.png",
+  "tags": [
+    "action",
+    "survival",
+    "arcade"
+  ],
+  "devices": [
+    "desktop"
+  ]
+}
