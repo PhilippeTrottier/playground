@@ -4,6 +4,7 @@ import { duration, nights, open, steam, ticket, type Basket, type Result, type S
 export interface Game {
   shift: Shift;
   history: Result[];
+  best?: Result;
   mode: 'intro' | 'live' | 'pause' | 'report';
 }
 
@@ -15,9 +16,9 @@ export function start(seed: number): Game {
 
 function count(n: number) { return Number.isInteger(n) && n >= 0 && n < 10000; }
 function score(r: Result) {
-  return [r.sold, r.tips, r.express, r.burnt, r.missed, r.coins].every(count)
+  return [r.sold, r.tips, r.express, r.burnt, r.missed, r.lost, r.coins].every(count)
     && r.tips <= r.sold && r.express <= r.sold
-    && r.coins === r.sold * 3 + r.tips * 2 + r.express * 3;
+    && r.lost <= 3 * r.burnt && r.coins + r.lost === r.sold * 3 + r.tips * 2 + r.express * 3;
 }
 
 export function readSave(raw: string | null): Game | null {
@@ -33,6 +34,8 @@ export function readSave(raw: string | null): Game | null {
     const basket = (b: Basket | null) => b === null || (
       count(b.food) && b.food < (s.day ? 3 : 2) && Number.isFinite(b.ready)
       && b.ready >= steam[b.food]! && b.ready <= s.time + steam[b.food]!);
+    if (game.best !== undefined && !score(game.best)) return null;
+    if (s.refill !== null && (!count(s.refill) || s.refill >= (s.day ? 3 : 2) || s.pots.includes(null))) return null;
     if (!Array.isArray(s.pots) || s.pots.length !== 3 || !s.pots.every(basket)
       || !basket(s.plate) || (s.plate && s.plate.ready > s.time)) return null;
     if (!Array.isArray(s.orders) || s.orders.length !== 4 || new Set(s.orders.map(o => o.id)).size !== 4) return null;

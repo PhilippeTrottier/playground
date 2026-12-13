@@ -2,7 +2,7 @@ import type { Reaction } from './core.ts';
 
 type Cue = Reaction['kind'] | 'start' | 'stamp' | 'loss' | 'win';
 const notes: Record<Cue, number[]> = {
-  fill: [245, 330], lift: [415, 622], serve: [740, 990, 1245],
+  queue: [294, 440, 392], fill: [245, 330], lift: [415, 622], serve: [740, 990, 1245],
   ready: [990], burn: [164, 106], miss: [370, 277], discard: [196, 146],
   block: [128], start: [392, 494, 587], stamp: [523, 659, 784, 1046],
   loss: [494, 392, 330, 293], win: [523, 659, 784, 988, 1046, 1319, 1568],

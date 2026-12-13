@@ -53,6 +53,34 @@ describe('the night shift', () => {
     expect(act(s, { kind: 'fill', food }).kind).toBe('block');
   });
 
+  it('queues one refill, lets it change and starts it only when space opens', () => {
+    const s = open(768, 2);
+    for (const food of [0, 1, 2]) act(s, { kind: 'fill', food });
+    act(s, { kind: 'fill', food: 0 });
+    expect(s.refill).toBe(0);
+    expect(act(s, { kind: 'fill', food: 0 }).kind).toBe('queue');
+    expect(s.refill).toBeNull();
+    for (const food of [1, 2]) act(s, { kind: 'fill', food });
+    expect(s.refill).toBe(2);
+    advance(s, 6);
+    expect(act(s, { kind: 'lift', pot: 0 }).reload).toBe(2);
+    expect(s.pots[0]).toEqual({ food: 2, ready: 16 });
+    expect(s.refill).toBeNull();
+  });
+
+  it('charges once at burning, with a zero floor and a recoverable steamer', () => {
+    const s = open(42, 6);
+    s.coins = 5;
+    for (const food of [0, 0, 0, 1]) act(s, { kind: 'fill', food });
+    advance(s, 12);
+    expect(s.coins).toBe(0);
+    advance(s, .2);
+    expect(s.lost).toBe(5);
+    expect(s.burnt).toBe(3);
+    act(s, { kind: 'lift', pot: 2 });
+    expect(s.pots[2]?.food).toBe(1);
+  });
+
   it('preserves a live order on reload and rejects damaged counters', () => {
     const game = start(95);
     game.mode = 'live';
