@@ -18,12 +18,15 @@ interface Page {
   values: readonly number[];
   notes: readonly number[];
 }
-export interface Game extends Page {
+interface Edit extends Page {
   selected: number;
   direction: Direction;
+}
+export interface Game extends Edit {
   pencil: boolean;
   wholeSum: boolean;
-  history: readonly Page[];
+  history: readonly Edit[];
+  undone: readonly number[];
   revision: number;
   notice: string;
 }
@@ -117,21 +120,24 @@ export function createGame(puzzle: Puzzle): Game {
   return {
     values: puzzle.solution.map(() => 0), notes: puzzle.solution.map(() => 0),
     selected: puzzle.solution.findIndex(Boolean), direction: 'across', pencil: false, wholeSum: false,
-    history: [], revision: 0, notice: '',
+    history: [], undone: [], revision: 0, notice: '',
   };
 }
 
 function commit(game: Game, values: readonly number[], notes: readonly number[], notice = ''): Game {
   return {
     ...game, values, notes, notice, revision: game.revision + 1,
-    history: [...game.history.slice(-299), { values: game.values, notes: game.notes }],
+    undone: [],
+    history: [...game.history.slice(-299), {
+      values: game.values, notes: game.notes, selected: game.selected, direction: game.direction,
+    }],
   };
 }
 
 export function act(puzzle: Puzzle, game: Game, action: Action): Game {
   if (action.type === 'select') {
     if (!Number.isInteger(action.cell) || !puzzle.solution[action.cell]) return game;
-    return { ...game, selected: action.cell, direction: action.direction ?? game.direction, wholeSum: false, notice: '' };
+    return { ...game, selected: action.cell, direction: action.direction ?? game.direction, wholeSum: false, undone: [], notice: '' };
   }
   if (action.type === 'move') {
     if (![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([x, y]) => x === action.dx && y === action.dy)) return game;
@@ -139,23 +145,32 @@ export function act(puzzle: Puzzle, game: Game, action: Action): Game {
     let y = Math.floor(game.selected / puzzle.width) + action.dy;
     while (x >= 0 && x < puzzle.width && y >= 0 && y < puzzle.height) {
       const cell = y * puzzle.width + x;
-      if (puzzle.solution[cell]) return { ...game, selected: cell, direction: action.dx ? 'across' : 'down', wholeSum: false, notice: '' };
+      if (puzzle.solution[cell]) return { ...game, selected: cell, direction: action.dx ? 'across' : 'down', wholeSum: false, undone: [], notice: '' };
       x += action.dx;
       y += action.dy;
     }
     return game;
   }
-  if (action.type === 'pencil') return { ...game, pencil: !game.pencil, wholeSum: false, notice: game.pencil ? 'Ink mode. Digits fill a square.' : 'Pencil mode. Tap digits to mark this square.' };
+  if (action.type === 'pencil') return { ...game, pencil: !game.pencil, wholeSum: false, undone: [], notice: game.pencil ? 'Ink mode. Digits fill a square.' : 'Pencil mode. Tap digits to mark this square.' };
   if (action.type === 'wholeSum') {
     if (!game.pencil || emptySumCells(puzzle, game).length < 2) return game;
-    return { ...game, wholeSum: !game.wholeSum, notice: '' };
+    return { ...game, wholeSum: !game.wholeSum, undone: [], notice: '' };
   }
   if (action.type === 'restart') return { ...createGame(puzzle), revision: game.revision + 1, notice: 'Fresh page. All entries and notes cleared.' };
   if (action.type === 'undo') {
     const previous = game.history.at(-1);
     if (!previous) return game;
-    const next = { ...game, ...previous, history: game.history.slice(0, -1), revision: game.revision + 1, notice: 'Last edit undone.' };
-    if (next.wholeSum && emptySumCells(puzzle, next).length < 2) next.wholeSum = false;
+    const undone = previous.values.flatMap((value, index) =>
+      value !== game.values[index] || previous.notes[index] !== game.notes[index] ? [index] : []);
+    const next = {
+      ...game, ...previous, undone, history: game.history.slice(0, -1), revision: game.revision + 1,
+      notice: undone.length > 1 ? `Undid notes in ${undone.length} squares.` : 'Last edit undone.',
+    };
+    // Never silently arm a different whole sum when going back through history.
+    if (next.wholeSum && (next.selected !== game.selected || next.direction !== game.direction || emptySumCells(puzzle, next).length < 2)) {
+      next.wholeSum = false;
+    }
+    if (!next.wholeSum) next.selected = undone[0] ?? previous.selected;
     return next;
   }
   if (isComplete(puzzle, game)) return game;

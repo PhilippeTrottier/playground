@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { updateQuery, useQueryString } from '../../src/shared/query-state.ts';
-import { act, cellRuns, conflicts, createGame, emptySumCells, isComplete, noteState, runProblem } from './core.ts';
+import { act, cellRuns, conflicts, emptySumCells, isComplete, noteState, runProblem } from './core.ts';
 import type { Action, Game, Run } from './core.ts';
+import { pageLimit, readBook, resume, savePage } from './book.ts';
 import { PocketAudio } from './audio.ts';
 import type { Sound } from './audio.ts';
 import type { GeneratedPage } from './generator.ts';
@@ -38,6 +39,8 @@ export function App() {
   const [fallbackSeed] = useState(randomSeed);
   const request = parseRequest(query, fallbackSeed);
   const { key, seed, difficulty, size } = request;
+  const [book] = useState(readBook);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [sessions, setSessions] = useState<Record<string, Session>>({});
   const [failure, setFailure] = useState<{ key: string; message: string }>();
   const [soundOn, setSoundOn] = useState(false);
@@ -54,7 +57,8 @@ export function App() {
       if (!alive) return;
       if ('page' in event.data) {
         const page = event.data.page;
-        setSessions((current) => ({ ...current, [key]: { ...page, game: createGame(page.puzzle) } }));
+        const game = resume(page, book.find(mark => mark.key === key));
+        setSessions((current) => ({ ...current, [key]: { ...page, game } }));
       } else setFailure({ key, message: event.data.error });
     };
     worker.onerror = () => {
@@ -62,7 +66,7 @@ export function App() {
     };
     worker.postMessage({ seed, difficulty, size });
     return () => { alive = false; worker.terminate(); };
-  }, [key, seed, difficulty, size, sessions]);
+  }, [key, seed, difficulty, size, sessions, book]);
 
   useEffect(() => {
     const player = audio.current;
@@ -90,13 +94,29 @@ export function App() {
     audio.current.play('turn');
     updateQuery({ seed: String(randomSeed()), level, size: pageSize === 'large' ? pageSize : null }, 'push');
   }
+  function changeGame(game: Game) {
+    if (!session || session.game === game) return;
+    if (game.revision !== session.game.revision) {
+      setSaveFailed(!savePage(request, session.puzzle, game));
+    }
+    setSessions(current => ({ ...current, [key]: { ...session, game } }));
+  }
+  const pages = new Map(book.map(mark => [mark.key, {
+    seed: mark.seed, size: mark.size, difficulty: mark.difficulty, complete: mark.complete, filled: mark.filled, total: mark.total,
+  }]));
+  for (const [pageKey, page] of Object.entries(sessions)) {
+    pages.set(pageKey, {
+      seed: page.seed, size: page.size, difficulty: page.difficulty,
+      complete: isComplete(page.puzzle, page.game), filled: page.game.values.filter(Boolean).length, total: page.logic.squares,
+    });
+  }
   function choosePage(nextKey: string) {
-    const page = sessions[nextKey];
+    const page = pages.get(nextKey);
     if (page) updateQuery({ seed: String(page.seed), level: page.difficulty, size: page.size === 'large' ? page.size : null }, 'push');
   }
-  const completed = Object.values(sessions).filter((page) => isComplete(page.puzzle, page.game)).length;
+  const entries = [...pages];
+  const completed = entries.filter(([, page]) => page.complete).length;
   const error = failure?.key === key ? failure.message : '';
-  const entries = Object.entries(sessions);
   const number = entries.findIndex(([entryKey]) => entryKey === key) + 1;
 
   return (
@@ -106,8 +126,13 @@ export function App() {
           <div className={styles['pagePicker']}>
             <label htmlFor="kakuro-page">OPEN BOOK <span> / {completed} complete</span></label>
             <select id="kakuro-page" aria-label="Open page" value={key} onChange={(event) => choosePage(event.target.value)}>
-              {!session && <option value={key}>Preparing a page…</option>}
-              {entries.map(([entryKey, page], index) => <option key={entryKey} value={entryKey}>{String(index + 1).padStart(2, '0')} · {levelLabel(page.difficulty)}{page.size === 'large' ? ' · 9×9' : ''}{isComplete(page.puzzle, page.game) ? ' ✓' : ''}</option>)}
+              {!pages.has(key) && <option value={key}>Preparing a page…</option>}
+              {entries.map(([entryKey, page], index) => (
+                <option key={entryKey} value={entryKey}>
+                  {String(index + 1).padStart(2, '0')} · {levelLabel(page.difficulty)}{page.size === 'large' ? ' 9×9' : ''}
+                  {page.complete ? ' ✓' : page.filled ? ` · ${page.filled}/${page.total}` : ''}
+                </option>
+              ))}
             </select>
           </div>
           <button type="button" className={styles['soundButton']} aria-label={soundOn ? 'Mute sound' : 'Enable sound'} aria-pressed={soundOn} onClick={() => { void toggleSound(); }}>
@@ -126,9 +151,13 @@ export function App() {
           <p>{levelDescription[difficulty]}</p>
           <button type="button" className={styles['newButton']} onClick={() => newPage()}><Icon name="new" />New page</button>
         </div>
-        {session ? <PuzzleDesk key={key} session={session} number={number} onSound={(sound) => audio.current.play(sound)} onNew={() => newPage()} onChange={(game) => setSessions((current) => ({ ...current, [key]: { ...session, game } }))} /> :
+        {session ? <PuzzleDesk key={key} session={session} number={number} onSound={(sound) => audio.current.play(sound)} onNew={() => newPage()} onChange={changeGame} /> :
           <div className={styles['loading']} role="status" aria-live="polite"><span className={styles['loadingMark']} aria-hidden="true">✦</span><strong>{error ? 'Page unavailable' : 'Preparing your sums…'}</strong><p>{error || 'Checking a unique solution and logical deductions.'}</p></div>}
-        <div className={styles['bookFooter']}><span>Open pages keep entries until reload.</span><span>Share the URL for this blank puzzle.</span></div>
+        <div className={styles['bookFooter']}>
+          {saveFailed ? <span role="alert">Couldn’t save. Reloading may lose changes.</span>
+            : <span>This tab keeps the last {pageLimit} edited pages through reloads.</span>}
+          <span>Links share the blank puzzle.</span>
+        </div>
       </div>
     </div>
   );
@@ -181,9 +210,9 @@ function PuzzleDesk({ session, number, onChange, onSound, onNew }: { session: Se
       else if (action.type === 'digit') onSound(game.wholeSum ? 'markSum' : game.pencil ? 'note' : 'write');
       else onSound(action.type === 'restart' ? 'turn' : action.type === 'undo' ? 'undo' : 'erase');
     } else if (action.type === 'pencil' || action.type === 'wholeSum') onSound('note');
-    if (focus) {
+    if (focus || action.type === 'undo') {
       const button = squareButtons.current.get(next.selected);
-      button?.focus({ preventScroll: true });
+      if (focus || !next.history.length) button?.focus({ preventScroll: true });
       button?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   }
@@ -260,14 +289,15 @@ function PuzzleDesk({ session, number, onChange, onSound, onNew }: { session: Se
                 const cellClues = cellRuns(puzzle, cell);
                 const selected = cell === game.selected;
                 const grouped = game.wholeSum && targets.includes(cell);
+                const undone = game.undone.includes(cell);
                 const inActive = activeRun.cells.includes(cell);
                 const crossing = !inActive && runs.some((run) => run.cells.includes(cell));
                 const noteDigits = selected ? selectedNotes : notesAt(game, cell);
-                const label = `Row ${Math.floor(cell / puzzle.width)}, column ${cell % puzzle.width}, ${game.values[cell] || 'empty'}${noteDigits.length ? `, notes ${noteDigits.join(', ')}` : ''}. ${cellClues.map((run) => `${run.direction} ${run.target} in ${run.cells.length} squares`).join('. ')}${bad.has(cell) ? '. Sum conflict' : ''}`;
+                const label = `Row ${Math.floor(cell / puzzle.width)}, column ${cell % puzzle.width}, ${game.values[cell] || 'empty'}${noteDigits.length ? `, notes ${noteDigits.join(', ')}` : ''}. ${cellClues.map((run) => `${run.direction} ${run.target} in ${run.cells.length} squares`).join('. ')}${bad.has(cell) ? '. Sum conflict' : ''}${undone ? '. Edit undone' : ''}`;
                 return (
                   <button type="button" key={cell}
                     ref={(element) => { if (element) squareButtons.current.set(cell, element); else squareButtons.current.delete(cell); }}
-                    className={`${styles['square']} ${selected && !game.wholeSum ? styles['selected'] : ''} ${inActive ? styles['inRun'] : ''} ${crossing ? styles['crossing'] : ''} ${bad.has(cell) ? styles['conflict'] : ''} ${grouped ? styles['grouped'] : ''}`}
+                    className={`${styles['square']} ${selected && !game.wholeSum ? styles['selected'] : ''} ${inActive ? styles['inRun'] : ''} ${crossing ? styles['crossing'] : ''} ${bad.has(cell) ? styles['conflict'] : ''} ${grouped ? styles['grouped'] : ''} ${undone ? styles['undone'] : ''}`}
                     aria-label={grouped ? `${label}. Marking whole sum` : label} aria-pressed={game.wholeSum ? grouped : selected} tabIndex={selected ? 0 : -1}
                     onClick={() => dispatch({ type: 'select', cell, direction: selected && !game.wholeSum ? (game.direction === 'across' ? 'down' : 'across') : game.direction })}>
                     {game.values[cell] ? <span className={styles['digit']} key={game.values[cell]}>{game.values[cell]}</span> : <span className={styles['notes']} aria-hidden="true">{digits.map((value) => <span key={value}>{noteDigits.includes(value) ? value : ''}</span>)}</span>}

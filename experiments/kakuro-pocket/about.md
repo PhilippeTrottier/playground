@@ -10,8 +10,10 @@ In **Pencil** mode, tap a digit to add or remove a note. Checked keys show your 
 
 To pencil the same digits into two or more empty squares, choose the sum card and tap **Whole sum** or press **S**. The outlined squares share the keypad. A dash means some squares have that note. Tap to add it to the rest. A check means all have it. Tap to remove it from all. **Erase** clears the outlined notes and leaves ink alone. Choose a square or press Escape to return to one square.
 
-Use arrow keys to move, **N** for pencil mode, Delete/Backspace to erase, and Ctrl/⌘ Z to undo. **Undo** reverses one edit, including a whole-sum edit. **Clear** asks before removing the current page's entries and notes.
+Use arrow keys to move, **N** for pencil mode, Delete/Backspace to erase, and Ctrl/⌘ Z to undo. **Undo** returns to the last edit. A dashed border marks each square it changed, including notes edited together. **Clear** asks before removing the current page's entries and notes.
 
-The **Open page** menu retains your generated pages and entries for this tab's session. Browser back/forward revisits page URLs. Share a URL to share its blank puzzle, size and difficulty. Reloading or closing the page clears entries and the open book; there is no saved game. All generation and play stay on your device.
+Use **Open page** to return to a puzzle. The menu shows how many squares you’ve filled and a check for each finished page. Browser back and forward also revisit puzzles.
+
+With tab storage available, the last 12 edited pages survive a reload, including ink, notes and up to 30 undo steps per page. You return to the position and tool at your last edit. Page numbers may change after reload. **Clear** removes that page’s saved progress. Keep this tab open to retain your book. Sharing the URL sends only the blank puzzle, size and difficulty. All generation and play stay on your device.
 
 Sound starts off. Enable it for soft entry, note, correction, completed-sum, and completion tones; mute at any time. Hiding the tab mutes it. Motion respects reduced-motion preferences. Desktop keyboards and phone touch controls are supported.
