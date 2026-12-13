@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { course, tracks, type Course } from './course.ts';
-import { dt, launch, order, points, result, standings, start, steer, tick, type Cue } from './core.ts';
+import { dt, landing, launch, order, points, result, standings, start, steer, tick, type Cue } from './core.ts';
 import { decode, stageOf, type Run } from './save.ts';
 import { trackTest, trial } from './trials.ts';
 
@@ -64,6 +64,32 @@ describe('racing lines', () => {
     expect(decode(JSON.stringify(run))).toBeNull();
     expect(decode('null')).toBeNull();
     expect(decode('{')).toBeNull();
+  });
+  it('forecasts a natural landing and awards a touchdown on a nearby leaf', () => {
+    const race = start(), me = race.riders[0]!;
+    const forecast = landing(me);
+    const track: Course = { ...course(2, 1), rows: [
+      { d: forecast + 3, items: [{ kind: 'leaf', lane: 0 }] },
+    ] };
+    launch(me);
+    const cues: Cue[] = [];
+    while (me.air > 0) tick(track, race, cue => cues.push(cue));
+    expect(Math.abs(me.d - forecast)).toBeLessThan(1);
+    while (!me.row) tick(track, race, cue => cues.push(cue));
+    expect(cues).toEqual(['land', 'skip']);
+    expect(me.charges).toBe(1);
+    expect(me.skips).toBe(1);
+    expect(me.rush).toBeGreaterThan(2);
+  });
+  it('keeps quarter splits and a previous attempt when reloading a retry', () => {
+    const track = course(2318, 0), race = start();
+    while (!race.riders[0]!.finish) tick(track, race);
+    expect(race.splits).toHaveLength(4);
+    expect(race.splits[3]).toBe(race.riders[0]!.finish);
+    const retry: Run = { seed: 2318, results: [], race: start(), best: race.splits, version: 1, sound: true };
+    expect(decode(JSON.stringify(retry))?.best).toEqual(race.splits);
+    retry.best = [1, 2];
+    expect(decode(JSON.stringify(retry))).toBeNull();
   });
   it('settles points ties with combined time', () => {
     const sample = result(course(9, 0), start());

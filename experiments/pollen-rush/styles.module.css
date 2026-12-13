@@ -152,3 +152,48 @@
   .trophy { animation: none; }
   .root button:active { transform: none; }
 }
+
+
+.ready small { display: block; margin: -.3rem 0 .8rem; color: #fff1aa; }
+.gap {
+  position: absolute;
+  top: 3.7rem;
+  background: #241d3bce;
+  border-radius: 1rem;
+  padding: .24rem .8rem;
+  font-size: .86rem;
+  pointer-events: none;
+}
+@media(max-height: 530px) and (min-width: 540px) {
+  .gap { top: .3rem; left: .3rem; font-size: .69rem; padding: .25rem; max-width: 18%; }
+  .ready small { margin: .2rem 0 .4rem; }
+  .ready button { min-height: 2.42rem; }
+}
+@media(max-width: 420px) {
+  .ready .actions button { min-width: 0; padding: .35rem .7rem; }
+}
+
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.confetti i {
+  position: absolute;
+  top: -2rem;
+  height: 1.12rem;
+  width: .54rem;
+  animation: flutter 1.95s ease-in both;
+}
+.results { animation: podium .3s ease-out; }
+@keyframes flutter {
+  0% { transform: rotate(0); }
+  100% { transform: translate(2rem, 110vh) rotate(760deg); }
+}
+@keyframes podium { from { transform: translateY(2rem); opacity: .5; } }
+@media(prefers-reduced-motion: reduce) {
+  .confetti { display: none; }
+  .results { animation: none; }
+}

@@ -20,6 +20,8 @@ export interface Rider {
   speed: number;
   charges: number;
   air: number;
+  touchdown: number;
+  skips: number;
   rush: number;
   stun: number;
   row: number;
@@ -31,14 +33,14 @@ export interface Rider {
   hoops: number;
   leaves: number;
 }
-export interface Race { time: number; riders: Rider[] }
-export interface Result { times: number[]; hits: number; flights: number; pickups: number; hoops: number; leaves: number }
-export type Cue = 'steer' | 'edge' | 'launch' | 'empty' | 'flying' | 'land' | 'pollen' | 'full' | 'burr' | 'leaf' | 'hoop' | 'snail' | 'clear';
+export interface Race { time: number; riders: Rider[]; splits: number[] }
+export interface Result { times: number[]; hits: number; flights: number; pickups: number; hoops: number; leaves: number; skips: number }
+export type Cue = 'steer' | 'edge' | 'launch' | 'empty' | 'flying' | 'land' | 'skip' | 'pollen' | 'full' | 'burr' | 'leaf' | 'hoop' | 'snail' | 'clear';
 export type Signal = (cue: Cue) => void;
 
 export function start(): Race {
-  return { time: 0, riders: [0, -1, 1, -2, 2].map(x => ({
-    x, lane: x, d: 0, speed: 16, air: 0, charges: 1, rush: 0, row: 0, stun: 0, plan: -1, finish: 0,
+  return { time: 0, splits: [], riders: [0, -1, 1, -2, 2].map(x => ({
+    x, lane: x, d: 0, speed: 16, air: 0, touchdown: 0, skips: 0, charges: 1, rush: 0, row: 0, stun: 0, plan: -1, finish: 0,
     hits: 0, flights: 0, pickups: 0, hoops: 0, leaves: 0,
   })) };
 }
@@ -54,6 +56,7 @@ export function launch(rider: Rider): Cue {
   if (!rider.charges) return 'empty';
   rider.charges--;
   rider.flights++;
+  rider.touchdown = 0;
   rider.air = flight;
   rider.stun = 0;
   return 'launch';
@@ -73,6 +76,7 @@ function cross(rider: Rider, row: Row, time: number): Cue | undefined {
   }
   if (danger) {
     rider.hits++;
+    rider.touchdown = 0;
     rider.speed = 7;
     rider.stun = 1.4;
     rider.rush = 0;
@@ -80,6 +84,12 @@ function cross(rider: Rider, row: Row, time: number): Cue | undefined {
   }
   if (near.some(item => item.kind === 'leaf')) {
     rider.leaves++;
+    if (rider.touchdown > 0) {
+      rider.skips++;
+      rider.rush = 2.25;
+      rider.charges = Math.min(2, rider.charges + 1);
+      return 'skip';
+    }
     rider.rush = 1.45;
     rider.stun = 0;
     return 'leaf';
@@ -96,8 +106,8 @@ function cross(rider: Rider, row: Row, time: number): Cue | undefined {
   return undefined;
 }
 
-// Rivals make one decision per visible row; their preferred lines and
-// reaction rates rotate each race. No catch-up or player-dependent speed.
+// Rivals make one decision per visible row; each keeps a preferred
+// line and improves over the cup. No catch-up or player-dependent speed.
 function pilot(track: Course, race: Race, rider: Rider, id: number) {
   const row = track.rows[rider.row];
   if (!row) {
@@ -106,17 +116,30 @@ function pilot(track: Course, race: Race, rider: Rider, id: number) {
   }
   const gap = row.d - rider.d;
   if (gap > 25 || rider.plan === rider.row) return;
-  const style = (id - 1 + track.stage + track.seed) % 4;
+  const style = (id - 1 + track.seed) % 4;
   const roll = (Math.imul(rider.row + 41 * id + track.seed, 2654435761) >>> 0) / 4294967296;
   const air = row.items.find(item => item.kind === 'hoop');
   const ground = row.items.find(item => item.kind === 'pollen' || item.kind === 'leaf')!;
   const blocked = row.items.some(item => (item.kind === 'burr' || item.kind === 'snail') && Math.abs(rider.lane - laneAt(item, race.time + gap / rider.speed)) < .6);
-  if (roll < [.72, .55, .39, .2][style]! + track.stage * .025) {
+  if (roll < [.71, .55, .36, .13][style]! + track.stage * .032) {
     const hoop = air && (rider.charges || rider.air > 1) && style !== 1;
     steer(rider, hoop ? air.lane : ground.lane);
-    if (hoop || (rider.charges === 2 && roll < .45)) launch(rider);
+    if (hoop || (rider.charges === 2 && (style === 0 || roll < .45))) launch(rider);
   } else if (blocked && roll < .91) launch(rider);
   rider.plan = rider.row;
+}
+
+// Predict the natural landing in metres. Subsequent hoop boosts can move
+// it forward, so the projection follows changes in speed and rush time.
+export function landing(rider: Rider) {
+  let distance = 0, speed = rider.speed;
+  const duration = rider.air || flight;
+  for (let i = 0; i * dt < duration; i++) {
+    const target = rider.rush > i * dt ? 37 : 31;
+    speed += clamp(target - speed, -36 * dt, 42 * dt);
+    distance += speed * dt;
+  }
+  return distance;
 }
 
 export function tick(track: Course, race: Race, signal?: Signal) {
@@ -134,10 +157,16 @@ export function tick(track: Course, race: Race, signal?: Signal) {
       if (!id && cue) signal?.(cue);
       rider.row++;
     }
-    if (!id && rider.air > 0 && rider.air <= dt) signal?.('land');
+    rider.touchdown = Math.max(0, rider.touchdown - dt);
+    if (rider.air > 0 && rider.air <= dt) {
+      rider.touchdown = .44;
+      if (!id) signal?.('land');
+    }
     rider.air = Math.max(0, rider.air - dt);
     rider.rush = Math.max(0, rider.rush - dt);
     rider.stun = Math.max(0, rider.stun - dt);
+    const mark = track.length * (race.splits.length + 1) / 4;
+    if (!id && rider.d >= mark) race.splits.push(race.time - (rider.d - mark) / rider.speed);
     if (rider.d >= track.length) rider.finish = race.time - (rider.d - track.length) / rider.speed;
   }
 }
@@ -148,8 +177,8 @@ export function order(times: number[]) {
 export function result(track: Course, race: Race): Result {
   const copy = structuredClone(race);
   while (copy.riders.some(r => !r.finish)) tick(track, copy);
-  const { hits, flights, pickups, hoops, leaves } = copy.riders[0]!;
-  return { times: copy.riders.map(r => r.finish), hits, flights, pickups, hoops, leaves };
+  const { hits, flights, pickups, hoops, leaves, skips } = copy.riders[0]!;
+  return { times: copy.riders.map(r => r.finish), hits, flights, pickups, hoops, leaves, skips };
 }
 
 export function standings(results: Result[]) {

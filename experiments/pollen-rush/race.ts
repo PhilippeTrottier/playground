@@ -8,7 +8,7 @@ import { Sound } from './sound.ts';
 const messages: Record<Cue, string> = {
   steer: '', edge: 'Edge of the track', empty: 'Collect gold pollen first', flying: 'Already in flight',
   launch: 'Wings out!', pollen: '+1 flight', full: 'Full pollen · speed up!', burr: 'Burr! Fly to recover',
-  snail: 'Snail! Slowed down', leaf: 'Leaf boost!', hoop: 'Hoop! +1 flight', clear: 'Clear!', land: 'Landed',
+  snail: 'Snail! Slowed down', leaf: 'Leaf boost!', hoop: 'Hoop! +1 flight', clear: 'Clear!', land: '', skip: 'Touchdown! +1 flight',
 };
 type Mode = 'ready' | 'running' | 'paused' | 'finished' | 'confirm';
 export type Snapshot = ReturnType<Game['inspect']>;
@@ -17,6 +17,7 @@ export class Game {
   private run: Run;
   private track;
   private mode: Mode;
+  private practice = false;
   private previous: Mode = 'ready';
   private warning: string;
   private sound = new Sound();
@@ -46,18 +47,28 @@ export class Game {
   inspect() {
     const r = this.run.race;
     const me = this.me;
+    const index = r.splits.length - 1;
+    const split = r.splits[index];
+    const best = this.run.best?.[index];
+    const rival = r.riders.slice(1).sort((a, b) => Math.abs(a.d - me.d) - Math.abs(b.d - me.d))[0]!;
+    const gap = Math.round(me.d - rival.d);
+    const comparison = split && r.time - split < 4 ? (best ?
+      Math.abs(best - split).toFixed(2) + 's ' + (best >= split ? 'faster' : 'slower') + ' than best' :
+      (index + 1) * 25 + '% · ' + clock(split)) : '';
     return {
       mode: this.mode, sound: this.run.sound, warning: this.warning, stage: this.track.stage,
+      training: this.practice, gap, rival: r.riders.indexOf(rival), comparison, best: this.run.best?.[3],
       seed: this.run.seed, results: this.run.results, progress: me.d / this.track.length, charges: me.charges,
       air: me.air / flight, speed: Math.round(me.speed), place: places[rank(r)]!, clock: clock(r.time),
       lane: me.lane, held: this.held, remaining: Math.max(0, Math.ceil(this.track.length - me.d)),
       positions: r.riders.map(b => Math.min(1, b.d / this.track.length)),
-      message: r.time < this.until ? this.message : me.air ? 'Flying' : me.rush ? 'Speed boost' : '',
+      message: r.time < this.until ? this.message : me.rush ? 'Speed boost' : '',
     };
   }
 
   private update() { this.show(this.inspect()); }
   private store() {
+    if (this.practice) return;
     if (!save(this.run)) this.warning = 'Storage unavailable. Progress stays in this tab.';
     else if (this.warning) this.warning = '';
     this.savedAt = this.run.race.time;
@@ -66,12 +77,12 @@ export class Game {
   private signal = (cue: Cue) => {
     const time = this.run.race.time;
     if (this.run.sound) this.sound.play(cue);
-    if (['launch', 'burr', 'snail', 'pollen', 'full', 'hoop', 'leaf'].includes(cue)) {
+    if (['launch', 'burr', 'snail', 'pollen', 'full', 'hoop', 'leaf', 'skip'].includes(cue)) {
       this.flash = { time, cue, lane: this.me.x };
     }
-    if (cue === 'steer' || (cue === 'land' && time < this.until)) return;
+    if (cue === 'steer' || cue === 'land') return;
     this.message = cue === 'burr' && !this.me.charges ? 'Burr! Slowed down' : messages[cue];
-    this.until = time + (cue === 'land' ? .35 : .95);
+    this.until = time + .95;
   };
 
   private paint() {
@@ -98,6 +109,10 @@ export class Game {
       this.carry -= dt;
     }
     this.paint();
+    if (this.practice && race.time >= 18) {
+      this.pause();
+      return;
+    }
     if (this.me.finish) {
       const score = result(this.track, race);
       this.run.results = [...this.run.results, score];
@@ -121,6 +136,13 @@ export class Game {
     this.raf = requestAnimationFrame(this.frame);
   };
 
+  train = () => {
+    if (this.mode !== 'ready') return;
+    this.practice = true;
+    this.track = course(this.run.seed ^ 751, this.track.stage);
+    this.begin();
+  };
+
   begin = () => {
     if (this.mode !== 'paused' && this.mode !== 'ready') return;
     this.mode = 'running';
@@ -135,7 +157,15 @@ export class Game {
     if (this.mode !== 'running') return;
     cancelAnimationFrame(this.raf);
     this.held = 0;
-    this.mode = 'paused';
+    this.mode = this.practice ? 'ready' : 'paused';
+    if (this.practice) {
+      this.practice = false;
+      this.track = course(this.run.seed, this.track.stage);
+      this.run.race = start();
+      this.flash = null;
+      this.until = 0;
+      this.paint();
+    }
     this.sound.quiet();
     this.store();
     this.update();
@@ -160,10 +190,13 @@ export class Game {
     this.pause();
     this.sound.quiet();
     if (action === 'new') this.run = fresh(this.run.sound);
-    if (action === 'retry') this.run.results = this.run.results.slice(0, this.track.stage);
+    if (action === 'retry') {
+      if (this.me.finish && this.me.finish < (this.run.best?.[3] ?? Infinity)) this.run.best = [...this.run.race.splits];
+      this.run.results = this.run.results.slice(0, this.track.stage);
+    } else delete this.run.best;
     this.run.race = start();
     this.track = course(this.run.seed, this.run.results.length);
-    this.pictures = sprites(tracks[this.track.stage]!.bloom);
+    this.pictures = sprites(tracks[this.track.stage]!.bloom, this.track.stage);
     this.mode = 'ready';
     this.flash = null;
     this.until = 0;
@@ -232,7 +265,7 @@ export class Game {
       this.update();
       return;
     }
-    this.pictures = sprites(tracks[this.track.stage]!.bloom);
+    this.pictures = sprites(tracks[this.track.stage]!.bloom, this.track.stage);
     this.reduced = reduced.matches;
     const resize = () => {
       const box = canvas.getBoundingClientRect();

@@ -146,7 +146,54 @@ function mushroom(c: Pen) {
   oval(c, 28, -18, 10, 8, '#fff9d4', '', 1, .56);
 }
 
-export function sprites(bloom: string) {
+function fern(c: Pen, color: string) {
+  for (const side of [-1, 0, 1]) {
+    c.save();
+    c.translate(0, 59);
+    c.rotate(side * .58);
+    c.scale(side ? .78 : 1, side ? .78 : 1);
+    oval(c, 0, -49, 3, 50, '#1c554f');
+    for (let i = 1; i <= 6; i++) {
+      for (const dir of [-1, 1]) {
+        const size = 22 - i * 1.8;
+        oval(c, dir * size * .79, -i * 14, size, 6, color, '#19594c', 1.7, -dir * .54);
+      }
+    }
+    oval(c, 0, -99, 6.5, 12, color, '#19594c', 2);
+    c.restore();
+  }
+}
+
+function spire(c: Pen, color: string) {
+  for (const side of [-1, 1, 0]) {
+    c.save();
+    c.translate(side * 25, 55);
+    c.scale(side ? .73 : 1, side ? .66 : 1);
+    shape(c, [-26, -4, -18, -90, -10, -107, 11, -108, 18, -91, 25, -6], color, '#783955', 3);
+    shape(c, [8, -105, 17, -90, 24, -6, 3, -2], '#64204b61');
+    for (const i of [-80, -52, -48, -24]) shape(c, [-17, i, 17, i - 3, 18, i + 2, -17, i + 6], '#fffede42');
+    c.restore();
+  }
+}
+
+function lavender(c: Pen) {
+  for (const side of [-1, 1, 0]) {
+    c.save();
+    c.translate(side * 16, 60);
+    c.rotate(side * .26);
+    c.scale(side ? .86 : 1, side ? .8 : 1);
+    oval(c, 0, -44, 4, 45, '#215850');
+    for (let i = 0; i < 5; i++) {
+      for (const dir of [-1, 1]) {
+        oval(c, dir * 5, -50 - i * 12, 8, 12, i % 2 ? '#9b60d4' : '#cc9bf2', '#563883', 2, dir * .43);
+      }
+    }
+    oval(c, 0, -110, 8, 10, '#efbcff', '#563883', 2);
+    c.restore();
+  }
+}
+
+export function sprites(bloom: string, stage: number) {
   const items: Record<Kind, HTMLCanvasElement> = {
     pollen: sprite(c => {
       star(c, 59, 8, 28, '#ffffd7b0', '#fff6b6');
@@ -178,7 +225,15 @@ export function sprites(bloom: string) {
     snail: sprite(snail),
   };
   return {
-    items, flowers: [sprite(c => daisy(c, bloom)), sprite(mushroom), sprite(c => daisy(c, '#fff3ac'))],
+    items, flowers: [
+      sprite(c => daisy(c, bloom)), sprite(mushroom),
+      sprite(c => {
+        if (stage === 1 || stage === 5) fern(c, stage === 1 ? '#a8ed50' : '#62eaba');
+        else if (stage === 2) lavender(c);
+        else if (stage === 3 || stage === 6) spire(c, stage === 3 ? '#e47445' : '#b95771');
+        else daisy(c, stage === 4 ? '#d0bcff' : '#fff3ac');
+      }),
+    ],
     racers: racers.map((_, id) => [sprite(c => beetle(c, id, false)), sprite(c => beetle(c, id, true))] as const),
   };
 }

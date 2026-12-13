@@ -1,9 +1,9 @@
 export const tracks = [
-  { name: 'Daisy Downs', length: 2360, tip: 'Collect gold pollen. Spend one to fly faster and clear pink burrs.', sky: '#42c6e0', light: '#fff1a1', hill: '#318f76', grass: '#77b839', clay: '#e89b50', bloom: '#fff9d0' },
-  { name: 'Fern Falls', length: 2450, tip: 'Ride blue leaves on the ground for a burst of speed.', sky: '#30b1db', light: '#ceffcd', hill: '#187783', grass: '#2da570', clay: '#d68b56', bloom: '#ff9586' },
+  { name: 'Daisy Downs', length: 2360, tip: 'Race for points. Collect gold pollen for a short flight over pink burrs.', sky: '#42c6e0', light: '#fff1a1', hill: '#318f76', grass: '#77b839', clay: '#e89b50', bloom: '#fff9d0' },
+  { name: 'Fern Falls', length: 2450, tip: 'Blue leaves boost speed. Touch down just before a leaf for a free flight too.', sky: '#30b1db', light: '#ceffcd', hill: '#187783', grass: '#2da570', clay: '#d68b56', bloom: '#ff9586' },
   { name: 'Lavender Lake', length: 2540, tip: 'Fly through gold hoops for another flight. Land to collect pollen.', sky: '#839ef9', light: '#ffdcda', hill: '#6651ab', grass: '#9284d0', clay: '#f2a174', bloom: '#ffc0f8' },
   { name: 'Copper Canyon', length: 2630, tip: 'Save a flight for tight gaps. Look for pairs of burr walls.', sky: '#ff8969', light: '#ffec92', hill: '#ac424d', grass: '#efa02b', clay: '#bc684e', bloom: '#ffdd56' },
-  { name: 'Firefly Fen', length: 2720, tip: 'Pick a line. Chain airborne hoops or follow the blue leaves below.', sky: '#272856', light: '#7293bf', hill: '#3f437b', grass: '#287286', clay: '#92627b', bloom: '#92ffe1' },
+  { name: 'Firefly Fen', length: 2720, tip: 'Choose your line. Chain airborne hoops or time a landing on blue leaves.', sky: '#272856', light: '#7293bf', hill: '#3f437b', grass: '#287286', clay: '#92627b', bloom: '#92ffe1' },
   { name: 'Mint Rapids', length: 2810, tip: 'Watch the snails slide. Follow behind them or fly right over.', sky: '#44c9be', light: '#fff895', hill: '#257f79', grass: '#51bc85', clay: '#e09a54', bloom: '#ff735f' },
   { name: 'Sunrise Summit', length: 2900, tip: 'Keep an eye on the next row. Choose your landings before you fly.', sky: '#f58fa0', light: '#fff6b0', hill: '#7960ab', grass: '#a74970', clay: '#da8758', bloom: '#ffe699' },
 ];
@@ -48,7 +48,15 @@ export function course(seed: number, stage: number): Course {
     const other = lanes.filter(l => l !== open);
     const step = 37 - stage * 1.3 + random() * 7;
     const kind = stage > 0 && random() < .42 ? 'leaf' : 'pollen';
-    if (stage >= 5 && theme < .21) {
+    if ((stage === 1 || stage === 4 || stage === 6) && theme > .78 && d < length - 100) {
+      // Pollen, hurdle, landing pad. A boosted approach shifts the takeoff.
+      const pad = pick(other.filter(l => Math.abs(l - open) <= 2));
+      add(d, reward(open), burr(pad));
+      add(d + 27, ...other.map(burr), reward(open));
+      add(d + 54, reward(pad, 'leaf'), burr(open));
+      d += 54;
+      line = pad;
+    } else if (stage >= 5 && theme < .21) {
       const side = pick([-1, 1]);
       add(d, reward(side * 2, kind), reward(0, 'hoop'), { kind: 'snail', lane: side });
       line = side * 2;

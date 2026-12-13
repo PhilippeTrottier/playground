@@ -1,5 +1,5 @@
 import { bendAt, laneAt, tracks, type Course, type Row } from './course.ts';
-import { clamp, flight, racers, type Cue, type Race, type Rider } from './core.ts';
+import { clamp, flight, landing, type Cue, type Race, type Rider } from './core.ts';
 import { oval, shape, type Pictures } from './sprites.ts';
 
 export interface Flash { cue: Cue; time: number; lane: number }
@@ -87,6 +87,12 @@ export function draw(c: Pen, w: number, h: number, pics: Pictures, track: Course
     }
   }
   band(0, 24, (me.lane - .46) * laneWidth, (me.lane + .46) * laneWidth, '#fff7b82e');
+  for (let j = 1; j < 4; j++) {
+    const offset = track.length * j / 4 - d;
+    if (offset < 0 || offset > 120) continue;
+    band(offset, offset + 1.2, -1, 1, '#fff3bb');
+    band(offset + 1.2, offset + 2.4, -1, 1, '#237a87');
+  }
   const end = track.length - d;
   if (end < 135) {
     for (let i = 0; i < 14; i++) {
@@ -106,13 +112,23 @@ export function draw(c: Pen, w: number, h: number, pics: Pictures, track: Course
   for (let i = Math.floor(d / 8) + 15; i >= (d - 10) / 8; i--) {
     for (const side of [-1, 1]) {
       const key = i * 3 + side + track.stage * 23;
+      if (hash(key + 80) < .24) continue;
       const p = project(i * 8 - d + hash(key) * 3);
-      const x = p.x + side * p.width * (1.3 + hash(key + 8) * .8);
-      const size = p.width * (.41 + .66 * hash(key - 2));
+      const x = p.x + side * p.width * (1.37 + hash(key + 8) * .8);
+      const size = p.width * (.36 + .61 * hash(key - 2));
       if (x + size < 0 || x - size > w) continue;
       oval(c, x, p.y, .37 * size, .058 * size, '#19203c33');
-      const type = hash(key - 6) < .22 ? 1 : hash(key + 31) > .25 ? 0 : 2;
+      const type = hash(key - 6) < .22 ? 1 : hash(key + 31) > (track.stage ? .71 : .25) ? 0 : 2;
       c.drawImage(pics.flowers[type]!, x - size / 2, p.y - size * .95, size, size);
+    }
+  }
+  if (track.stage === 4) {
+    for (let i = 1; i < 60; i++) {
+      const x = hash(i + 13) * w, y = (.26 + hash(i) * .69) * h;
+      if (Math.abs(x - w / 2) < (y / h - .08) * half * 1.7) continue;
+      const bright = reduced ? .8 : .6 + .4 * Math.cos(i + time * 2.5);
+      oval(c, x, y, 8 * bright, 8 * bright, '#d1f79b4a');
+      oval(c, x, y, 2 * bright, 2 * bright, '#ffffa5');
     }
   }
   function objects(row: Row) {
@@ -140,11 +156,11 @@ export function draw(c: Pen, w: number, h: number, pics: Pictures, track: Course
     const z = bug.d - d;
     const p = project(z);
     const x = p.x + bug.x * p.width * laneWidth;
-    const size = p.width * (id ? .34 : .42);
-    const lift = bug.air > 0 ? (reduced ? .68 : .45 + .45 * Math.sin(bug.air / flight * Math.PI)) : 0;
+    const size = p.width * (id ? .31 : .417);
+    const lift = bug.air > 0 ? (reduced ? .29 : .13 + .22 * Math.sin(bug.air / flight * Math.PI)) : 0;
     const y = p.y - size * (.24 + lift + (reduced ? 0 : Math.sin(24 * time + id) * .014));
     c.save();
-    if (id) c.globalAlpha = clamp(.27 + z / 43 + Math.abs(bug.x - me.x) * .14, .13, .94);
+    if (id && time) c.globalAlpha = clamp(.28 + z / 43 + Math.abs(bug.x - me.x) * .14, .13, .91);
     oval(c, x, p.y, size * .36, size * .085, '#351c3c60');
     if (bug.rush || bug.air) {
       for (const dir of [-1, 1]) {
@@ -162,16 +178,6 @@ export function draw(c: Pen, w: number, h: number, pics: Pictures, track: Course
     c.drawImage(pics.racers[id]![bug.air ? 1 : 0], -size / 2, -size / 2, size, size);
     if (!id && bug.stun) oval(c, 0, 0, size * .39, size * .4, '#ff19442e', '#ffe6bf', 2);
     c.restore();
-    if (id && z > 8 && z < 65 && Math.abs(bug.x - me.x) > .65) {
-      c.font = 'bold ' + clamp(size * .22, 11, 16) + 'px system-ui';
-      c.textAlign = 'center';
-      const name = racers[id]!.name;
-      c.lineWidth = 3;
-      c.strokeStyle = '#281f42';
-      c.strokeText(name, x, y - size * .54);
-      c.fillStyle = '#ffffff';
-      c.fillText(name, x, y - size * .54);
-    }
   }
   const others = race.riders.map((r, id) => ({ r, id })).filter(({ r, id }) => id && r.d - d > -5 && r.d - d < 115 && !r.finish);
   others.sort((a, b) => b.r.d - a.r.d);
@@ -179,6 +185,28 @@ export function draw(c: Pen, w: number, h: number, pics: Pictures, track: Course
   for (let i = Math.min(track.rows.length - 1, me.row + 6); i >= me.row; i--) {
     const row = track.rows[i]!;
     if (row.d - d < 135) objects(row);
+  }
+  // Bracket the projected touchdown, even before the player takes off.
+  // The shadow remains on the ground while the shell rises.
+  const z = landing(me);
+  if ((me.air || me.charges) && z < end) {
+    const p = project(z);
+    const x = p.x + me.lane * laneWidth * p.width;
+    const r = p.width * .176;
+    for (const side of [-1, 1]) {
+      c.beginPath();
+      c.moveTo(x + side * r * .65, p.y - r * .1);
+      c.lineTo(x + side * r, p.y - r * .1);
+      c.lineTo(x + side * r * 1.09, p.y + r * .15);
+      c.lineTo(x + side * r * .65, p.y + r * .15);
+      c.strokeStyle = '#332340';
+      c.lineWidth = Math.max(3, r * .15);
+      c.stroke();
+      c.lineWidth *= .58;
+      c.strokeStyle = me.air ? '#a9fffb' : '#fff5a6';
+      c.stroke();
+    }
+    oval(c, x, p.y + .025 * r, r * .5, r * .09, me.air ? '#affff6' : '#fff9bf', '#332340', 1);
   }
   rider(me, 0);
   if (!reduced && flash && time - flash.time < .54) {

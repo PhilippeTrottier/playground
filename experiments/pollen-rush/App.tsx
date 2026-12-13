@@ -26,13 +26,22 @@ function Results({ ui, game }: { ui: Snapshot; game: Game }) {
   const winner = ranks[0]!.id;
   const cupPlace = ranks.findIndex(r => !r.id);
   const margin = Math.abs(last.times[0]! - last.times[race[place ? 0 : 1]!]!);
-  return <section className={s['results']} aria-label="Results">
+  const won = final ? winner === 0 : place === 0;
+  return <>
+    {won && <div aria-hidden="true" className={s['confetti']}>
+      {Array.from({ length: 38 }, (_, i) => <i key={i} style={{
+        left: (i * 37 % 100) + '%', animationDelay: (i % 8 * .08) + 's',
+        background: ['#ffcd30', '#5bffc9', '#ff4d69', '#fff6ce'][i % 4],
+      }}/>) }
+    </div>}
+    <section className={s['results']} aria-label="Results">
     {final && !winner && <Trophy/>}
     <div>
       <b className={s['eyebrow']}>{final ? 'Garden cup · final' : tracks[ui.stage]!.name + ' · finish'}</b>
       <h2>{final ? winner ? places[cupPlace] + ' in the cup' : 'You won the cup!' : place ? places[place] + ' place' : 'First across!'}</h2>
-      <p>{places[place]} by {margin.toFixed(2)}s {place ? 'behind ' + racers[race[0]!]!.name : 'ahead of ' + racers[race[1]!]!.name}</p>
-      <p>{last.hits} hits · {last.flights} flights · {last.hoops} hoops · {last.leaves} boosts</p>
+      <p>{places[place]} · {margin.toFixed(2)}s {place ? 'behind ' + racers[race[0]!]!.name : 'ahead of ' + racers[race[1]!]!.name}</p>
+      {ui.best !== undefined && <b>{Math.abs(ui.best - last.times[0]!).toFixed(2)}s {ui.best > last.times[0]! ? 'faster' : 'off your best'}</b>}
+      <p>{last.hits} hits · {last.flights} flights · {last.hoops} hoops · {last.skips} touchdowns</p>
     </div>
     <table>
       <thead><tr><th>Cup</th><th>Race time</th><th>Won</th><th>Total</th></tr></thead>
@@ -44,7 +53,8 @@ function Results({ ui, game }: { ui: Snapshot; game: Game }) {
       <button className={s['go']} onClick={() => game.reset(final ? 'new' : 'next')}>{final ? 'New cup' : 'Next race'}</button>
       <button onClick={() => game.reset('retry')}>Retry race</button>
     </div>
-  </section>;
+    </section>
+  </>;
 }
 
 function Controls({ game, ui }: { game: Game; ui: Snapshot }) {
@@ -79,6 +89,10 @@ export function App() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const running = ui.mode === 'running';
   const track = tracks[ui.stage]!;
+  const cup = standings(ui.results);
+  const cupPlace = cup.findIndex(r => !r.id);
+  const leader = cup[0]!;
+  const gap = ui.gap === 0 ? 'level' : Math.abs(ui.gap) + ' m ' + (ui.gap > 0 ? 'behind' : 'ahead');
   useEffect(() => game.bind(canvas.current!, show), [game]);
   useEffect(() => {
     const sync = () => expand(document.fullscreenElement === root.current);
@@ -102,7 +116,7 @@ export function App() {
       <strong><span>{ui.stage + 1}/7</span> {track.name}</strong>
       <button onClick={game.toggle} aria-pressed={ui.sound} aria-label="Sound">{ui.sound ? 'Sound on' : 'Muted'}</button>
       <button onClick={toggleView}>{wide ? 'Exit' : 'Expand'}</button>
-      {running && <button onClick={game.pause}>Pause</button>}
+      {running && <button onClick={game.pause}>{ui.training ? 'End trial' : 'Pause'}</button>}
     </div>
     {ui.warning && <div role="alert" className={s['warning']}>{ui.warning}</div>}
     <div className={s['play']}>
@@ -116,13 +130,19 @@ export function App() {
           <div className={s['route']}>{ui.positions.map((pct, id) => <i key={id} style={{ left: pct * 100 + '%', backgroundColor: racers[id]!.coat }}/>)}</div>
           <span>{ui.remaining} m</span>
         </div>
+        <div className={s['gap']}>{ui.training ? 'Practice · P to finish' : ui.comparison || racers[ui.rival]!.name + ' · ' + gap}</div>
         <div className={s['readout']}><span>{ui.speed} m/s</span><strong>{ui.message}</strong><span>{ui.clock}</span></div>
       </>}
       {ui.mode === 'ready' && <section className={s['ready']}>
-        <b className={s['eyebrow']}>Garden cup · Race {ui.stage + 1} of 7</b>
+        <b className={s['eyebrow']}>{ui.stage ? places[cupPlace] + ' in cup · ' + cup[cupPlace]!.score + ' pts' : 'Garden cup · 7 races'}</b>
+        {ui.stage > 0 && leader.id !== 0 && <div>{racers[leader.id]!.name} leads with {leader.score}</div>}
         <h2>{ui.stage ? track.name : 'Race for the cup'}</h2>
         <p>{track.tip}</p>
-        <button className={s['go']} onClick={game.begin}>Start race</button>
+        <small>{ui.best !== undefined ? 'Your best here · ' + clock(ui.best) : 'Carry up to two flights. Brackets show where you’ll land.'}</small>
+        <div className={s['actions']}>
+          <button className={s['go']} onClick={game.begin}>Start race</button>
+          <button onClick={game.train}>Try controls</button>
+        </div>
       </section>}
       {ui.mode === 'paused' && <section className={s['ready']}>
         <h2>Paused · {ui.place}</h2>
@@ -140,7 +160,7 @@ export function App() {
       {ui.mode === 'finished' && <Results ui={ui} game={game}/>}
     </div>
     {running ? <Controls game={game} ui={ui}/> : <div className={s['help']}>
-      <span>Steer with <kbd>←</kbd> <kbd>→</kbd> or drag across lanes</span>
+      <span>Tap or hold <kbd>←</kbd> <kbd>→</kbd> or drag across lanes</span>
       <span><kbd>Space</kbd> to fly · <kbd>P</kbd> to pause</span>
     </div>}
   </div>;

@@ -8,6 +8,7 @@ export interface Run {
   results: Result[];
   race: Race;
   sound: boolean;
+  best?: number[];
   version: 1;
 }
 
@@ -29,15 +30,17 @@ export function decode(value: string): Run | null {
     if (run.version !== 1 || typeof run.sound !== 'boolean' || run.seed !== (run.seed >>> 0)) return null;
     if (!Array.isArray(run.results) || run.results.length > tracks.length || !Array.isArray(run.race.riders) ||
       !finite(run.race.time) || run.race.riders.length !== 5) return null;
+    if (!Array.isArray(run.race.splits) || run.race.splits.length > 4 || !run.race.splits.every(finite)) return null;
+    if (run.best !== undefined && (!Array.isArray(run.best) || run.best.length !== 4 || !run.best.every(finite))) return null;
     for (const item of run.results) {
       if (!Array.isArray(item.times) || item.times.length !== 5 || !item.times.every(finite) ||
-        ![item.hits, item.flights, item.pickups, item.leaves, item.hoops].every(finite)) return null;
+        ![item.hits, item.flights, item.pickups, item.leaves, item.hoops, item.skips].every(finite)) return null;
     }
     const stage = stageOf(run);
     if (stage < 0 || stage >= tracks.length) return null;
     const track = course(run.seed, stage);
     for (const r of run.race.riders) {
-      if (![r.air, r.rush, r.stun, r.speed, r.hits, r.flights, r.pickups, r.hoops, r.leaves, r.finish, r.charges].every(finite) ||
+      if (![r.air, r.rush, r.stun, r.speed, r.hits, r.flights, r.pickups, r.hoops, r.leaves, r.skips, r.touchdown, r.finish, r.charges].every(finite) ||
         !Number.isInteger(r.charges) || r.charges > 2 || !Number.isInteger(r.lane) || Math.abs(r.lane) > 2 ||
         !Number.isFinite(r.x) || Math.abs(r.x) > 2 || !Number.isFinite(r.d) || r.d < 0 || r.d > track.length + 1 ||
         !Number.isInteger(r.row) || r.row < 0 || r.row > track.rows.length || !Number.isInteger(r.plan) ||

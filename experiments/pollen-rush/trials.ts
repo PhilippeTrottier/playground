@@ -1,5 +1,5 @@
 import { course, tracks } from './course.ts';
-import { launch, result, standings, start, steer, tick, type Result } from './core.ts';
+import { landing, launch, result, standings, start, steer, tick, type Result } from './core.ts';
 
 export type Strategy = 'straight' | 'spam' | 'flight' | 'earth' | 'pollen' | 'read' | 'ace';
 
@@ -21,7 +21,10 @@ export function trackTest(seed: number, strategy: Strategy) {
           const wantsAir = triesHoops && air && (me.charges || me.air * me.speed > row.d - me.d);
           const target = wantsAir ? air.lane : ground.lane;
           const difficulty = Math.abs(target - me.x) * .2 * me.speed;
-          if (triesHoops && (wantsAir || me.charges === 2 || difficulty > row.d - me.d)) launch(me);
+          const pad = track.rows[me.row + 1];
+          const align = strategy === 'ace' && !me.air && me.charges && pad?.items.some(it => it.kind === 'leaf') &&
+            pad.d - me.d >= landing(me) && pad.d - me.d < landing(me) + 10;
+          if (align || (triesHoops && (wantsAir || me.charges === 2 || difficulty > row.d - me.d))) launch(me);
           steer(me, strategy === 'ace' ? target : me.lane + Math.sign(target - me.lane));
         }
       }
