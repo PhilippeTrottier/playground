@@ -1,5 +1,5 @@
 import { course, tracks } from './course.ts';
-import { clock, clamp, dt, flight, launch, order, places, rank, result, standings, start, steer, tick, type Cue } from './core.ts';
+import { clock, clamp, dt, flight, launch, order, places, rank, result, retryGoal, standings, start, steer, tick, type Cue } from './core.ts';
 import { fresh, save, stageOf, type Run } from './save.ts';
 import { draw, type Flash } from './scene.ts';
 import { sprites, type Pictures } from './sprites.ts';
@@ -58,6 +58,7 @@ export class Game {
       (index + 1) * 25 + '% · ' + clock(split)) : '';
     return {
       mode: this.mode, sound: this.run.sound, warning: this.warning, stage: this.track.stage,
+      target: this.mode === 'ready' && this.run.retry ? retryGoal([...this.run.results, this.run.retry]) : '',
       training: this.practice, gap, rival: r.riders.indexOf(rival), comparison, best: this.run.best?.[3],
       seed: this.run.seed, results: this.run.results, progress: me.d / this.track.length, charges: me.charges,
       air: me.air / flight, speed: Math.round(me.speed), place: places[rank(r)]!, clock: clock(r.time),
@@ -193,9 +194,15 @@ export class Game {
     this.sound.quiet();
     if (action === 'new') this.run = fresh(this.run.sound);
     if (action === 'retry') {
-      if (this.me.finish && this.me.finish < (this.run.best?.[3] ?? Infinity)) this.run.best = [...this.run.race.splits];
+      if (this.me.finish && this.me.finish < (this.run.best?.[3] ?? Infinity)) {
+        this.run.best = [...this.run.race.splits];
+        this.run.retry = this.run.results.at(-1)!;
+      }
       this.run.results = this.run.results.slice(0, this.track.stage);
-    } else delete this.run.best;
+    } else {
+      delete this.run.best;
+      delete this.run.retry;
+    }
     this.run.race = start();
     this.track = course(this.run.seed, this.run.results.length);
     this.pictures = sprites(tracks[this.track.stage]!.bloom, this.track.stage);

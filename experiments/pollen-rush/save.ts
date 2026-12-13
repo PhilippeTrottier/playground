@@ -9,6 +9,7 @@ export interface Run {
   race: Race;
   sound: boolean;
   best?: number[];
+  retry?: Result;
   version: 1;
 }
 
@@ -32,7 +33,8 @@ export function decode(value: string): Run | null {
       !finite(run.race.time) || run.race.riders.length !== 5) return null;
     if (!Array.isArray(run.race.splits) || run.race.splits.length > 4 || !run.race.splits.every(finite)) return null;
     if (run.best !== undefined && (!Array.isArray(run.best) || run.best.length !== 4 || !run.best.every(finite))) return null;
-    for (const item of run.results) {
+    const attempts = run.retry === undefined ? run.results : [...run.results, run.retry];
+    for (const item of attempts) {
       if (item.closing !== undefined && !Number.isFinite(item.closing)) return null;
       if (!Array.isArray(item.times) || item.times.length !== 5 || !item.times.every(finite) ||
         ![item.hits, item.flights, item.pickups, item.leaves, item.hoops, item.skips].every(finite)) return null;

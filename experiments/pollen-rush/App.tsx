@@ -141,11 +141,11 @@ export function App() {
         <div className={s['readout']}><span>{ui.speed} m/s</span><strong>{ui.message}</strong><span>{ui.clock}</span></div>
       </>}
       {ui.mode === 'ready' && <section className={s['ready']}>
-        <b className={s['eyebrow']}>{ui.stage ? places[cupPlace] + ' in cup · ' + cup[cupPlace]!.score + ' pts' : 'Garden cup · 7 races'}</b>
+        <b className={s['eyebrow']}>{ui.stage ? 'After ' + ui.stage + ' · ' + places[cupPlace] + ' · ' + cup[cupPlace]!.score + ' pts' : 'Garden cup · 7 races'}</b>
         {ui.stage > 0 && leader.id !== 0 && <div>{racers[leader.id]!.name} leads with {leader.score}</div>}
         <h2>{ui.stage ? track.name : 'Race for the cup'}</h2>
-        <p>{track.tip}</p>
-        {ui.best !== undefined ? <small>Your best here · {clock(ui.best)}</small> :
+        {!ui.target && <p>{track.tip}</p>}
+        {ui.best !== undefined ? <small>Your best here · {clock(ui.best)}{ui.target && <><br/>{ui.target}</>}</small> :
           ui.stage === 0 && <small>Carry up to two flights. Brackets show where you’ll land.</small>}
         <div className={s['actions']}>
           <button className={s['go']} onClick={game.begin}>Start race</button>
